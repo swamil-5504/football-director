@@ -92,7 +92,11 @@ class FriendsIntegrationTest {
         var a = world.advance(id, Step.WEEK);
         assertEquals(today.plusDays(1), a.today(), "the shortest wish counts");
         assertEquals(0, count("select count(*) from seat where career_id = ? and ready is not null", id));
-        assertThrows(ApiException.class, () -> world.advance(id, Step.SEASON_END));
+        assertThrows(ApiException.class, () -> world.advance(id, Step.NEW_SEASON), "the season is not over");
+        // Simulating the season needs everyone; whoever wants less decides.
+        assertFalse(world.advance(id, Step.SEASON_END).waitingFor().isEmpty());
+        assertEquals("SEASON_END", careers.table(careers.get(id)).friends().stream().filter(CareerService.Friend::you).findFirst().orElseThrow().wants());
+        db.update("update seat set ready = null where career_id = ?", id);
         assertThrows(ApiException.class, () -> careers.away(as(1), as(2).clubId, true));
     }
 

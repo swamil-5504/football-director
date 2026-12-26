@@ -35,6 +35,32 @@ class EuropeTest {
         }
     }
 
+    @Test void aSeededDrawIsFairFromEveryPot() {
+        int[][] fields = {{36, 8, 4, 6, 5, 5, 4, 4, 2, 2, 2, 1, 1, 1, 1, 1, 1}, {36, 8, 4, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1}, {36, 6, 6, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2}};
+        for (int[] f : fields) for (long seed = 1; seed <= 12; seed++) {
+            var clubs = clubs(1, f[0]);
+            List<String> from = new ArrayList<>();
+            for (int c = 3; c < f.length; c++) for (int i = 0; i < f[c]; i++) from.add("C" + c);
+            Collections.shuffle(from, new Random(seed)); // countries spread over the pots
+            Map<Long, String> country = new HashMap<>();
+            for (int i = 0; i < f[0]; i++) country.put(clubs.get(i), from.get(i));
+            var draw = LeaguePhase.draw(clubs, country, f[1], f[2], seed);
+            assertEquals(f[0] * f[1] / 2, draw.size());
+            assertEquals(draw.size(), draw.stream().map(p -> Set.of(p.home(), p.away())).distinct().count(), "nobody meets twice");
+            int size = f[0] / f[2], each = f[1] / f[2], wide = 3 - each;
+            for (long c : clubs) {
+                var home = draw.stream().filter(p -> p.home() == c).map(FixtureGenerator.Pairing::away).toList();
+                var away = draw.stream().filter(p -> p.away() == c).map(FixtureGenerator.Pairing::home).toList();
+                var all = Stream.concat(home.stream(), away.stream()).toList();
+                assertEquals(f[1], draw.stream().filter(p -> p.home() == c || p.away() == c).map(FixtureGenerator.Pairing::round).distinct().count(), "one match per round");
+                for (int p = 0; p < f[2]; p++) { int q = p; assertEquals(each, all.stream().filter(o -> (o - 1) / size == q).count(), "opponents from pot " + (p + 1)); }
+                for (int g = 0; g < f[1] / 2; g++) { int q = g; assertEquals(1, home.stream().filter(o -> (o - 1) / size / wide == q).count(), "one of the two at home"); }
+                for (String k : new HashSet<>(from)) assertTrue(all.stream().filter(o -> country.get(o).equals(k)).count() <= (k.equals(country.get(c)) ? 0 : 2), "countries");
+            }
+            assertEquals(draw, LeaguePhase.draw(clubs, country, f[1], f[2], seed));
+        }
+    }
+
     @Test void twentyFourPlacesMeanPlayOffsForSixteen() {
         var rules = CompetitionRules.phase(8, 24, List.of(TieBreaker.GOAL_DIFFERENCE));
         assertEquals(8, rules.directPlaces());

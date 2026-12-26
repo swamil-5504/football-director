@@ -44,11 +44,14 @@ public class SeasonService {
 
     @Transactional
     public void startFirst(Career c) {
-        for (Competition k : competitions.findAll()) {
+        for (Competition k : inOrder()) {
             List<Long> entries = db.queryForList("select club_id from initial_entry where competition_id = ? order by club_id", Long.class, k.id);
             start(c, k, entries, true);
         }
     }
+
+    /** Leagues first: their calendars are fixed, and cup and European matches look for days that are still free. */
+    private List<Competition> inOrder() { return competitions.findAll().stream().sorted(Comparator.comparingInt((Competition k) -> List.of("LEAGUE", "CUP", "EUROPE").indexOf(k.type)).thenComparing(k -> k.id)).toList(); }
 
     private void start(Career c, Competition k, List<Long> entries, boolean first) {
         CompetitionSeason s = new CompetitionSeason();
@@ -82,8 +85,11 @@ public class SeasonService {
     private void drawPhase(Career c, Competition k, CompetitionSeason s, List<Long> entries, CompetitionRules rules) {
         Map<Long, String> country = new HashMap<>();
         for (Long id : entries) country.put(id, clubs.findById(id).orElseThrow().country);
+        // Seeded by reputation: four pots with two opponents from each, or six pots with one from each.
+        List<Long> seeded = entries.stream().sorted(Comparator.comparingDouble((Long id) -> -clubs.findById(id).orElseThrow().reputation.doubleValue()).thenComparing(Comparator.naturalOrder())).toList();
+        int pots = rules.phaseMatches() == 6 ? 6 : 4;
         int seq = 0;
-        for (var p : LeaguePhase.draw(entries, country, rules.phaseMatches(), c.seed * 13 + s.id)) {
+        for (var p : LeaguePhase.draw(seeded, country, rules.phaseMatches(), pots, c.seed * 13 + s.id)) {
             LocalDate d = freeDate(c.id, day(s, k.code, PHASE[p.round() - 1]).plusDays(k.code.equals("UCL") ? seq++ % 2 : 0), p.home(), p.away());
             db.update("insert into fixture (season_id, stage, round, home_id, away_id, match_date, match_time) values (?, 'LEAGUE', ?, ?, ?, ?, ?)", s.id, p.round(), p.home(), p.away(), d, EVENING);
         }
@@ -186,6 +192,9 @@ public class SeasonService {
         if (!c.today.isBefore(LocalDate.of(s.seasonYear, 8, 1))) throw ApiException.conflict("The calendar can only be redrawn before August");
         db.update("delete from fixture where season_id = ?", s.id);
         generate(s, results.clubs(s.id), rules, c.seed + 1);
+        // Cup and European matches that now share a day with a league match look for another one.
+        for (var f : db.queryForList("select distinct f.id, f.match_date, f.home_id, f.away_id from fixture f join competition_season o on o.id = f.season_id join fixture g on g.season_id = ? and g.match_date = f.match_date and (g.home_id in (f.home_id, f.away_id) or g.away_id in (f.home_id, f.away_id)) where o.career_id = ? and f.season_id <> ? and f.status = 'SCHEDULED' order by f.id", s.id, c.id, s.id))
+            db.update("update fixture set match_date = ? where id = ?", freeDate(c.id, ((java.sql.Date) f.get("match_date")).toLocalDate(), ((Number) f.get("home_id")).longValue(), ((Number) f.get("away_id")).longValue()), f.get("id"));
     }
 
     // ------------------------------------------------------------------ cups
@@ -404,7 +413,7 @@ public class SeasonService {
             for (Competition k : all) if (k.type.equals(EUROPE)) entries.put(k.id, europe.get(KIND.get(k.code)));
         }
         c.seasonYear++;
-        for (Competition k : all) start(c, k, entries.get(k.id), false);
+        for (Competition k : inOrder()) start(c, k, entries.get(k.id), false);
         news.add(c, "SEASON", "The " + label(c.seasonYear) + " season is set", "New fixtures are out and clubs have moved divisions.", null);
     }
 

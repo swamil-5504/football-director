@@ -79,6 +79,8 @@
   --bad: #f0616d;
   --home: #3987e5;
   --away: #c9781d;
+  --chrome: #0c1523;
+  --sky: none;
   --club: #22314c;
   --club-ink: #ffffff;
 }
@@ -95,12 +97,37 @@
   --color-club-ink: var(--club-ink);
 }
 
+/* Match nights. Each competition has its own ground colour, light and accent; meanings such as good, bad, home and away keep theirs. */
+[data-night='champions'] {
+  --background: #060a26; --chrome: #080d2e; --card: #0c1340; --raise: #121b52; --popover: #131c55; --line: #232f74; --border: #2a3780; --input: #3a4894;
+  --secondary: #1b2668; --muted: #162059; --accent: #202c74; --muted-foreground: #a3aedb; --primary: #9db8ff; --primary-foreground: #081036; --ring: #9db8ff;
+  --sky: radial-gradient(1.2px 1.2px at 12% 18%, #ffffffb0, transparent), radial-gradient(1px 1px at 31% 9%, #ffffff90, transparent), radial-gradient(1.4px 1.4px at 47% 24%, #ffffff80, transparent), radial-gradient(1px 1px at 63% 12%, #ffffffa0, transparent), radial-gradient(1.3px 1.3px at 78% 21%, #ffffff90, transparent), radial-gradient(1px 1px at 91% 8%, #ffffffb0, transparent),
+    conic-gradient(from 158deg at 18% -8%, transparent 0deg, #7d9bff38 14deg, transparent 30deg), conic-gradient(from 172deg at 86% -8%, transparent 0deg, #7d9bff38 16deg, transparent 32deg), radial-gradient(90% 60% at 50% 0%, #2a3ea866, transparent 70%);
+}
+[data-night='europa'] {
+  --background: #120c0a; --chrome: #17100c; --card: #1e1511; --raise: #281c16; --popover: #2b1e17; --line: #3c2a20; --border: #463125; --input: #5c4030;
+  --secondary: #35241a; --muted: #2a1d16; --accent: #3a281d; --muted-foreground: #c0aa9b; --primary: #ff9a4d; --primary-foreground: #2b1204; --ring: #ff9a4d;
+  --sky: radial-gradient(70% 55% at 100% 0%, #ff7a1f3d, transparent 70%), radial-gradient(60% 50% at 0% 100%, #b8420f33, transparent 70%);
+}
+[data-night='conference'] {
+  --background: #06130d; --chrome: #081810; --card: #0c2017; --raise: #112a1f; --popover: #132e22; --line: #1d4231; --border: #234c39; --input: #2f624a;
+  --secondary: #18382a; --muted: #132d22; --accent: #1b3f2f; --muted-foreground: #9dbbab; --primary: #5fe08f; --primary-foreground: #05240f; --ring: #5fe08f;
+  --sky: radial-gradient(80% 55% at 50% 0%, #1fae5a33, transparent 70%), linear-gradient(115deg, transparent 55%, #1fae5a14 55% 70%, transparent 70%);
+}
+[data-night='cup'] {
+  --background: #14090f; --chrome: #190c13; --card: #211019; --raise: #2b1621; --popover: #2f1824; --line: #422233; --border: #4d293c; --input: #653850;
+  --secondary: #391d2c; --muted: #2d1723; --accent: #3f2131; --muted-foreground: #c4a5b4; --primary: #f2c766; --primary-foreground: #2b1c02; --ring: #f2c766;
+  --sky: radial-gradient(80% 55% at 50% 0%, #b3275a3d, transparent 70%);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
     }
   body {
     @apply bg-background text-foreground;
+    background-image: var(--sky);
+    background-attachment: fixed;
     }
   html {
     @apply font-sans;

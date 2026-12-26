@@ -80,6 +80,7 @@ public class CareerController {
         Map<String, Object> m = sql.one("Career", "select k.id, k.name, k.places, e.manager_name, e.manager_nationality, e.style, e.dismissed, e.dismissal, k.today, k.season_year, e.club_id, c.name club, c.code, c.primary_color, c.secondary_color, c.stadium from career k join seat e on e.career_id = k.id join club c on c.id = e.club_id where k.id = ? and e.id = ?", id, careers.get(id).seat);
         m.put("seasonLabel", SeasonService.label((Integer) m.get("seasonYear")));
         m.put("liveFixture", live.find(id).map(l -> l.match().fixture().id()).orElse(null));
+        m.put("seasonOver", world.over(careers.get(id)));
         // The match that blocks the calendar, if any.
         m.put("dueFixture", sql.rows(FIXTURES + " where s.career_id = ? and f.match_date <= ? and f.status in ('SCHEDULED', 'POSTPONED') and (f.home_id = ? or f.away_id = ?) order by f.match_date limit 1", id, careers.get(id).today, m.get("clubId"), m.get("clubId")).stream().findFirst().orElse(null));
         return m;
@@ -97,7 +98,31 @@ public class CareerController {
     @PostMapping("/careers/{id}/advance")
     public WorldService.Advanced advance(@PathVariable long id, @Valid @RequestBody Advance a) {
         if (live.find(id).isPresent()) throw ApiException.conflict("Finish the match in progress first");
-        return world.advance(id, a.step);
+        return world.advance(id, a.step, 12_000);
+    }
+
+    /** How the season went for the user's club, and who won what. Tables and scorers come from the competition's own addresses. */
+    @GetMapping("/careers/{id}/season-review")
+    public Map<String, Object> review(@PathVariable long id) {
+        var c = careers.get(id);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("label", SeasonService.label(c.seasonYear));
+        m.put("nextLabel", SeasonService.label(c.seasonYear + 1));
+        m.put("over", world.over(c));
+        m.put("league", sql.rows("""
+                select t.season_id, k.id competition_id, k.name competition, t.position, (select count(*) from league_standing x where x.season_id = t.season_id) clubs, t.played, t.wins, t.draws, t.losses, t.goals_for, t.goals_against, t.official_points points,
+                    h.champion, h.promoted, h.relegated, h.qualification, (select season_target from seat where id = ?) target
+                from league_standing t join competition_season s on s.id = t.season_id join competition k on k.id = s.competition_id and k.type = 'LEAGUE' left join season_history h on h.season_id = t.season_id and h.club_id = t.club_id
+                where s.career_id = ? and s.season_year = ? and t.club_id = ?""", c.seat, id, c.seasonYear, c.clubId).stream().findFirst().orElse(null));
+        m.put("honours", sql.rows("""
+                select s.id season_id, k.id competition_id, k.name competition, k.type, k.country, k.tier, w.id winner_id, w.name winner, w.code, w.primary_color, w.secondary_color, h.points
+                from competition_season s join competition k on k.id = s.competition_id left join club w on w.id = s.winner_id left join season_history h on h.season_id = s.id and h.club_id = s.winner_id
+                where s.career_id = ? and s.season_year = ? order by case k.type when 'EUROPE' then 0 else 1 end, k.country, k.type desc, k.tier, k.id""", id, c.seasonYear));
+        m.put("cups", sql.rows("select * from (" + FIXTURES.replaceFirst("select ", "select row_number() over (partition by f.season_id order by f.match_date desc, f.id desc) latest, k.name cup, s.winner_id = ? won, ") + " where s.career_id = ? and s.season_year = ? and k.type in ('CUP', 'EUROPE') and f.status = 'COMPLETED' and (f.home_id = ? or f.away_id = ?)) q where latest = 1 order by cup", c.clubId, id, c.seasonYear, c.clubId, c.clubId));
+        m.put("players", sql.rows("""
+                select p.id, p.name, split_part(p.positions, ',', 1) as position, count(*) apps, sum(x.goals) goals, sum(x.assists) assists, round(avg(x.rating), 2) rating
+                from player_match x join player p on p.id = x.player_id join competition_season s on s.id = x.season_id where s.career_id = ? and s.season_year = ? and x.club_id = ? group by p.id order by avg(x.rating) * least(1, count(*) / 15.0) desc limit 8""", id, c.seasonYear, c.clubId));
+        return m;
     }
 
     static final String FIXTURES = """
