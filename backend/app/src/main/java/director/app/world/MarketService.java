@@ -437,8 +437,8 @@ public class MarketService {
         relate(b, p, d.buyer, .08);
         registration.submit(c, d.seller == null ? List.of(d.buyer) : List.of(d.buyer, d.seller));
         if (d.buyer == c.clubId && db.queryForObject("select own_registration from career where id = ?", Boolean.class, c.id)) news.add(c, "TRANSFER", p.name + " is not registered yet", "You manage the squad list yourself. Add the player before the window closes.", null);
-        if (d.buyer == c.clubId) news.add(c, "TRANSFER", p.name + " joins your club", d.kind.equals("LOAN") ? "On loan until " + d.loan.until() + "." : (d.offer == null ? "The player arrives without a fee" : "The fee is " + euros(d.offer.fee())) + ". The contract runs for " + t.years() + (t.years() == 1 ? " year." : " years."), null);
-        else if (Objects.equals(d.seller, c.clubId)) news.add(c, "TRANSFER", p.name + " joins " + to.name, d.kind.equals("LOAN") ? "On loan until " + d.loan.until() + "." : "The fee is " + euros(d.offer.fee()) + ".", null);
+        if (d.buyer == c.clubId) news.add(c, "TRANSFER", p.name + " joins your club", d.kind.equals("LOAN") ? "On loan until " + NewsService.day(d.loan.until()) + "." : (d.offer == null ? "The player arrives without a fee" : "The fee is " + euros(d.offer.fee())) + ". The contract runs for " + t.years() + (t.years() == 1 ? " year." : " years."), null);
+        else if (Objects.equals(d.seller, c.clubId)) news.add(c, "TRANSFER", p.name + " joins " + to.name, d.kind.equals("LOAN") ? "On loan until " + NewsService.day(d.loan.until()) + "." : "The fee is " + euros(d.offer.fee()) + ".", null);
     }
 
     private void transferMoney(Book b, P p, Long seller, long buyer, Sale.Offer o, Contract t) {

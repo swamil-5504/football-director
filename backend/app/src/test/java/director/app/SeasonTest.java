@@ -133,6 +133,23 @@ class SeasonTest {
         db.query("select k.code, p.name, a.total from season_award a join competition_season s on s.id = a.season_id join competition k on k.id = s.competition_id join player p on p.id = a.player_id where a.rank = 1 and a.kind = 'GOALS' order by k.id", rs -> { System.out.println("SEASON: top scorer " + rs.getString(1) + " " + rs.getString(2) + " " + rs.getInt(3)); });
     }
 
+    /** The race table must tell the same story as the places that were awarded, also when the cup moved one. */
+    @SuppressWarnings("unchecked")
+    @Test @Order(4) void theRaceAgreesWithTheEuropeanPlaces() {
+        var web = app.getBean(director.app.web.CompetitionController.class);
+        for (String l : List.of("ENG1", "GER1")) {
+            long id = season(l, 2026).id;
+            Map<Long, String> awarded = new HashMap<>();
+            db.queryForList("select club_id, qualification from season_history where season_id = ? and qualification is not null", id).forEach(r -> awarded.put((Long) r.get("club_id"), (String) r.get("qualification")));
+            var race = web.race(id);
+            var targets = (List<director.app.web.CompetitionController.Target>) race.get("targets");
+            Map<Long, String> shown = new HashMap<>();
+            for (var row : (List<director.app.web.CompetitionController.RaceRow>) race.get("rows")) for (var g : targets)
+                if (g.kind() != null && g.kind().ordinal() <= Zone.Kind.CONFERENCE_LEAGUE.ordinal() && row.verdicts().get(g.name()) == Race.Verdict.CONFIRMED) shown.put(row.outlook().club(), g.kind().name());
+            assertEquals(awarded, shown, l);
+        }
+    }
+
     private static void check(String upper, String lower, int moves, Map<String, Set<Long>> next) {
         var up = db.queryForList("select club_id from season_history where season_id = ? and promoted", Long.class, season(lower, 2026).id);
         var down = db.queryForList("select club_id from season_history where season_id = ? and relegated", Long.class, season(upper, 2026).id);
@@ -142,7 +159,7 @@ class SeasonTest {
         assertTrue(Collections.disjoint(next.get(upper), down));
     }
 
-    @Test @Order(4) void theArchiveSurvivesLaterSeasons() {
+    @Test @Order(5) void theArchiveSurvivesLaterSeasons() {
         String snapshot = "select md5(string_agg(h::text, ',' order by season_id, club_id)) from season_history h join competition_season s on s.id = h.season_id where s.season_year = 2026";
         String before = db.queryForObject(snapshot.replace("season_id, club_id", "h.season_id, h.club_id"), String.class);
         // Into the new season far enough to play many matches.

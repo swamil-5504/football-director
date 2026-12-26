@@ -160,7 +160,7 @@ public class TrainingService {
             var o = TrainingGround.day(m.trainee, sessions, minutes.getOrDefault(m.trainee.id(), 0), m.state.planned(), club, rng);
             bonding += o.bonding();
             Injuries hurt = o.injuredIn() == null || m.trainee.injured() ? null : Injuries.pick(rng, c.today);
-            if (hurt != null) news.add(c, "INJURY", m.name + " injured in training", hurt.name() + " during " + words(o.injuredIn()) + ". Expected back " + hurt.until() + ".", null);
+            if (hurt != null) news.add(c, "INJURY", m.name + " injured in training", hurt.name() + " during " + words(o.injuredIn()) + ". Expected back " + NewsService.day(hurt.until()) + ".", null);
             rows.add(row(c, m, o.player(), hurt, o.player().workload().condition()));
             knowledge.add(new Object[]{t.id, m.trainee.id(), json.write(o.player().understanding().asMap())});
             log.add(new Object[]{c.id, day, m.trainee.id(), o.attended(), o.load(), o.player().workload().readiness(), hurt == null ? null : o.injuredIn().name()});

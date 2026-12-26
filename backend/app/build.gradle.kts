@@ -19,4 +19,4 @@ tasks.processResources {
     from("../../data/corrections") { into("data/corrections") }
 }
 // Each test class uses its own database, so they can run side by side.
-tasks.test { maxParallelForks = 2 }
+tasks.test { maxParallelForks = 4 }

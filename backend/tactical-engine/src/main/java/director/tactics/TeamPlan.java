@@ -50,6 +50,8 @@ public final class TeamPlan {
     public final double counterPressSeconds;
     /** Seconds of direct running after winning the ball. */
     public final double counterSeconds;
+    /** How much the team wants to go forward at once after winning the ball. */
+    public final double drive;
     /** How close the line sits to the ball and how high it may go. */
     public final double lineGap, lineMax, blockLength;
 
@@ -77,15 +79,16 @@ public final class TeamPlan {
         tempo = Math.clamp(.5 + .17 * (ti.tempo() - 3) + .03 * ti.mentality(), 0, 1);
         caution = 1 - .13 * ti.mentality();
         outlet = ti.onWin() != OnWin.COUNTER ? 0 : switch (ti.block()) { case LOW -> 12; case MID, HIGH -> 0; };
-        engageX = switch (ti.block()) { case LOW -> 52; case MID -> 68; case HIGH -> 84; };
+        engageX = switch (ti.block()) { case LOW -> 62; case MID -> 68; case HIGH -> 84; };
         pressIntensity = .43 + .09 * ti.pressing();
         extraPressers = (ti.pressing() >= 4 ? 1 : 0) + (ti.triggerPress() ? 1 : 0);
         markingPull = switch (ti.marking()) { case ZONAL -> .3; case MIXED -> .5; case MAN -> .85; };
         counterPressSeconds = switch (ti.onLoss()) { case COUNTER_PRESS -> 6; case BALANCED -> 2.5; case REGROUP -> 0; };
         counterSeconds = switch (ti.onWin()) { case COUNTER -> 8.5; case BALANCED -> 6.5; case HOLD_SHAPE -> 0; };
+        drive = ti.onWin() == OnWin.COUNTER ? 3 : 1;
         double behaviour = switch (ti.lineBehaviour()) { case HOLD -> 0; case STEP_UP -> 3; case DROP_OFF -> -3; };
-        lineMax = switch (ti.line()) { case DEEP -> 31; case STANDARD -> 40; case HIGH -> 47; } + behaviour + ti.mentality();
-        lineGap = switch (ti.line()) { case DEEP -> 24; case STANDARD -> 19; case HIGH -> 16; } - behaviour * .5;
+        lineMax = switch (ti.line()) { case DEEP -> 33; case STANDARD -> 40; case HIGH -> 47; } + behaviour + ti.mentality();
+        lineGap = switch (ti.line()) { case DEEP -> 22; case STANDARD -> 19; case HIGH -> 16; } - behaviour * .5;
         blockLength = switch (ti.block()) { case LOW -> 19; case MID -> 27; case HIGH -> 32; };
     }
 

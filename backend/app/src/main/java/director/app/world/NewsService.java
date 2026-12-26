@@ -8,6 +8,11 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class NewsService {
+    private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH);
+
+    /** A date the way a newspaper prints it. */
+    public static String day(java.time.LocalDate d) { return d == null ? "an unknown date" : DAY.format(d); }
+
     private final NewsItems items;
 
     public NewsService(NewsItems items) { this.items = items; }
