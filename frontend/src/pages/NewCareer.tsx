@@ -20,9 +20,10 @@ const ABOUT: Record<string, string> = {
 
 export function NewCareer() {
   const clubs = useApi<ClubChoice[]>('/clubs'), meta = useMeta(), media = useMedia(), nav = useNavigate()
-  const [league, setLeague] = useState(''), [id, setId] = useState<number | null>(null)
+  const [country, setCountry] = useState('England'), [league, setLeague] = useState(''), [id, setId] = useState<number | null>(null)
   const [manager, setManager] = useState(''), [nationality, setNationality] = useState(''), [style, setStyle] = useState('BALANCED')
-  const leagues = useMemo(() => [...new Set(clubs.data?.map(c => c.league))], [clubs.data])
+  const countries = useMemo(() => [...new Set(clubs.data?.map(c => c.country))], [clubs.data])
+  const leagues = useMemo(() => [...new Set(clubs.data?.filter(c => c.country === country).sort((a, b) => a.tier - b.tier).map(c => c.league))], [clubs.data, country])
   const shown = league || leagues[0], club = clubs.data?.find(c => c.id === id)
   const create = useMutation({ mutationFn: () => post<Career>('/careers', { name: `${manager.trim()} at ${club!.name}`, manager: manager.trim(), nationality: nationality.trim(), style, clubId: id }), onSuccess: c => nav(`/career/${c.id}`), onError: e => toast.error(e.message) })
   return (
@@ -32,7 +33,8 @@ export function NewCareer() {
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <Load q={clubs}>{all => (
           <div>
-            <Segmented label="League" value={shown} options={leagues.map(l => ({ value: l, label: l }))} onChange={v => { setLeague(v); setId(null) }} />
+            <div className="flex flex-wrap gap-3"><Segmented label="Country" value={country} options={countries.map(l => ({ value: l, label: l }))} onChange={v => { setCountry(v); setLeague(''); setId(null) }} />
+            <Segmented label="League" value={shown} options={leagues.map(l => ({ value: l, label: l }))} onChange={v => { setLeague(v); setId(null) }} /></div>
             <ul className="mt-3 grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-3 xl:grid-cols-4">
               {all.filter(c => c.league === shown).sort((a, b) => a.name.localeCompare(b.name)).map(c => (
                 <li key={c.id} className="contents"><button type="button" aria-pressed={c.id === id} onClick={() => setId(c.id)} className={cn('relative flex items-center gap-3 bg-card px-3 py-3.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring', c.id === id && 'bg-accent shadow-[inset_0_0_0_2px_var(--primary)]')}>

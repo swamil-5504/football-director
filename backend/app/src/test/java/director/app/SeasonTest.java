@@ -92,8 +92,8 @@ class SeasonTest {
         System.out.printf("SEASON: %d matches over %d days in %.1f s%n", out.matchesPlayed(), out.days(), (System.nanoTime() - t) / 1e9);
         assertTrue(out.newSeason());
         assertEquals(LocalDate.of(2027, 7, 1), out.today());
-        int[] sizes = {20, 24, 18, 18, 20, 20, 18};
-        String[] codes = {"ENG1", "ENG2", "GER1", "GER2", "ESP1", "ITA1", "FRA1"};
+        int[] sizes = {20, 24, 18, 18, 20, 22, 20, 20, 18, 18};
+        String[] codes = {"ENG1", "ENG2", "GER1", "GER2", "ESP1", "ESP2", "ITA1", "ITA2", "FRA1", "FRA2"};
         Map<String, Set<Long>> next = new HashMap<>();
         for (int i = 0; i < codes.length; i++) {
             CompetitionSeason s = season(codes[i], 2026);
@@ -112,12 +112,18 @@ class SeasonTest {
             assertEquals(size, next.get(codes[i]).size());
             assertEquals(size * (size - 1), n("select count(*) from fixture where season_id = ?", season(codes[i], 2027).id));
         }
-        assertEquals(138, next.values().stream().mapToInt(Set::size).sum());
-        assertEquals(138, n("select count(*) from club"));
+        assertEquals(198, next.values().stream().mapToInt(Set::size).sum());
+        assertEquals(198, n("select count(*) from club"));
         check("ENG1", "ENG2", 3, next);
-        int german = n("select count(*) from season_history where season_id = ? and promoted", season("GER2", 2026).id);
-        assertTrue(german == 2 || german == 3);
-        check("GER1", "GER2", german, next);
+        check("ESP1", "ESP2", 3, next);
+        check("ITA1", "ITA2", 3, next);
+        for (String country : List.of("GER", "FRA")) { // the third plays the sixteenth of the first division for the last place
+            int up = n("select count(*) from season_history where season_id = ? and promoted", season(country + "2", 2026).id);
+            assertTrue(up == 2 || up == 3);
+            check(country + "1", country + "2", up, next);
+        }
+        assertEquals(2, n("select count(*) from club c join competition_registration r on r.club_id = c.id where c.parent_club_id is not null and r.season_id = ?", season("ESP2", 2027).id), "reserve sides stay down");
+        assertEquals(0, n("select count(*) from club c join competition_registration r on r.club_id = c.id where c.parent_club_id is not null and r.season_id = ?", season("ESPCUP", 2027).id), "reserve sides stay out of the cup");
         for (String cup : List.of("ENGCUP", "GERCUP", "ESPCUP", "ITACUP", "FRACUP")) assertNotNull(season(cup, 2026).winnerId);
         // Two two-legged semi-finals and a final; every European place awarded.
         assertEquals(5, n("select count(*) from fixture where season_id = ? and stage like 'PLAYOFF%'", season("ENG2", 2026).id));

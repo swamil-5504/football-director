@@ -68,7 +68,7 @@ public class StaffService {
         int have = db.queryForObject("select count(*) from staff where career_id = ? and club_id is null", Integer.class, c.id);
         double level = usual(c);
         for (int i = have; i < LOOKING; i++) {
-            String country = i % 2 == 0 ? "England" : "Germany";
+            String country = Names.country(i);
             add(c, Employee.create(0, name(c, country, r), Role.values()[r.nextInt(Role.values().length)], Math.clamp(level - .06 + .16 * r.nextGaussian(), .1, .92), r), null, country, 0, null);
         }
     }

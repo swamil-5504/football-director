@@ -16,6 +16,7 @@ Attributes, ability, potential, wages, contracts and values are **estimates** ma
 ```powershell
 node data\tools\fetch.mjs      # clubs and fixtures
 node data\tools\add-leagues.mjs write   # clubs and fixtures of Spain, Italy and France; shows matches to check without "write"
+node data\tools\add-second-divisions.mjs write   # clubs of Segunda División, Serie B and Ligue 2
 node data\tools\squads.mjs     # squads and picture licences
 node data\tools\media.mjs      # downloads the pictures
 ```
