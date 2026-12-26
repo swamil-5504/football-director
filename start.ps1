@@ -5,6 +5,11 @@ docker info --format '{{.ServerVersion}}' *> $null
 if ($LASTEXITCODE -ne 0) { Write-Host 'Docker Desktop is not running. Start it, wait until it is ready, and run this script again.' -ForegroundColor Yellow; exit 1 }
 docker compose up -d --wait
 if ($LASTEXITCODE -ne 0) { exit 1 }
+# Careers made before the European leagues were added stay untouched in the database 'football'.
+$world = 'football_world'
+$known = docker exec football-director-db psql -U football -d postgres -Atc "select 1 from pg_database where datname = '$world'"
+if ($known -ne '1') { docker exec football-director-db createdb -U football $world; if ($LASTEXITCODE -ne 0) { exit 1 } }
+$env:DB_URL = "jdbc:postgresql://localhost:5433/${world}?reWriteBatchedInserts=true"
 if (-not (Test-Path frontend\node_modules)) { Push-Location frontend; npm ci; Pop-Location }
 # Pictures that are already there are kept, so an interrupted download continues at the next start.
 $pictures = Start-Process node -ArgumentList 'data\tools\media.mjs' -PassThru -WindowStyle Hidden

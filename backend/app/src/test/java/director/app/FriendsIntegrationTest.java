@@ -165,7 +165,8 @@ class FriendsIntegrationTest {
             for (int i = 0; i < 3; i++) { as(i); world.advance(id, Step.NEXT_MATCH); }
         }
         System.out.printf("%d matches of friends, now %s (%.0f s)%n", matches, as(0).today, (System.nanoTime() - t) / 1e9);
-        assertTrue(matches >= 6);
+        // The first round only brings everyone to a matchday; each of the other five stops at a match.
+        assertTrue(matches >= 5, matches + " matches");
         assertTrue(count("select count(*) from match_result r join fixture f on f.id = r.fixture_id where f.home_id = ? or f.away_id = ?", as(3).clubId, as(3).clubId) >= 1, "the assistant plays for the absent friend");
         for (int i = 0; i < 4; i++) {
             Career c = as(i);
@@ -184,7 +185,7 @@ class FriendsIntegrationTest {
         long player = db.queryForObject("select x.player_id from career_player x join player p on p.id = x.player_id where x.career_id = ? and x.club_id = ? and x.parent_id is null and p.positions not like 'GK%' order by x.ability desc offset 12 limit 1", Long.class, id, seller);
         long value = db.queryForObject("select value from career_player where career_id = ? and player_id = ?", Long.class, id, player);
         long deal = market.bid(as(0), player, new director.world.market.Sale.Offer(value, 0, 0, 0, 0), null);
-        assertEquals(1, count("select count(*) from news where seat_id = ? and title like '%make an offer for%' and source = ?", seats.get(1), "player:" + player));
+        assertEquals(1, count("select count(*) from news where seat_id = ? and title like ? and source = ?", seats.get(1), db.queryForObject("select name from club where id = ?", String.class, buyer) + " make an offer for%", "player:" + player));
         assertEquals(0, count("select count(*) from news where seat_id = ? and source = ?", seats.get(2), "player:" + player), "the others hear nothing");
         assertThrows(ApiException.class, () -> market.reply(as(2), deal, MarketService.Reply.ACCEPT, null), "not their player");
         assertThrows(ApiException.class, () -> market.reply(as(0), deal, MarketService.Reply.ACCEPT, null), "the buyer cannot accept");
@@ -217,6 +218,14 @@ class FriendsIntegrationTest {
         assertEquals(401, get.apply("net:" + net + "/api/careers/" + id + "/portal", "0123"));
         assertEquals(200, get.apply("net:" + net + "/api/careers/" + id + "/portal", keys.getFirst()));
         assertEquals(403, get.apply("net:" + net + "/api/careers/" + solo + "/portal", keys.getFirst()));
+        // Every screen opens for a friend, with a match tomorrow so the press is there too.
+        long friend = as(1).clubId;
+        Seats.asking(null);
+        long next = db.queryForObject("select f.id from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.status = 'SCHEDULED' and (f.home_id = ? or f.away_id = ?) order by f.match_date, f.id limit 1", Long.class, id, friend, friend);
+        db.update("update fixture set match_date = (select today + 1 from career where id = ?) where id = ?", id, next);
+        long player = db.queryForObject("select min(player_id) from career_player where career_id = ? and club_id = ?", Long.class, id, friend);
+        for (String page : java.util.List.of("", "/portal", "/fixtures", "/squad", "/players/" + player, "/opposition/" + next, "/scouting/" + next, "/academy", "/staff", "/tactics", "/training", "/set-pieces", "/dressing-room", "/managers", "/clubs/" + friend + "/identity", "/trends", "/job", "/vacancies", "/market", "/market/players", "/finances", "/registration", "/supporters", "/press", "/journalists", "/friends", "/analytics/team", "/analytics/players"))
+            assertEquals(200, get.apply("net:" + net + "/api/careers/" + id + page, keys.getFirst()), page);
         var mine = web.send(HttpRequest.newBuilder(URI.create(net + "/api/careers")).header("Host", LAN).header("Cookie", "fd_seat=" + keys.getFirst()).build(), HttpResponse.BodyHandlers.ofString()).body();
         assertTrue(mine.contains("Ana") && !mine.contains("Solo") && !mine.contains("Host"));
         assertEquals(403, web.send(HttpRequest.newBuilder(URI.create(net + "/api/careers/" + id)).header("Host", LAN).DELETE().header("Cookie", "fd_seat=" + keys.getFirst()).build(), HttpResponse.BodyHandlers.discarding()).statusCode());

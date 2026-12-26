@@ -5,6 +5,11 @@ docker info --format '{{.ServerVersion}}' *> $null
 if ($LASTEXITCODE -ne 0) { Write-Host 'Docker Desktop is not running. Start it, wait until it is ready, and run this script again.' -ForegroundColor Yellow; exit 1 }
 docker compose up -d --wait
 if ($LASTEXITCODE -ne 0) { exit 1 }
+# Careers made before the European leagues were added stay untouched in the database 'football'.
+$world = 'football_world'
+$known = docker exec football-director-db psql -U football -d postgres -Atc "select 1 from pg_database where datname = '$world'"
+if ($known -ne '1') { docker exec football-director-db createdb -U football $world; if ($LASTEXITCODE -ne 0) { exit 1 } }
+$env:DB_URL = "jdbc:postgresql://localhost:5433/${world}?reWriteBatchedInserts=true"
 Push-Location frontend; if (-not (Test-Path node_modules)) { npm ci }; npm run build; $web = $LASTEXITCODE; Pop-Location
 if ($web -ne 0) { Write-Host 'The screens did not build. See the messages above.' -ForegroundColor Red; exit 1 }
 Push-Location backend; .\gradlew.bat :app:bootJar -q; $built = $LASTEXITCODE; Pop-Location

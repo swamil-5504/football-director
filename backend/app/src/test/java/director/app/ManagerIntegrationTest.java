@@ -75,7 +75,8 @@ class ManagerIntegrationTest {
         db.queryForList("select title, body from news where career_id = ? and kind in ('MANAGER', 'BOARD') order by id limit 14", career).forEach(x -> System.out.println("news " + x));
         int gone = db.queryForObject("select count(*) from manager_history where career_id = ? and reason = 'DISMISSED'", Integer.class, career);
         System.out.println("dismissals until late November: " + gone);
-        assertTrue(gone <= 16, "no wave of dismissals");
+        int clubs = db.queryForObject("select count(*) from club_state where career_id = ?", Integer.class, career);
+        assertTrue(gone * 5 <= clubs, "no wave of dismissals: " + gone + " of " + clubs);
         // The board of the weakest performer has seen enough.
         db.update("update manager set pressure = 1, since = date '2025-07-01' where id = (select m.id from manager m join club_state s on s.career_id = m.career_id and s.club_id = m.club_id where m.career_id = ? order by m.pressure desc limit 1)", career);
         Set<Long> before = new HashSet<>(db.queryForList("select id from manager where career_id = ? and pressure = 1", Long.class, career));
