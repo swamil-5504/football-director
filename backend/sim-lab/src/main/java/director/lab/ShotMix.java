@@ -23,6 +23,14 @@ public final class ShotMix {
                 var sw = SquadSelector.select(tw, w);
                 return MatchSimulation.play(SquadSelector.sheet(1, "H", th, sh.starters(), sh.bench(), .85, true), SquadSelector.sheet(2, "A", tw, sw.starters(), sw.bench(), .85, true), MatchContext.league(k * 97L));
             }).toList();
+            Map<String, double[]> who = new TreeMap<>();
+            for (var r : rs) for (MatchEvent e : r.events()) if (e.type() == EventType.SHOT) {
+                int i = (int) (e.player() - (e.side() == 0 ? 1000 : 90000)) % 100;
+                who.computeIfAbsent(i < 2 ? "GK" : i < 6 ? "CB" : i < 10 ? "FB" : i < 12 ? "DM" : i < 15 ? "CM" : i < 17 ? "AM" : i < 21 ? "WING" : "ST", q -> new double[2])[0]++;
+            }
+            double all = who.values().stream().mapToDouble(q -> q[0]).sum();
+            who.forEach((k, q) -> System.out.printf("%s %.0f%%  ", k, 100 * q[0] / all));
+            System.out.println();
             double[] won = new double[2];
             for (var r : rs) {
                 double[] x = new double[2];
