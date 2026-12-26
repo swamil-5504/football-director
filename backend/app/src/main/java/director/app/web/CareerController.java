@@ -163,7 +163,7 @@ public class CareerController {
         Career c = careers.get(id);
         Map<String, Object> m = sql.one("Player", """
                 select p.id, p.external_id, p.name, p.dob, extract(year from age(?::date, p.dob))::int age, p.nationality, p.nationality2, p.height, p.weight, p.foot, p.foot_source, p.positions, p.positions_source, p.joined, p.caps, p.source, p.attributes_source,
-                    x.shirt, x.club_id, coalesce(k.name, 'Free agent') club, k.code, k.primary_color, k.secondary_color, x.attributes, x.ability, x.potential, x.condition, x.morale, x.injury, x.injured_until, x.suspended_matches, x.season_yellows, x.contract_until, x.wage, x.value, x.registered, x.listed, x.parent_id
+                    x.shirt, x.club_id, coalesce(k.name, case when x.retired then 'Retired' else 'Free agent' end) club, k.code, k.primary_color, k.secondary_color, x.attributes, x.ability, x.potential, x.condition, x.morale, x.injury, x.injured_until, x.suspended_matches, x.season_yellows, x.contract_until, x.wage, x.value, x.registered, x.listed, x.parent_id
                 from career_player x join player p on p.id = x.player_id left join club k on k.id = x.club_id where x.career_id = ? and p.id = ?""", c.today, id, playerId);
         judged(staff.judge(c), m, m.get("clubId") == null ? null : ((Number) m.get("clubId")).longValue());
         Map<Attr, Integer> attrs = new EnumMap<>(Attr.class);

@@ -178,15 +178,32 @@ public class TrainingService {
         refreshFamiliarity(t.id, t.starters);
     }
 
+    private static List<Microcycle.Day> lastMonth(Career c) {
+        int days = (int) (c.today.toEpochDay() - c.today.minusMonths(1).toEpochDay());
+        List<Microcycle.Fixture> weekly = new ArrayList<>();
+        for (int i = 6; i < days + 8; i += 7) weekly.add(new Microcycle.Fixture(c.today.plusDays(i), 0));
+        return Microcycle.plan(c.today, days, c.today.minusDays(1), weekly, .95, List.of(), EnumSet.allOf(Microcycle.Facility.class));
+    }
+
+    /** The month that has just ended for young players: the same sessions, a youth match every week, and coaching per academy. */
+    List<Trainee> academyMonth(Career c, Map<Trainee, List<Coach>> groups) {
+        var plan = lastMonth(c);
+        Complexity simple = Complexity.of(Formations.tactic("4-3-3", TeamInstructions.balanced()), 0);
+        return groups.entrySet().parallelStream().map(e -> {
+            Trainee t = e.getKey();
+            var club = new TrainingGround.Club(e.getValue(), simple, .8);
+            var rng = random(c, -t.id());
+            for (var d : plan) t = TrainingGround.day(t, d.sessions(), d.match() ? 60 : 0, DevelopmentPlan.NONE, club, rng).player();
+            return t;
+        }).toList();
+    }
+
     /** Four weeks of training, matches and ageing for every other club, on the first of the month. */
     void monthEnded(Career c) {
         Map<Long, Double> reputation = reputations();
         Map<Long, Integer> minutes = new HashMap<>();
         db.query("select m.player_id, sum(m.minutes) from player_match m join fixture f on f.id = m.fixture_id join competition_season s on s.id = m.season_id where s.career_id = ? and f.match_date >= ? and f.match_date < ? group by 1", rs -> { minutes.put(rs.getLong(1), rs.getInt(2)); }, c.id, c.today.minusMonths(1), c.today);
-        int days = (int) (c.today.toEpochDay() - c.today.minusMonths(1).toEpochDay());
-        List<Microcycle.Fixture> weekly = new ArrayList<>();
-        for (int i = 6; i < days + 8; i += 7) weekly.add(new Microcycle.Fixture(c.today.plusDays(i), 0));
-        var plan = Microcycle.plan(c.today, days, c.today.minusDays(1), weekly, .95, List.of(), EnumSet.allOf(Microcycle.Facility.class));
+        var plan = lastMonth(c);
         long matches = plan.stream().filter(Microcycle.Day::match).count();
         Tactic any = Formations.tactic("4-3-3", TeamInstructions.balanced());
         Complexity complexity = Complexity.of(any, 0);

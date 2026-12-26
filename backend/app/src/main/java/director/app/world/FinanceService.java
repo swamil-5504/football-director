@@ -42,6 +42,7 @@ public class FinanceService {
         String put = "insert into ledger (career_id, club_id, day, kind, amount) ";
         db.update(put + "select career_id, club_id, ?, 'CENTRAL', round(income * ?) from club_finance where career_id = ?", c.today, weeks, c.id);
         db.update(put + "select career_id, club_id, ?, 'RUNNING_COSTS', -round(income * case when club_id = ? then 0.10 else 0.14 end * ?) from club_finance where career_id = ?", c.today, c.clubId, weeks, c.id);
+        db.update(put + "select career_id, club_id, ?, 'WAGES', -round(sum(wage) * ?) from prospect where career_id = ? and contract_until is not null group by career_id, club_id", c.today, weeks, c.id);
         // Elsewhere the staff are part of the running costs.
         db.update(put + "select career_id, club_id, ?, 'STAFF', -round(sum(wage) * ?) from staff where career_id = ? and club_id = ? group by career_id, club_id", c.today, weeks, c.id, c.clubId);
         // On loan, the two clubs share the wage as agreed.

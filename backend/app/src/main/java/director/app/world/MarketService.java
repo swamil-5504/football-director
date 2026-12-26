@@ -80,7 +80,7 @@ public class MarketService {
                 double rep = id == c.clubId && rs.getObject("mine") != null ? rs.getDouble("mine") : m == null ? 66 : m.reputation();
                 if (leagues.containsKey(id)) clubs.put(id, new K(id, rs.getString(2), rs.getDouble(3), leagues.get(id), Philosophy.valueOf(id == c.clubId ? c.style : rs.getString(7)), rs.getLong(4), rs.getLong(5), rs.getLong(6), Math.clamp((rep - 52) / 28, 0, 1), rs.getString("identity") == null ? null : json.read(rs.getString("identity"), Board.Identity.class), m == null ? Manager.Transfers.BALANCED : m.transfers(), m == null ? .5 : m.youth()));
             }, c.id);
-            db.query("select x.*, p.name, p.dob, p.nationality, p.nationality2, p.positions, p.caps, coalesce(x.joined, p.joined) since from career_player x join player p on p.id = x.player_id where x.career_id = ? order by x.ability desc, x.player_id", rs -> {
+            db.query("select x.*, p.name, p.dob, p.nationality, p.nationality2, p.positions, p.caps, coalesce(x.joined, p.joined) since from career_player x join player p on p.id = x.player_id where x.career_id = ? and not x.retired order by x.ability desc, x.player_id", rs -> {
                 Attributes a = json.attributes(rs.getString("attributes"));
                 long id = rs.getLong("player_id");
                 LocalDate dob = rs.getObject("dob", LocalDate.class);
@@ -648,6 +648,8 @@ public class MarketService {
         Map<Long, String> reasons = new HashMap<>();
         db.query("select id, reason from deal where career_id = ? and (buyer = ? or seller = ?)", rs -> { reasons.put(rs.getLong(1), rs.getString(2)); }, c.id, c.clubId, c.clubId);
         for (D d : find(c, "(buyer = ? or seller = ?) and (" + OPEN + " or changed > ?)", c.clubId, c.clubId, c.today.minusDays(60))) {
+            // Deals for players who have retired since are history.
+            if (!b.players.containsKey(d.player)) continue;
             boolean buying = d.buyer == c.clubId;
             Long other = buying ? d.seller : (Long) d.buyer;
             deals.add(new Deal(d.id, person(b, b.player(d.player)), buying, d.kind, d.stage, other == null ? null : b.clubs.get(other).name, d.offer, d.loan, d.asking, buying ? d.demand : null, d.terms, d.created, d.respondOn, reasons.get(d.id)));

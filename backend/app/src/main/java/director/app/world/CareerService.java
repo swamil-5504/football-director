@@ -60,7 +60,7 @@ public class CareerService {
                 select ?, p.id, p.club_id, p.shirt, p.attributes, p.ability, p.potential, make_date(? + 1 + (p.id % 4)::int, 6, 30),
                        (round((1200 * exp((p.ability - 55) * 0.142))::numeric / 100) * 100)::int,
                        (round((250000 * exp((p.ability * 0.7 + p.potential * 0.3 - 55) * 0.20) * case when p.dob < make_date(? - 31, 7, 1) then 0.35 when p.dob < make_date(? - 28, 7, 1) then 0.75 else 1 end)::numeric / 50000) * 50000)::bigint
-                from player p""", c.id, c.seasonYear, c.seasonYear, c.seasonYear);
+                from player p where p.only_career is null""", c.id, c.seasonYear, c.seasonYear, c.seasonYear);
         db.query("select c.id, percent_rank() over (partition by e.competition_id order by c.reputation) pr from club c join initial_entry e on e.club_id = c.id join competition k on k.id = e.competition_id and k.type = 'LEAGUE'", rs -> {
             db.update("insert into club_state values (?, ?, ?)", c.id, rs.getLong(1), ManagerBrain.philosophy(rs.getLong(1) * 7 + c.seed % 1000, rs.getDouble(2)).name());
         });
