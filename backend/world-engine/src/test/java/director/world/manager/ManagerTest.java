@@ -56,6 +56,9 @@ class ManagerTest {
         for (int i = 0; i < 2; i++) { bad = Board.pressure(bad, 18, 6, 20, 8 + 4 * i, .15, .3, true); good = Board.pressure(good, 3, 6, 20, 8 + 4 * i, .7, .3, false); patient = Board.pressure(patient, 18, 6, 20, 8 + 4 * i, .15, .9, true); }
         System.out.printf("pressure after two months: far below expectations %.2f (patient board %.2f), above %.2f%n", bad, patient, good);
         assertTrue(bad > .75 && good < .3 && patient < bad);
+        assertTrue(Board.verdict(10, 4, 20, .3) > .55 && Board.verdict(10, 4, 20, .9) < Board.verdict(10, 4, 20, .3), "a poor season is remembered");
+        assertTrue(Board.verdict(20, 1, 20, 0) < .64, "but nobody goes because of last season alone");
+        assertTrue(Board.verdict(2, 8, 20, .5) < .25);
         assertEquals(0, Board.dismissal(.9, 3, 60, .5));
         assertEquals(0, Board.dismissal(.9, 20, 5, .5), "a new manager gets time");
         assertTrue(Board.dismissal(.8, 20, 60, .1) > Board.dismissal(.8, 20, 60, .9));

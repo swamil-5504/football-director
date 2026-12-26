@@ -100,6 +100,14 @@ public class MediaService {
             int d = p.expected() - p.position();
             l.add(d >= 3 ? "The team is higher than anyone expected" : d <= -3 ? "The team is lower than expected" : "The league position is about what they expected");
         });
+        // Early in a season the last one is still what people talk about.
+        if (l.isEmpty()) db.queryForList("select h.final_position, c.season_target from career c join competition_season s on s.career_id = c.id and s.season_year = c.season_year - 1 join competition q on q.id = s.competition_id and q.type = 'LEAGUE' join season_history h on h.season_id = s.id and h.club_id = c.club_id where c.id = ? and c.season_target is not null", c.id).forEach(x -> {
+            int place = ((Number) x.get("final_position")).intValue(), target = ((Number) x.get("season_target")).intValue();
+            l.add("Last season ended in " + SeasonService.ordinal(place) + " place" + (place - target >= 3 ? ", far from the " + SeasonService.ordinal(target) + " place they hoped for" : target - place >= 3 ? ", better than the " + SeasonService.ordinal(target) + " place they expected" : ", about what they expected"));
+        });
+        var last = db.queryForList("select sign(case when f.home_id = ? then r.home_goals - r.away_goals else r.away_goals - r.home_goals end)::int from fixture f join match_result r on r.fixture_id = f.id join competition_season s on s.id = f.season_id where s.career_id = ? and (f.home_id = ? or f.away_id = ?) and f.match_date > ? order by f.match_date desc limit 6", Integer.class, c.clubId, c.id, c.clubId, c.clubId, c.today.minusDays(60));
+        long lost = last.stream().filter(x -> x < 0).count(), won = last.stream().filter(x -> x > 0).count();
+        if (last.size() >= 5 && lost >= 4) l.add("The team lost " + lost + " of the last " + last.size() + " matches"); else if (last.size() >= 5 && won >= 4) l.add("The team won " + won + " of the last " + last.size() + " matches");
         if (s.ticket() > 1.1) l.add("Many find the tickets too expensive"); else if (s.ticket() < .92) l.add("They like the low ticket prices");
         for (var row : db.queryForList("select h.name home, a.name away, h.code hc, a.code ac, h.id home_id, r.home_goals hg, r.away_goals ag from fixture f join match_result r on r.fixture_id = f.id join competition_season s on s.id = f.season_id join club h on h.id = f.home_id join club a on a.id = f.away_id where s.career_id = ? and (f.home_id = ? or f.away_id = ?) and f.match_date > ? order by f.match_date desc", c.id, c.clubId, c.clubId, c.today.minusDays(60))) {
             var k = Rivalries.between((String) row.get("hc"), (String) row.get("ac"));

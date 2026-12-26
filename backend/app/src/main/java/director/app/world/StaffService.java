@@ -73,6 +73,22 @@ public class StaffService {
         }
     }
 
+    /** What the user may know about a player's future. */
+    public final class Judge {
+        private final long club, seed;
+        private final Staff staff;
+
+        private Judge(Career c) { club = c.clubId; seed = c.seed * 131; staff = staff(c); }
+
+        /** Own players are seen every day, so their estimate is exact. Everyone else is judged by the scouts. */
+        public double potential(long player, Long club, Long parent, double ability, double potential, int age) {
+            return Objects.equals(club, this.club) || Objects.equals(parent, this.club) ? potential : Math.round(10 * staff.potential(ability, potential, age, seed + player)) / 10.0;
+        }
+    }
+
+    @Transactional
+    public Judge judge(Career c) { return new Judge(c); }
+
     /** Called every night. */
     void day(Career c) {
         Staff s = staff(c);

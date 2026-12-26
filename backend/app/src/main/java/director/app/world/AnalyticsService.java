@@ -24,7 +24,9 @@ public class AnalyticsService {
     private final JdbcTemplate db;
     private final Json json;
 
-    public AnalyticsService(JdbcTemplate db, Json json) { this.db = db; this.json = json; }
+    private final StaffService staff;
+
+    public AnalyticsService(JdbcTemplate db, Json json, StaffService staff) { this.db = db; this.json = json; this.staff = staff; }
 
     // ------------------------------------------------------------------ teams
 
@@ -99,8 +101,9 @@ public class AnalyticsService {
 
     private Map<Long, Known> known(Career c, Collection<Long> ids) {
         Map<Long, Known> m = new HashMap<>();
-        db.query("select p.id, p.name, p.dob, cp.club_id, k.name club, p.positions, cp.ability, cp.potential, cp.attributes from career_player cp join player p on p.id = cp.player_id join club k on k.id = cp.club_id where cp.career_id = ? and p.id = any(?)", rs -> {
-            m.put(rs.getLong(1), new Known(rs.getLong(1), rs.getString(2), rs.getObject(3, LocalDate.class), rs.getLong(4), rs.getString(5), rs.getString(6), rs.getDouble(7), rs.getDouble(8), json.read(rs.getString(9), Attributes.class)));
+        var judge = staff.judge(c);
+        db.query("select p.id, p.name, p.dob, cp.club_id, k.name club, p.positions, cp.ability, cp.potential, cp.attributes, cp.parent_id from career_player cp join player p on p.id = cp.player_id join club k on k.id = cp.club_id where cp.career_id = ? and p.id = any(?)", rs -> {
+            m.put(rs.getLong(1), new Known(rs.getLong(1), rs.getString(2), rs.getObject(3, LocalDate.class), rs.getLong(4), rs.getString(5), rs.getString(6), rs.getDouble(7), judge.potential(rs.getLong(1), rs.getLong(4), rs.getObject(10, Long.class), rs.getDouble(7), rs.getDouble(8), Period.between(rs.getObject(3, LocalDate.class), c.today).getYears()), json.read(rs.getString(9), Attributes.class)));
         }, c.id, ids.toArray(new Long[0]));
         return m;
     }

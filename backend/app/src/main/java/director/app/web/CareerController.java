@@ -29,8 +29,10 @@ public class CareerController {
     private final LiveMatchService live;
     private final OppositionService opposition;
 
-    public CareerController(Sql sql, CareerService careers, WorldService world, SeasonService seasons, LiveMatchService live, OppositionService opposition) {
-        this.sql = sql; this.careers = careers; this.world = world; this.seasons = seasons; this.live = live; this.opposition = opposition;
+    private final StaffService staff;
+
+    public CareerController(Sql sql, CareerService careers, WorldService world, SeasonService seasons, LiveMatchService live, OppositionService opposition, StaffService staff) {
+        this.sql = sql; this.careers = careers; this.world = world; this.seasons = seasons; this.live = live; this.opposition = opposition; this.staff = staff;
     }
 
     /** Vocabulary the interface needs: roles, duties, formations and attribute groups come from the engine, not the frontend. */
@@ -137,15 +139,23 @@ public class CareerController {
         Career c = careers.get(id);
         long k = club == null ? c.clubId : club;
         Map<String, Object> m = sql.one("Club", "select c.id, c.name, c.code, c.country, c.stadium, c.capacity, c.founded, c.primary_color, c.secondary_color, c.reputation from club c where c.id = ?", k);
-        m.put("players", sql.rows("""
+        var players = sql.rows("""
                 select p.id, p.name, x.shirt, extract(year from age(?::date, p.dob))::int age, p.nationality, p.nationality2, p.positions, p.positions_source, p.foot, p.height, p.source, x.ability, x.potential, x.condition, x.morale,
                     case when x.injured_until > ? then x.injury end injury, case when x.injured_until > ? then x.injured_until end injured_until, x.suspended_matches, x.contract_until, x.wage, x.value, x.registered, x.listed, x.parent_id,
                     coalesce(s.apps, 0) apps, coalesce(s.goals, 0) goals, coalesce(s.assists, 0) assists, coalesce(s.minutes, 0) minutes, s.rating
                 from career_player x join player p on p.id = x.player_id
                 left join (select m.player_id, count(*) apps, sum(m.goals) goals, sum(m.assists) assists, sum(m.minutes) minutes, round(avg(m.rating), 2) rating from player_match m join competition_season q on q.id = m.season_id
                     where q.career_id = ? and q.season_year = ? and m.club_id = ? group by m.player_id) s on s.player_id = p.id
-                where x.career_id = ? and x.club_id = ? order by x.ability desc""", c.today, c.today, c.today, id, c.seasonYear, k, id, k));
+                where x.career_id = ? and x.club_id = ? order by x.ability desc""", c.today, c.today, c.today, id, c.seasonYear, k, id, k);
+        var judge = staff.judge(c);
+        players.forEach(p -> judged(judge, p, k));
+        m.put("players", players);
         return m;
+    }
+
+    private static void judged(StaffService.Judge judge, Map<String, Object> p, Long club) {
+        Number parent = (Number) p.get("parentId");
+        p.put("potential", judge.potential(((Number) p.get("id")).longValue(), club, parent == null ? null : parent.longValue(), ((Number) p.get("ability")).doubleValue(), ((Number) p.get("potential")).doubleValue(), ((Number) p.get("age")).intValue()));
     }
 
     @GetMapping("/careers/{id}/players/{playerId}")
@@ -155,6 +165,7 @@ public class CareerController {
                 select p.id, p.external_id, p.name, p.dob, extract(year from age(?::date, p.dob))::int age, p.nationality, p.nationality2, p.height, p.weight, p.foot, p.foot_source, p.positions, p.positions_source, p.joined, p.caps, p.source, p.attributes_source,
                     x.shirt, x.club_id, coalesce(k.name, 'Free agent') club, k.code, k.primary_color, k.secondary_color, x.attributes, x.ability, x.potential, x.condition, x.morale, x.injury, x.injured_until, x.suspended_matches, x.season_yellows, x.contract_until, x.wage, x.value, x.registered, x.listed, x.parent_id
                 from career_player x join player p on p.id = x.player_id left join club k on k.id = x.club_id where x.career_id = ? and p.id = ?""", c.today, id, playerId);
+        judged(staff.judge(c), m, m.get("clubId") == null ? null : ((Number) m.get("clubId")).longValue());
         Map<Attr, Integer> attrs = new EnumMap<>(Attr.class);
         ((Map<?, ?>) m.get("attributes")).forEach((k, v) -> attrs.put(Attr.valueOf((String) k), ((Number) v).intValue()));
         Attributes a = Attributes.of(attrs);

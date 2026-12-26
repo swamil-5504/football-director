@@ -41,6 +41,9 @@ public final class Board {
         return Math.clamp(before + k * (now - before), 0, 1);
     }
 
+    /** Where the board stands when a new season begins: a poor finish is remembered, but everyone gets a chance to put it right. */
+    public static double verdict(int position, int expected, int clubs, double patience) { return Math.clamp(.35 + (1.25 - .5 * patience) * (position - expected) / clubs, .15, .62); }
+
     /** Monthly chance of a dismissal. Nobody goes in the first weeks of a job. */
     public static double dismissal(double pressure, int played, int weeksInJob, double patience) { return played < 7 || weeksInJob < 14 || pressure < .64 ? 0 : Math.min(.7, (pressure - .60) * (3.2 - 1.6 * patience)); }
 

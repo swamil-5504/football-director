@@ -33,8 +33,10 @@ public class MarketService {
     private final NewsService news;
     private final TrainingService training;
 
-    public MarketService(JdbcTemplate db, Json json, Sql sql, FinanceService money, RegistrationService registration, NewsService news, TrainingService training) {
-        this.db = db; this.json = json; this.sql = sql; this.money = money; this.registration = registration; this.news = news; this.training = training;
+    private final StaffService staff;
+
+    public MarketService(JdbcTemplate db, Json json, Sql sql, FinanceService money, RegistrationService registration, NewsService news, TrainingService training, StaffService staff) {
+        this.db = db; this.json = json; this.sql = sql; this.money = money; this.registration = registration; this.news = news; this.training = training; this.staff = staff;
     }
 
     // ------------------------------------------------------------------ what everyone knows
@@ -625,8 +627,12 @@ public class MarketService {
 
     public record Person(long id, String name, int age, String positions, String nationality, Long clubId, String club, double ability, double potential, int wage, long value, LocalDate contractUntil, String listed) {}
 
-    private Person person(Book b, P p) {
-        return new Person(p.id, p.name, p.age, p.positions.stream().map(Enum::name).collect(Collectors.joining(",")), p.nat, p.club, p.club == null ? "Free agent" : b.clubs.get(p.club).name, p.ability, p.potential, p.wage, p.value, p.until, p.listed);
+    private Person person(Book b, P p) { return person(b, p, staff.judge(b.c)); }
+
+    private static double judged(P p, StaffService.Judge j) { return j.potential(p.id, p.club, p.parent, p.ability, p.potential, p.age); }
+
+    private Person person(Book b, P p, StaffService.Judge j) {
+        return new Person(p.id, p.name, p.age, p.positions.stream().map(Enum::name).collect(Collectors.joining(",")), p.nat, p.club, p.club == null ? "Free agent" : b.clubs.get(p.club).name, p.ability, judged(p, j), p.wage, p.value, p.until, p.listed);
     }
 
     public record Deal(long id, Person player, boolean buying, String kind, String stage, String other, Sale.Offer offer, Loan loan, Long asking, Contract demand, Contract terms, LocalDate created, LocalDate answerBy, String reason) {}
@@ -657,9 +663,10 @@ public class MarketService {
 
     public List<Person> search(Career c, Search s) {
         Book b = new Book(c);
+        var j = staff.judge(c);
         return b.players.values().stream().filter(p -> !Objects.equals(p.owner(), c.clubId)
                 && (s.name == null || p.name.toLowerCase(Locale.ROOT).contains(s.name.toLowerCase(Locale.ROOT))) && (s.position == null || p.positions.contains(s.position)) && (s.minAge == null || p.age >= s.minAge) && (s.maxAge == null || p.age <= s.maxAge)
-                && (s.minAbility == null || p.ability >= s.minAbility) && (s.minPotential == null || p.potential >= s.minPotential) && (s.maxValue == null || p.value <= s.maxValue) && (!s.listed || !p.listed.equals("NO")) && (!s.free || p.club == null)).limit(100).map(p -> person(b, p)).toList();
+                && (s.minAbility == null || p.ability >= s.minAbility) && (s.minPotential == null || judged(p, j) >= s.minPotential) && (s.maxValue == null || p.value <= s.maxValue) && (!s.listed || !p.listed.equals("NO")) && (!s.free || p.club == null)).limit(100).map(p -> person(b, p, j)).toList();
     }
 
     /**
@@ -683,7 +690,7 @@ public class MarketService {
         Long low = null, high = null;
         if (p.owner() != null) { long x = Math.round(Sale.asking(b.sale(p)) * err); low = Math.round(x * .85); high = Math.round(x * 1.2); }
         return new Assessment(person(b, p), low, high, b.agent(p).name(), b.agent(p).style().name(), rel > .25 ? "Good" : rel < -.25 ? "Poor" : "Neutral", role, ask.wage(), view.reasons().stream().filter(x -> Math.abs(x.value()) > .03).toList(),
-                edge > .15 ? "Keen" : edge > -.05 ? "Open to it" : edge > -.25 ? "Hesitant" : "Not interested", training.recruit(c, p.a, p.positions, p.ability, p.potential), b.forbidden(p, me, false).orElse(null));
+                edge > .15 ? "Keen" : edge > -.05 ? "Open to it" : edge > -.25 ? "Hesitant" : "Not interested", training.recruit(c, p.a, p.positions, p.ability, judged(p, staff.judge(c))), b.forbidden(p, me, false).orElse(null));
     }
 
     private D owned(Career c, long id) { return find(c, "id = ? and (buyer = ? or seller = ?)", id, c.clubId, c.clubId).stream().findFirst().orElseThrow(() -> ApiException.notFound("Deal")); }

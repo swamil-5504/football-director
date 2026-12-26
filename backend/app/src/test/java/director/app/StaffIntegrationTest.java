@@ -80,7 +80,51 @@ class StaffIntegrationTest {
         assertEquals(0, db.queryForObject("select count(*) from club_finance f where career_id = ? and abs(balance - (select sum(amount) from ledger l where l.career_id = f.career_id and l.club_id = f.club_id)) > 1", Integer.class, career));
     }
 
-    @Test @Order(3) void analystsDecideWhatReportsShow() {
+    @Test @Order(3) void onlyScoutsJudgeOtherPlayers() {
+        db.update("update staff set skills = jsonb_set(skills, '{JUDGING}', '0.2') where career_id = ? and club_id is not null and role = 'SCOUT'", career);
+        Map<Long, Double> truth = new HashMap<>();
+        db.query("select player_id, potential from career_player where career_id = ?", rs -> { truth.put(rs.getLong(1), rs.getDouble(2)); }, career);
+        var web = app.getBean(director.app.web.CareerController.class);
+        long rival = db.queryForObject("select id from club where code = 'CHE'", Long.class);
+        for (long club : List.of(c().clubId, rival)) {
+            int differ = 0, young = 0;
+            for (var o : (List<?>) web.squad(career, club).get("players")) {
+                var p = (Map<?, ?>) o;
+                long id = ((Number) p.get("id")).longValue();
+                double shown = ((Number) p.get("potential")).doubleValue();
+                assertEquals(shown, ((Number) web.player(career, id).get("potential")).doubleValue(), "squad and player page agree");
+                if (((Number) p.get("age")).intValue() <= 23) { young++; if (Math.abs(shown - truth.get(id)) > .3) differ++; }
+            }
+            System.out.println("club " + club + ": potential shown differs from the truth for " + differ + " of " + young + " young players");
+            if (club == c().clubId) assertEquals(0, differ); else assertTrue(differ * 2 > young);
+        }
+        var market = app.getBean(MarketService.class).search(c(), new MarketService.Search(null, null, null, 21, null, 75.0, null, false, false));
+        assertTrue(market.stream().allMatch(p -> p.potential() >= 75), "the filter uses what is shown");
+        assertTrue(market.stream().filter(p -> Math.abs(p.potential() - truth.get(p.id())) > .3).count() * 2 > market.size());
+        var target = market.getFirst();
+        assertEquals(target.potential(), app.getBean(MarketService.class).assess(c(), target.id()).player().potential());
+        var hub = app.getBean(AnalyticsService.class).players(c(), new AnalyticsService.Filter(null, null, null, 21, null, null, null, c().seasonYear, c().seasonYear, 1, null, 50));
+        for (var x : hub) assertEquals(((Number) web.player(career, x.id()).get("potential")).doubleValue(), x.potential());
+        assertFalse(hub.isEmpty());
+    }
+
+    @Test @Order(4) void coachesDecideHowQuicklyTheTeamLearns() {
+        long tactic = db.queryForObject("select id from user_tactic where career_id = ? and active", Long.class, career);
+        String known = "select avg(v.value::numeric) from tactic_understanding u, jsonb_each_text(u.levels) v where tactic_id = ?";
+        double[] gain = new double[2];
+        for (int i = 0; i < 2; i++) {
+            for (String s : List.of("TACTICAL", "TECHNICAL")) db.update("update staff set skills = jsonb_set(skills, array[?], to_jsonb(?::numeric)) where career_id = ? and club_id is not null", s, i == 0 ? .1 : .95, career);
+            db.update("update tactic_understanding set levels = (select jsonb_object_agg(key, 0.4) from jsonb_each(levels)) where tactic_id = ?", tactic);
+            double before = db.queryForObject(known, Double.class, tactic);
+            LocalDate stop = c().today.plusDays(14);
+            while (c().today.isBefore(stop)) { Long f = app.getBean(WorldService.class).advance(career, WorldService.Step.DAY).userFixture(); if (f != null) app.getBean(director.app.match.LiveMatchService.class).instant(career, f); }
+            gain[i] = db.queryForObject(known, Double.class, tactic) - before;
+        }
+        System.out.printf("understanding gained in two weeks: weak coaches %.3f, strong coaches %.3f%n", gain[0], gain[1]);
+        assertTrue(gain[1] > 1.1 * gain[0]);
+    }
+
+    @Test @Order(5) void analystsDecideWhatReportsShow() {
         long next = db.queryForObject("select f.id from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.status = 'SCHEDULED' and (f.home_id = ? or f.away_id = ?) order by f.match_date limit 1", Long.class, career, c().clubId, c().clubId);
         var f = app.getBean(ResultService.class).fixture(next);
         int[] seen = new int[2];
