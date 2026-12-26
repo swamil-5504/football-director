@@ -4,6 +4,7 @@ import static director.domain.Attr.*;
 import static director.match.Models.*;
 
 import director.domain.*;
+import director.match.Officials.Referee;
 import director.match.Models.Chance;
 import director.domain.TeamInstructions.*;
 import director.tactics.setpieces.Routine;
@@ -65,7 +66,7 @@ public final class MatchSimulation {
         }
 
         double boost() {
-            double home = side == 0 && !ctx.neutralVenue() ? .006 + .004 * ctx.importance() : 0;
+            double home = side == 0 && !ctx.neutralVenue() ? (.006 + .004 * ctx.importance()) * (env == null ? 1 : env.homeLift()) : 0;
             return home + .05 * (familiarity - .8);
         }
 
@@ -85,6 +86,8 @@ public final class MatchSimulation {
     }
 
     private final MatchContext ctx;
+    private final Environment env;
+    private final Officials officials;
     private final SplittableRandom rng;
     private final Team[] team = new Team[2];
     private final List<MatchEvent> events = new ArrayList<>(2200);
@@ -107,10 +110,13 @@ public final class MatchSimulation {
 
     public MatchSimulation(TeamSheet home, TeamSheet away, MatchContext ctx) {
         this.ctx = ctx;
+        env = ctx.environment();
+        officials = ctx.officials();
         this.rng = new SplittableRandom(ctx.seed());
         team[0] = new Team(home, 0);
         team[1] = new Team(away, 1);
         refreshAll();
+        if (env != null && !ctx.neutralVenue()) for (Agent a : team[1].on) a.energy = Math.max(.3, a.energy - env.jetLag(a.z(NATURAL_FITNESS)));
         kickOff(rng.nextInt(2), 0);
     }
 
@@ -227,7 +233,7 @@ public final class MatchSimulation {
             double dx = o.x - x, dy = o.y - y, d2 = dx * dx + dy * dy;
             if (d2 < 12.96) s += (1 - Math.sqrt(d2) / 3.6) * (o.beatenUntil > now ? .2 : 1);
         }
-        return Math.min(1, s);
+        return Math.min(1, env == null ? s : s * env.crowding());
     }
 
     private double pressureOn(Agent a) { return pressureAt(a.side, a.x, a.y); }
@@ -556,6 +562,7 @@ public final class MatchSimulation {
         double share = effort >= .8 ? effort : Math.min(effort, .16 + d * .036);
         if (a.beatenUntil > now) share *= .35;
         double v = a.topSpeed * share * (share > .6 && a.vx * dx + a.vy * dy < 4 ? a.quickness : 1);
+        if (env != null) v *= 1 - env.slip(a.z(BALANCE));
         double stepLen = Math.min(d, v * dt);
         if (d > .25) {
             a.vx = dx / d * stepLen / dt;
@@ -566,7 +573,7 @@ public final class MatchSimulation {
         double used = stepLen / dt / a.topSpeed;
         a.distance += stepLen;
         if (used > .78) a.sprint += stepLen;
-        a.energy = Math.max(.2, a.energy - energyCost(used, a.z(STAMINA), ctx.weather() == MatchContext.Weather.HEAT) * dt);
+        a.energy = Math.max(.2, a.energy - energyCost(used, a.z(STAMINA), env == null && ctx.weather() == MatchContext.Weather.HEAT) * (env == null ? 1 : env.effort(a.z(NATURAL_FITNESS), a.side == 0 && !ctx.neutralVenue())) * dt);
         if ((step & 7) == 0) sample(a, 1);
     }
 
@@ -605,7 +612,10 @@ public final class MatchSimulation {
             double nearGoal = fx(a.side, a.x);
             boolean box = nearGoal > 88.5 && Math.abs(a.y - 34) < 20.2;
             double foul = (.17 + .025 * d.z(AGGRESSION) - .03 * zd + (hard ? .07 : 0)) * ctx.strictness() * (box ? .09 : 1) * (d.side == 0 && !ctx.neutralVenue() ? .95 : 1);
-            if (hit(foul)) { foul(d, a, box); return true; }
+            if (officials != null) {
+                Boolean stopped = judge(d, a, box, foul / ctx.strictness() / (d.side == 0 && !ctx.neutralVenue() ? .95 : 1));
+                if (stopped != null) return stopped;
+            } else if (hit(foul)) { foul(d, a, box); return true; }
             if (hit(tackle(zd, za))) {
                 emit(EventType.TACKLE, Outcome.SUCCESS, d, a, d.x, d.y, carrying ? "dribble" : "");
                 if (carrying) emit(EventType.DRIBBLE, Outcome.FAIL, a, d, a.x, a.y, "");
@@ -626,18 +636,56 @@ public final class MatchSimulation {
     private void foul(Agent d, Agent a, boolean box) {
         double x = a.x, y = a.y;
         emit(EventType.FOUL, Outcome.NONE, d, a, d.x, d.y, box ? "penalty" : "");
+        book(d, a, x, y);
+        injuryRisk(a, .011);
+        if (box) { penalty(a.side); return; }
+        freeKick(a.side, x, y);
+    }
+
+    /** Decides whether contact is a foul, and what follows. Null means play on as if nothing happened; otherwise whether play stopped. */
+    private Boolean judge(Agent d, Agent a, boolean box, double contact) {
+        Referee r = officials.referee();
+        // An inexperienced referee gives one today and waves the same one away tomorrow, for either side.
+        double line = Math.exp(gauss(r.wobble()));
+        if (box) {
+            boolean real = hit(contact * r.penalties() * line / .9), given = real ? hit(r.sees()) : hit(r.imagines());
+            if (!real && !given) return null;
+            if (officials.var() && real != given) {
+                boolean fixed = hit(Officials.VAR_CORRECTS);
+                stoppage += 80;
+                emit(EventType.VAR_REVIEW, fixed ? Outcome.SUCCESS : Outcome.FAIL, a, d, a.x, a.y, real ? fixed ? "penalty given" : "no penalty stands" : fixed ? "penalty cancelled" : "penalty stands");
+                if (fixed) given = real;
+            } else if (officials.var() && given && hit(.35)) {
+                stoppage += 45;
+                emit(EventType.VAR_REVIEW, Outcome.FAIL, a, d, a.x, a.y, "penalty confirmed");
+            }
+            if (!given) return null;
+            foul(d, a, true);
+            return true;
+        }
+        if (!hit(contact * r.foulDetection() * line)) return null;
+        double goalward = fx(a.side, a.x);
+        if (goalward > 50 && pressureOn(a) < .75 && hit(r.advantage() * (goalward > 70 ? .5 : .3))) {
+            emit(EventType.FOUL, Outcome.NONE, d, a, d.x, d.y, "advantage");
+            d.beatenUntil = now + 1.6;
+            book(d, a, a.x, a.y);
+            return false;
+        }
+        foul(d, a, false);
+        return true;
+    }
+
+    private void book(Agent d, Agent a, double x, double y) {
+        double strict = officials == null ? ctx.strictness() : 1 / officials.referee().cardThreshold();
         double goalward = fx(a.side, x);
         boolean lastMan = goalward > 60 && goalSide(1 - a.side, x) <= 1 && Math.abs(y - 34) < 18;
-        double card = (.115 + .02 * d.z(AGGRESSION) + (carrying ? .05 : 0) + (goalward > 65 ? .05 : 0)) * ctx.strictness() * (d.yellows > 0 ? .45 : 1);
-        if (lastMan && hit(.16) || hit(.0025 * ctx.strictness())) sendOff(d, "straight");
+        double card = (.115 + .02 * d.z(AGGRESSION) + (carrying ? .05 : 0) + (goalward > 65 ? .05 : 0)) * strict * (d.yellows > 0 ? .45 : 1);
+        if (lastMan && hit(.16) || hit(.0025 * strict)) sendOff(d, "straight");
         else if (hit(card)) {
             d.yellows++;
             emit(EventType.YELLOW_CARD, Outcome.NONE, d, a, d.x, d.y, "");
             if (d.yellows == 2) sendOff(d, "second yellow");
         }
-        injuryRisk(a, .011);
-        if (box) { penalty(a.side); return; }
-        freeKick(a.side, x, y);
     }
 
     private int goalSide(int defSide, double x) {
@@ -834,6 +882,7 @@ public final class MatchSimulation {
         double sp = Math.hypot(a.vx, a.vy);
         double awkward = sp < 1 ? 0 : (1 - (a.vx * (tx - a.x) + a.vy * (ty - a.y)) / (sp * Math.max(d, .1))) / 2 * Math.min(1, sp / 6);
         double p = passExecution(passSkill(a, k), d, pressure, awkward, k == Kind.LOFTED || k == Kind.CROSS, k == Kind.CROSS);
+        if (env != null) return Math.max(.02, p - env.passLoss(k == Kind.LOFTED || k == Kind.CROSS, d, a.z(TECHNIQUE)));
         if (ctx.weather() == MatchContext.Weather.RAIN) p -= .012;
         if (ctx.weather() == MatchContext.Weather.WIND && k != Kind.GROUND) p -= .04;
         return p;
@@ -969,7 +1018,11 @@ public final class MatchSimulation {
             loose(ex, ey, 0);
             return;
         }
-        if (f.offside) { passEvent(f, Outcome.FAIL, ex, ey); offside(m); return; }
+        if (f.offside) {
+            if (officials == null || !hit(officials.missedFlag())) { passEvent(f, Outcome.FAIL, ex, ey); offside(m); return; }
+            unflagged = s;
+            unflaggedUntil = now + 12;
+        }
         place(m, ex, ey);
         boolean air = f.kind == Kind.LOFTED || f.kind == Kind.CROSS;
         double pr = pressureOn(m);
@@ -997,7 +1050,7 @@ public final class MatchSimulation {
             boolean header = hit(.62);
             if (goalDistance(ox, oy) < 17 && hit(.86)) { shoot(m, header, pr); return; }
         } else {
-            if (!hit(control(.6 * m.z(FIRST_TOUCH) + .4 * m.z(TECHNIQUE), pr, air))) {
+            if (!hit(control(.6 * m.z(FIRST_TOUCH) + .4 * m.z(TECHNIQUE), pr, air) - (env == null ? 0 : env.controlLoss(m.z(FIRST_TOUCH))))) {
                 passEvent(f, Outcome.FAIL, ex, ey);
                 loose(ex + gauss(2.5), ey + gauss(2.5), .3);
                 return;
@@ -1104,6 +1157,10 @@ public final class MatchSimulation {
         loose(gx, gy, length / 20 + .5);
     }
 
+    /** The side that profited from an offside nobody flagged, while a goal from it could still be reviewed. */
+    private int unflagged = -1;
+    private double unflaggedUntil;
+
     private void offside(Agent m) {
         emit(EventType.OFFSIDE, Outcome.NONE, m, null, m.x, m.y, "");
         freeKick(1 - m.side, m.x, m.y);
@@ -1163,6 +1220,13 @@ public final class MatchSimulation {
         if (!hit(unblocked)) out = Outcome.BLOCKED;
         else if (hit(Math.min(1, Math.max(onTarget, goal / unblocked)))) out = hit(Math.min(.98, goal / unblocked / Math.max(onTarget, goal / unblocked))) ? Outcome.GOAL : Outcome.SAVED;
         else out = hit(.03) ? Outcome.WOODWORK : Outcome.OFF_TARGET;
+        if (out == Outcome.GOAL && officials != null && officials.var() && unflagged == a.side && now < unflaggedUntil) {
+            boolean fixed = hit(Officials.VAR_CORRECTS);
+            stoppage += 90;
+            emit(EventType.VAR_REVIEW, fixed ? Outcome.SUCCESS : Outcome.FAIL, a, null, a.x, a.y, fixed ? "goal disallowed for offside" : "goal stands");
+            unflagged = -1;
+            if (fixed) { offside(a); return; }
+        }
         String detail = c.name() + (header ? ",HEADER" : "");
         double gy = 34 + (out == Outcome.OFF_TARGET ? Math.signum(gauss(1)) * (4 + rnd() * 5) : gauss(1.8));
         emit(EventType.SHOT, out, a.side, a.p.id(), helper == null ? 0 : helper.p.id(), a.x, a.y, fxInv(a.side, 105), fyInv(a.side, gy), xg, pr, detail);
@@ -1603,6 +1667,10 @@ public final class MatchSimulation {
         added = true;
         double extra = (period == 1 ? 60 : period == 2 ? 150 : 30) + stoppage * .8 + rnd() * 60;
         stoppage = 0;
+        if (officials != null) {
+            extra = Math.min(600, extra * officials.referee().addedTime());
+            emit(EventType.ADDED_TIME, Outcome.NONE, 0, 0, 0, 52.5, 34, 52.5, 34, 0, 0, Long.toString(Math.max(1, Math.round(extra / 60))));
+        }
         periodEnd += Math.min(600, extra);
         return true;
     }
