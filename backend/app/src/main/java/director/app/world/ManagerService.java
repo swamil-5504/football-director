@@ -56,7 +56,7 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
             Manager m = Manager.create(Names.next(k.country, r, used), k.country, Philosophy.valueOf(k.philosophy), k.rep + 2.5 * r.nextGaussian(), r);
             add(c, m, k.id, c.today.minusDays(60 + r.nextInt(1400)), LocalDate.of(c.seasonYear + 1 + r.nextInt(3), 6, 30));
         }
-        for (int i = 0; i < 36; i++) add(c, Manager.create(Names.next(i % 2 == 0 ? "England" : "Germany", r, used), i % 2 == 0 ? "England" : "Germany", Philosophy.values()[r.nextInt(6)], 60 + 18 * r.nextDouble(), r), null, c.today, null);
+        for (int i = 0; i < 36; i++) add(c, Manager.create(Names.next(Names.country(i), r, used), Names.country(i), Philosophy.values()[r.nextInt(6)], 60 + 18 * r.nextDouble(), r), null, c.today, null);
     }
 
     private void add(Career c, Manager m, Long club, LocalDate since, LocalDate until) { db.update("insert into manager (career_id, club_id, name, convictions, since, contract_until) values (?,?,?,?::jsonb,?,?)", c.id, club, m.name(), json.write(m), since, until); }

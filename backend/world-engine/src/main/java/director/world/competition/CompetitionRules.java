@@ -8,7 +8,8 @@ public record CompetitionRules(
         Format format, int pointsForWin, int pointsForDraw, int pointsForLoss, int meetings, List<TieBreaker> tieBreakers, List<Zone> zones, FairPlay fairPlay,
         boolean deductionsAllowed, boolean administrativeResultsAllowed, boolean abandonedMatchesMayStand,
         /* knockout settings */ int legs, int finalLegs, boolean extraTime, boolean penalties, boolean awayGoals,
-        /* what winning the competition earns, for cups */ Zone.Kind winnerQualifiesFor) {
+        /* what winning the competition earns, for cups */ Zone.Kind winnerQualifiesFor,
+        /* league phase followed by a knockout phase; null for ordinary leagues and cups */ Integer phaseMatches, Integer knockoutPlaces) {
 
     public enum Format { LEAGUE, KNOCKOUT }
 
@@ -26,15 +27,22 @@ public record CompetitionRules(
     }
 
     public static CompetitionRules league(List<TieBreaker> order, List<Zone> zones) {
-        return new CompetitionRules(Format.LEAGUE, 3, 1, 0, 2, order, zones, FairPlay.STANDARD, true, true, true, 1, 1, false, false, false, null);
+        return new CompetitionRules(Format.LEAGUE, 3, 1, 0, 2, order, zones, FairPlay.STANDARD, true, true, true, 1, 1, false, false, false, null, null, null);
     }
 
     public static CompetitionRules knockout(int legs, int finalLegs, Zone.Kind winner) {
-        return new CompetitionRules(Format.KNOCKOUT, 0, 0, 0, 1, List.of(), List.of(), FairPlay.STANDARD, false, true, false, legs, finalLegs, true, true, false, winner);
+        return new CompetitionRules(Format.KNOCKOUT, 0, 0, 0, 1, List.of(), List.of(), FairPlay.STANDARD, false, true, false, legs, finalLegs, true, true, false, winner, null, null);
     }
 
+    /** Everyone plays a few matches in one table; the best go on to two-legged ties and a single final. */
+    public static CompetitionRules phase(int matches, int knockoutPlaces, List<TieBreaker> order) {
+        return new CompetitionRules(Format.LEAGUE, 3, 1, 0, 1, order, List.of(new Zone(1, knockoutPlaces, Zone.Kind.KNOCKOUT)), FairPlay.STANDARD, true, true, false, 2, 1, true, true, false, null, matches, knockoutPlaces);
+    }
+
+    public boolean hasKnockoutPhase() { return knockoutPlaces != null; }
+
     public CompetitionRules withPoints(int win, int draw, int loss) {
-        return new CompetitionRules(format, win, draw, loss, meetings, tieBreakers, zones, fairPlay, deductionsAllowed, administrativeResultsAllowed, abandonedMatchesMayStand, legs, finalLegs, extraTime, penalties, awayGoals, winnerQualifiesFor);
+        return new CompetitionRules(format, win, draw, loss, meetings, tieBreakers, zones, fairPlay, deductionsAllowed, administrativeResultsAllowed, abandonedMatchesMayStand, legs, finalLegs, extraTime, penalties, awayGoals, winnerQualifiesFor, phaseMatches, knockoutPlaces);
     }
 
     public int points(int goalsFor, int goalsAgainst) { return goalsFor > goalsAgainst ? pointsForWin : goalsFor == goalsAgainst ? pointsForDraw : pointsForLoss; }

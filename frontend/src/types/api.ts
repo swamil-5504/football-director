@@ -4,7 +4,7 @@ export interface ClubLite { id: Id; name: string; code: string; primaryColor: st
 export interface ClubChoice extends ClubLite { country: string; stadium: string | null; capacity: number | null; founded: number | null; reputation: number; leagueId: number; league: string; tier: number; players: number; generated: number; leagueRank: number }
 export interface CareerCard { id: Id; name: string; places: number; managerName: string; today: string; seasonYear: number; playedAt: string; club: string; code: string; primaryColor: string; secondaryColor: string }
 export interface Fixture {
-  id: Id; seasonId: Id; stage: string; round: number; leg: number; matchDate: string; matchTime: string; status: string; neutral: boolean; competition: string; competitionType: string; competitionId: number
+  id: Id; seasonId: Id; stage: string; round: number; tie: number; ties: number | null; leg: number; matchDate: string; matchTime: string; status: string; neutral: boolean; competition: string; competitionType: string; competitionId: number
   homeId: Id; home: string; homeCode: string; homePrimary: string; homeSecondary: string; stadium: string | null; awayId: Id; away: string; awayCode: string; awayPrimary: string; awaySecondary: string
   homeGoals: number | null; awayGoals: number | null; normalHome: number | null; normalAway: number | null; extraTime: boolean | null; shootoutHome: number | null; shootoutAway: number | null; resultType: string | null; revision: number | null; homeXg: number | null; awayXg: number | null
 }
@@ -140,3 +140,12 @@ export interface RivalPlan { manager: string; changes: { title: string; why: str
 export interface Conference { id: Id; stage: 'BEFORE' | 'AFTER'; fixtureId: Id; day: string; questions: { number: number; journalist: string; publication: string; topic: string; text: string; player: Id | null }[]; answers: { number: number; tone: string; reaction: string }[] | null }
 export interface Supporters { mood: string; manager: string; ticket: number; reasons: string[]; rivals: { clubId: Id; club: string; strength: number; name: string }[] }
 export interface Journalist { id: Id; name: string; publication: string; reputation: number; favourite: string | null; manner: string; follows: string | null; relation: string }
+
+// Staff
+export interface StaffPerson { id: Id; name: string; age: number; country: string; role: string; job: string; skills: Record<string, number>; level: number; wage: number; since: string | null; contractUntil: string | null }
+export interface StaffView { people: StaffPerson[]; places: { role: string; job: string; taken: number; places: number }[]; areas: { name: string; quality: number; usual: number; effect: string }[]; advice: string | null; weeklyWages: number; available: StaffPerson[] }
+export interface StaffAnswer { verdict: 'ACCEPT' | 'WANTS_MORE' | 'REFUSES'; wage: number; reason: string }
+
+// Academy
+export interface Prospect { id: Id; name: string; age: number; nationality: string; position: string; foot: string; height: number | null; ability: number; potential: number; attributes: Record<string, number>; since: string; wage: number; contractUntil: string | null; leavesOn: string | null; advice: string | null }
+export interface AcademyView { level: number; usual: number; coaching: number; extensionCost: number | null; extensionReady: string | null; nextIntake: string; assistant: boolean; prospects: Prospect[] }

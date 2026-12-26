@@ -15,8 +15,11 @@ Attributes, ability, potential, wages, contracts and values are **estimates** ma
 
 ```powershell
 node data\tools\fetch.mjs      # clubs and fixtures
+node data\tools\add-leagues.mjs write   # clubs and fixtures of Spain, Italy and France; shows matches to check without "write"
 node data\tools\squads.mjs     # squads and picture licences
 node data\tools\media.mjs      # downloads the pictures
 ```
 
-The tools ask slowly and cache answers for a day, because Wikimedia limits anonymous tools. Corrections by hand belong in `data/corrections`. New data reaches new databases only: existing careers keep the world they started with.
+The tools ask slowly and cache answers for a day, because Wikimedia limits anonymous tools. Corrections by hand belong in `data/corrections`. `data/corrections/europe-2026.csv` lists the clubs in the first European season. The real entrants of the five countries are marked, and so are the four clubs that fill places of other countries.
+
+After adding leagues or clubs, raise `EDITION` in `ReferenceImport`. New data reaches a database only while it holds no career: existing careers keep the world they started with.

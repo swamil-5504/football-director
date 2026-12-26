@@ -20,3 +20,9 @@ $env:GOALS_PROBE = 1; .\gradlew.bat :app:test --tests "*CareerGoalsProbe" -i; Re
 ```
 
 It replays the same career matches with one ingredient removed at a time. Known differences: more dribbles and sprints than in reality, and fewer crosses and clearances.
+
+## Calibration
+
+Home sides play slightly above their level, more so in a loud ground; over 1,500 even matches this gives about 43% home wins. Running at the opponent right after winning the ball depends on the space ahead: a deep side gains most, a side that presses high gains little, because it wins the ball where no space is left.
+
+`WorldGap` in sim-lab shows what tired players, uneven squads or an unlearned plan do to the number of goals. `WhichInstruction` removes one team instruction at a time.

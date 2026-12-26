@@ -45,6 +45,9 @@ public class StaffService {
         return new Staff(rows(c, "club_id = ?", c.clubId).stream().map(Row::who).toList());
     }
 
+    /** A friend who joins finds a full staff at the club. */
+    void welcome(Career c) { if (rows(c, "club_id = ?", c.clubId).isEmpty()) begin(c); }
+
     private void begin(Career c) {
         // The people at the user's previous club stay there and leave the picture.
         db.update("delete from staff where career_id = ? and club_id <> all(?)", c.id, c.humans());

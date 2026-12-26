@@ -35,9 +35,10 @@ public class CareerService {
     private final Json json;
     private final Seats seats;
     private final AcademyService academy;
+    private final StaffService staff;
 
-    public CareerService(JdbcTemplate db, Careers careers, Clubs clubs, SeasonService seasons, SquadService squads, Tactics tactics, NewsService news, TrainingService training, PeopleService people, MarketService market, ManagerService managers, MediaService media, Appointments appointments, Json json, Seats seats, AcademyService academy) {
-        this.db = db; this.careers = careers; this.clubs = clubs; this.seasons = seasons; this.squads = squads; this.tactics = tactics; this.news = news; this.training = training; this.people = people; this.market = market; this.managers = managers; this.media = media; this.appointments = appointments; this.json = json; this.seats = seats; this.academy = academy;
+    public CareerService(JdbcTemplate db, Careers careers, Clubs clubs, SeasonService seasons, SquadService squads, Tactics tactics, NewsService news, TrainingService training, PeopleService people, MarketService market, ManagerService managers, MediaService media, Appointments appointments, Json json, Seats seats, AcademyService academy, StaffService staff) {
+        this.db = db; this.careers = careers; this.clubs = clubs; this.seasons = seasons; this.squads = squads; this.tactics = tactics; this.news = news; this.training = training; this.people = people; this.market = market; this.managers = managers; this.media = media; this.appointments = appointments; this.json = json; this.seats = seats; this.academy = academy; this.staff = staff;
     }
 
     public Career get(long id) { return seats.get(id); }
@@ -128,6 +129,7 @@ public class CareerService {
         c.from(c.at(club).orElseThrow(), () -> {
             managers.makeRoom(c, club);
             Tactic t = appointments.install(c, early ? .75 : .5);
+            staff.welcome(c);
             academy.widen(c);
             news.add(c, "CLUB", c.managerName + " takes charge of " + name, "Your assistant has suggested a " + t.formation() + ". Review it before the first match.", null);
             return null;

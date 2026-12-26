@@ -28,7 +28,10 @@ public final class Motivation {
     }
 
     private static final Map<String, Set<String>> HOME = Map.of("England", Set.of("England", "Scotland", "Wales", "Northern Ireland", "Ireland", "Republic of Ireland", "United States", "Canada", "Australia", "New Zealand", "Jamaica", "Nigeria", "Ghana"),
-            "Germany", Set.of("Germany", "Austria", "Switzerland", "Liechtenstein", "Luxembourg"));
+            "Germany", Set.of("Germany", "Austria", "Switzerland", "Liechtenstein", "Luxembourg"),
+            "Spain", Set.of("Spain", "Argentina", "Uruguay", "Colombia", "Chile", "Mexico", "Ecuador", "Paraguay", "Peru", "Venezuela", "Bolivia", "Costa Rica", "Panama", "Honduras", "Dominican Republic", "Cuba"),
+            "Italy", Set.of("Italy", "San Marino", "Switzerland"),
+            "France", Set.of("France", "Belgium", "Switzerland", "Luxembourg", "Senegal", "Ivory Coast", "Mali", "Cameroon", "Guinea", "Burkina Faso", "DR Congo", "Congo", "Gabon", "Togo", "Benin", "Algeria", "Morocco", "Tunisia", "Haiti", "Martinique", "Guadeloupe"));
 
     /** Whether someone from there speaks the country's language. */
     public static boolean speaks(String nationality, String country) { return nationality.equals(country) || HOME.getOrDefault(country, Set.of()).contains(nationality); }

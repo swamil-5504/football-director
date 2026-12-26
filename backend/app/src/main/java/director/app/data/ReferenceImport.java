@@ -32,6 +32,9 @@ public class ReferenceImport implements ApplicationRunner {
     /** Reference date for ages when the season starts. */
     private static final LocalDate AS_OF = LocalDate.of(2026, 7, 1);
 
+    /** Raise when the files in data/imports gain leagues or clubs. */
+    private static final int EDITION = 2;
+
     private final JdbcTemplate db;
     private final Json json;
 
@@ -49,7 +52,15 @@ public class ReferenceImport implements ApplicationRunner {
 
     @Override @Transactional
     public void run(ApplicationArguments args) throws IOException {
-        if (db.queryForObject("select count(*) from club", Integer.class) > 0) return;
+        if (db.queryForObject("select count(*) from club", Integer.class) > 0) {
+            Integer edition = db.queryForObject("select coalesce(max(edition), 1) from reference_edition", Integer.class);
+            if (edition >= EDITION) return;
+            // Clubs and players in existing careers must not change under them. Without careers, the newer data replaces the old.
+            if (db.queryForObject("select count(*) from career", Integer.class) > 0) { log.info("Existing careers keep their world. Newer reference data (edition {}) needs a new database", EDITION); return; }
+            db.execute("truncate club, player, competition, data_source, media, initial_entry, initial_fixture restart identity cascade");
+        }
+        db.update("delete from reference_edition");
+        db.update("insert into reference_edition values (?)", EDITION);
         Map<String, Map<String, String>> clubFix = corrections("clubs.csv"), playerFix = corrections("players.csv");
         Map<String, Map<String, String>> identity = new HashMap<>();
         for (var r : Csv.read("data/corrections/club-identity.csv")) identity.put(r.get("id"), r);
@@ -123,6 +134,7 @@ public class ReferenceImport implements ApplicationRunner {
                     insert into player (external_id, name, dob, dob_source, nationality, nationality2, height, weight, foot, foot_source, positions, positions_source, shirt, joined, caps, source, club_id, ability, potential, attributes, attributes_source)
                     values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?)""", rows);
         }
+        for (var r : Csv.read("data/corrections/europe-2026.csv")) db.update("insert into initial_entry (club_id, competition_id) select ?, id from competition where code = ?", Objects.requireNonNull(clubIds.get(r.get("club")), r.get("name")), r.get("competition"));
         int fixtures = fixtures(clubIds);
         List<Object[]> media = new ArrayList<>();
         for (var m : Csv.read("data/imports/media.csv")) media.add(new Object[]{m.get("kind"), m.get("owner"), m.get("kind").toLowerCase() + "/" + m.get("owner") + (m.get("url").matches("(?i).*\\.(png($|\\?.*)|svg.*)") ? ".png" : ".jpg"), m.get("page"), m.get("author"), m.get("licence"), m.get("licence_url")});
@@ -136,12 +148,27 @@ public class ReferenceImport implements ApplicationRunner {
         var english = List.of(TieBreaker.GOAL_DIFFERENCE, TieBreaker.GOALS_SCORED, TieBreaker.HEAD_TO_HEAD_POINTS, TieBreaker.HEAD_TO_HEAD_AWAY_GOALS, TieBreaker.LOTS);
         var german = List.of(TieBreaker.GOAL_DIFFERENCE, TieBreaker.GOALS_SCORED, TieBreaker.HEAD_TO_HEAD_POINTS, TieBreaker.HEAD_TO_HEAD_GOAL_DIFFERENCE, TieBreaker.HEAD_TO_HEAD_AWAY_GOALS, TieBreaker.AWAY_GOALS, TieBreaker.LOTS);
         var europe = List.of(new Zone(1, 4, Kind.CHAMPIONS_LEAGUE), new Zone(5, 5, Kind.EUROPA_LEAGUE), new Zone(6, 6, Kind.CONFERENCE_LEAGUE));
-        int e1 = competition("ENG1", "Premier League", "England", "LEAGUE", 1, CompetitionRules.league(english, plus(europe, new Zone(18, 20, Kind.RELEGATION))));
+        var extra = List.of(new Zone(1, 5, Kind.CHAMPIONS_LEAGUE), new Zone(6, 6, Kind.EUROPA_LEAGUE), new Zone(7, 7, Kind.CONFERENCE_LEAGUE)); // the two countries with an additional Champions League place in 2026/27
+        var spanish = List.of(TieBreaker.HEAD_TO_HEAD_POINTS, TieBreaker.HEAD_TO_HEAD_GOAL_DIFFERENCE, TieBreaker.GOAL_DIFFERENCE, TieBreaker.GOALS_SCORED, TieBreaker.FAIR_PLAY, TieBreaker.LOTS);
+        var italian = List.of(TieBreaker.HEAD_TO_HEAD_POINTS, TieBreaker.HEAD_TO_HEAD_GOAL_DIFFERENCE, TieBreaker.GOAL_DIFFERENCE, TieBreaker.GOALS_SCORED, TieBreaker.LOTS);
+        var french = List.of(TieBreaker.GOAL_DIFFERENCE, TieBreaker.HEAD_TO_HEAD_POINTS, TieBreaker.HEAD_TO_HEAD_GOAL_DIFFERENCE, TieBreaker.HEAD_TO_HEAD_GOALS, TieBreaker.HEAD_TO_HEAD_AWAY_GOALS, TieBreaker.GOALS_SCORED, TieBreaker.FAIR_PLAY, TieBreaker.LOTS);
+        var uefa = List.of(TieBreaker.GOAL_DIFFERENCE, TieBreaker.GOALS_SCORED, TieBreaker.AWAY_GOALS, TieBreaker.WINS, TieBreaker.AWAY_WINS, TieBreaker.FAIR_PLAY, TieBreaker.LOTS);
+        int e1 = competition("ENG1", "Premier League", "England", "LEAGUE", 1, CompetitionRules.league(english, plus(extra, new Zone(18, 20, Kind.RELEGATION))));
         int e2 = competition("ENG2", "Championship", "England", "LEAGUE", 2, CompetitionRules.league(english, List.of(new Zone(1, 2, Kind.PROMOTION), new Zone(3, 6, Kind.PROMOTION_PLAYOFF))));
         int g1 = competition("GER1", "Bundesliga", "Germany", "LEAGUE", 1, CompetitionRules.league(german, plus(europe, new Zone(16, 16, Kind.RELEGATION_PLAYOFF), new Zone(17, 18, Kind.RELEGATION))));
         int g2 = competition("GER2", "2. Bundesliga", "Germany", "LEAGUE", 2, CompetitionRules.league(german, List.of(new Zone(1, 2, Kind.PROMOTION), new Zone(3, 3, Kind.PROMOTION_PLAYOFF))));
         competition("ENGCUP", "FA Cup", "England", "CUP", null, CompetitionRules.knockout(1, 1, Kind.EUROPA_LEAGUE));
         competition("GERCUP", "DFB-Pokal", "Germany", "CUP", null, CompetitionRules.knockout(1, 1, Kind.EUROPA_LEAGUE));
+        // The second divisions of these countries are not in the game yet, so nobody goes down.
+        competition("ESP1", "La Liga", "Spain", "LEAGUE", 1, CompetitionRules.league(spanish, extra));
+        competition("ITA1", "Serie A", "Italy", "LEAGUE", 1, CompetitionRules.league(italian, europe));
+        competition("FRA1", "Ligue 1", "France", "LEAGUE", 1, CompetitionRules.league(french, europe));
+        competition("ESPCUP", "Copa del Rey", "Spain", "CUP", null, CompetitionRules.knockout(1, 1, Kind.EUROPA_LEAGUE));
+        competition("ITACUP", "Coppa Italia", "Italy", "CUP", null, CompetitionRules.knockout(1, 1, Kind.EUROPA_LEAGUE));
+        competition("FRACUP", "Coupe de France", "France", "CUP", null, CompetitionRules.knockout(1, 1, Kind.EUROPA_LEAGUE));
+        competition("UCL", "Champions League", "Europe", "EUROPE", null, CompetitionRules.phase(8, 16, uefa));
+        competition("UEL", "Europa League", "Europe", "EUROPE", null, CompetitionRules.phase(6, 8, uefa));
+        competition("UECL", "Conference League", "Europe", "EUROPE", null, CompetitionRules.phase(6, 4, uefa));
         db.update("update competition set lower_id = ? where id = ?", e2, e1);
         db.update("update competition set upper_id = ? where id = ?", e1, e2);
         db.update("update competition set lower_id = ? where id = ?", g2, g1);

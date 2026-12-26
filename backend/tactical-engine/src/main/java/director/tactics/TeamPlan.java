@@ -84,8 +84,9 @@ public final class TeamPlan {
         extraPressers = (ti.pressing() >= 4 ? 1 : 0) + (ti.triggerPress() ? 1 : 0);
         markingPull = switch (ti.marking()) { case ZONAL -> .3; case MIXED -> .5; case MAN -> .85; };
         counterPressSeconds = switch (ti.onLoss()) { case COUNTER_PRESS -> 6; case BALANCED -> 2.5; case REGROUP -> 0; };
-        counterSeconds = switch (ti.onWin()) { case COUNTER -> 8.5; case BALANCED -> 6.5; case HOLD_SHAPE -> 0; };
-        drive = ti.onWin() == OnWin.COUNTER ? 3 : 1;
+        counterSeconds = switch (ti.onWin()) { case COUNTER -> ti.block() == Block.LOW ? 8.5 : 7; case BALANCED -> 6.5; case HOLD_SHAPE -> 0; };
+        // Running at the opponent pays off with grass ahead: a side that wins the ball high up has little of it left.
+        drive = ti.onWin() != OnWin.COUNTER ? 1 : switch (ti.block()) { case LOW -> 3; case MID -> 1.25; case HIGH -> 1; };
         double behaviour = switch (ti.lineBehaviour()) { case HOLD -> 0; case STEP_UP -> 3; case DROP_OFF -> -3; };
         lineMax = switch (ti.line()) { case DEEP -> 33; case STANDARD -> 40; case HIGH -> 47; } + behaviour + ti.mentality();
         lineGap = switch (ti.line()) { case DEEP -> 22; case STANDARD -> 19; case HIGH -> 16; } - behaviour * .5;

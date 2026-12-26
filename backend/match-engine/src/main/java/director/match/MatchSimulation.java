@@ -66,7 +66,7 @@ public final class MatchSimulation {
         }
 
         double boost() {
-            double home = side == 0 && !ctx.neutralVenue() ? (.006 + .004 * ctx.importance()) * (env == null ? 1 : env.homeLift()) : 0;
+            double home = side == 0 && !ctx.neutralVenue() ? (.055 + .004 * ctx.importance()) * (env == null ? 1 : env.homeLift()) : 0;
             return home + .05 * (familiarity - .8);
         }
 
@@ -1748,7 +1748,7 @@ public final class MatchSimulation {
     private void reviewTactics(Team t, boolean halfTime) {
         int lead = t.goals - team[1 - t.side].goals;
         double late = Math.clamp((clock / 60 - 45) / 45, 0, 1);
-        int shift = lead == 0 ? 0 : lead < 0 ? (late > .75 ? 2 : late > .35 || lead < -1 ? 1 : 0) : (late > .8 ? -2 : late > .5 && lead < 3 ? -1 : 0);
+        int shift = lead == 0 ? 0 : lead < 0 ? (late > .8 ? 2 : late > .45 ? 1 : 0) : (late > .8 ? -2 : late > .4 && lead < 3 ? -1 : 0);
         int target = Math.clamp(t.baseMentality + shift, -2, 2);
         if (target != t.plan.ti.mentality()) {
             t.plan = new TeamPlan(t.plan.tactic.with(t.plan.ti.withMentality(target)));

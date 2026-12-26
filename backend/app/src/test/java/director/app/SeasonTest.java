@@ -92,10 +92,10 @@ class SeasonTest {
         System.out.printf("SEASON: %d matches over %d days in %.1f s%n", out.matchesPlayed(), out.days(), (System.nanoTime() - t) / 1e9);
         assertTrue(out.newSeason());
         assertEquals(LocalDate.of(2027, 7, 1), out.today());
-        int[] sizes = {20, 24, 18, 18};
-        String[] codes = {"ENG1", "ENG2", "GER1", "GER2"};
+        int[] sizes = {20, 24, 18, 18, 20, 20, 18};
+        String[] codes = {"ENG1", "ENG2", "GER1", "GER2", "ESP1", "ITA1", "FRA1"};
         Map<String, Set<Long>> next = new HashMap<>();
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < codes.length; i++) {
             CompetitionSeason s = season(codes[i], 2026);
             assertEquals("COMPLETED", s.status);
             int size = sizes[i], games = 2 * (size - 1);
@@ -112,16 +112,16 @@ class SeasonTest {
             assertEquals(size, next.get(codes[i]).size());
             assertEquals(size * (size - 1), n("select count(*) from fixture where season_id = ?", season(codes[i], 2027).id));
         }
-        assertEquals(80, next.values().stream().mapToInt(Set::size).sum());
-        assertEquals(80, n("select count(*) from club"));
+        assertEquals(138, next.values().stream().mapToInt(Set::size).sum());
+        assertEquals(138, n("select count(*) from club"));
         check("ENG1", "ENG2", 3, next);
         int german = n("select count(*) from season_history where season_id = ? and promoted", season("GER2", 2026).id);
         assertTrue(german == 2 || german == 3);
         check("GER1", "GER2", german, next);
-        for (String cup : List.of("ENGCUP", "GERCUP")) assertNotNull(season(cup, 2026).winnerId);
+        for (String cup : List.of("ENGCUP", "GERCUP", "ESPCUP", "ITACUP", "FRACUP")) assertNotNull(season(cup, 2026).winnerId);
         // Two two-legged semi-finals and a final; every European place awarded.
         assertEquals(5, n("select count(*) from fixture where season_id = ? and stage like 'PLAYOFF%'", season("ENG2", 2026).id));
-        for (String l : List.of("ENG1", "GER1")) assertTrue(n("select count(*) from season_history where season_id = ? and qualification is not null", season(l, 2026).id) >= 6);
+        for (String l : List.of("ENG1", "GER1", "ESP1", "ITA1", "FRA1")) assertTrue(n("select count(*) from season_history where season_id = ? and qualification is not null", season(l, 2026).id) >= 6);
         // Nobody is on the pitch twice in a day, and players carry sensible states.
         assertEquals(0, n("select count(*) from (select m.player_id, f.match_date from player_match m join fixture f on f.id = m.fixture_id group by 1, 2 having count(*) > 1) x"));
         var goals = db.queryForMap("select round(avg(home_goals + away_goals), 2) g, round(100.0 * avg((home_goals > away_goals)::int), 1) h, round(100.0 * avg((home_goals = away_goals)::int), 1) d from match_result r join fixture f on f.id = r.fixture_id where f.stage = 'LEAGUE' and result_type = 'PLAYED'");
@@ -137,7 +137,7 @@ class SeasonTest {
     @SuppressWarnings("unchecked")
     @Test @Order(4) void theRaceAgreesWithTheEuropeanPlaces() {
         var web = app.getBean(director.app.web.CompetitionController.class);
-        for (String l : List.of("ENG1", "GER1")) {
+        for (String l : List.of("ENG1", "GER1", "ESP1", "ITA1", "FRA1")) {
             long id = season(l, 2026).id;
             Map<Long, String> awarded = new HashMap<>();
             db.queryForList("select club_id, qualification from season_history where season_id = ? and qualification is not null", id).forEach(r -> awarded.put((Long) r.get("club_id"), (String) r.get("qualification")));
@@ -147,6 +147,33 @@ class SeasonTest {
             for (var row : (List<director.app.web.CompetitionController.RaceRow>) race.get("rows")) for (var g : targets)
                 if (g.kind() != null && g.kind().ordinal() <= Zone.Kind.CONFERENCE_LEAGUE.ordinal() && row.verdicts().get(g.name()) == Race.Verdict.CONFIRMED) shown.put(row.outlook().club(), g.kind().name());
             assertEquals(awarded, shown, l);
+        }
+    }
+
+    @Test @Order(4) void europeIsPlayedToItsFinalsAndRefilledFromTheTables() {
+        record Cup(String code, Zone.Kind kind, int clubs, int matches, int through) {}
+        Set<Long> placed = new HashSet<>();
+        for (Cup k : List.of(new Cup("UCL", Zone.Kind.CHAMPIONS_LEAGUE, 22, 8, 16), new Cup("UEL", Zone.Kind.EUROPA_LEAGUE, 12, 6, 8), new Cup("UECL", Zone.Kind.CONFERENCE_LEAGUE, 8, 6, 4))) {
+            CompetitionSeason s = season(k.code, 2026), after = season(k.code, 2027);
+            assertEquals("COMPLETED", s.status, k.code);
+            assertEquals(k.clubs, n("select count(*) from league_standing where season_id = ? and played = ?", s.id, k.matches));
+            assertEquals(k.clubs * k.matches / 2, n("select count(*) from fixture where season_id = ? and stage = 'LEAGUE' and status = 'COMPLETED'", s.id));
+            // Two legs per tie until the final.
+            assertEquals(2 * (k.through - 2) + 1, n("select count(*) from fixture where season_id = ? and stage = 'KNOCKOUT' and status = 'COMPLETED'", s.id));
+            assertEquals(0, n("select count(*) from fixture f join league_standing l on l.season_id = f.season_id and l.club_id in (f.home_id, f.away_id) where f.season_id = ? and f.stage = 'KNOCKOUT' and l.position > ?", s.id, k.through));
+            assertEquals(1, n("select count(*) from fixture where season_id = ? and stage = 'KNOCKOUT' and neutral and ? in (home_id, away_id)", s.id, s.winnerId));
+            // The winner of every tie, from the goals alone, is the club that plays on (or wins the competition).
+            assertEquals(0, n("""
+                    with leg as (select f.round, f.tie, f.leg, x.club, x.gf, x.ga, r.shootout_home from fixture f join match_result r on r.fixture_id = f.id cross join lateral (values (f.home_id, r.home_goals, r.away_goals), (f.away_id, r.away_goals, r.home_goals)) x(club, gf, ga) where f.season_id = ? and f.stage = 'KNOCKOUT'),
+                    tie as (select round, tie, club, sum(gf) gf, sum(ga) ga from leg group by 1, 2, 3)
+                    select count(*) from tie t where gf > ga and not exists (select 1 from leg n where n.club = t.club and n.round = t.round + 1) and club <> ?""", s.id, s.winnerId));
+            var next = app.getBean(ResultService.class).clubs(after.id);
+            assertTrue(next.size() >= k.clubs && next.size() % 2 == 0);
+            for (long club : next) assertTrue(placed.add(club), "one European competition each");
+            if (k.kind != Zone.Kind.CONFERENCE_LEAGUE) assertTrue(placed.contains(s.winnerId), "holders stay in Europe");
+            assertEquals(0, n("select count(*) from season_history h join competition_season s on s.id = h.season_id where s.career_id = ? and s.season_year = 2026 and h.qualification = ? and h.club_id <> all(?)", career.id, k.kind.name(), placed.toArray(new Long[0])));
+            assertEquals(0, n("select count(*) from ledger where career_id = ? and kind = 'EUROPEAN_PRIZES' and amount <= 0", career.id));
+            System.out.println("SEASON: " + k.code + " won by " + db.queryForObject("select name from club where id = ?", String.class, s.winnerId) + ", matches between clubs of one country in the league phase: " + n("select count(*) from fixture f join club a on a.id = f.home_id join club b on b.id = f.away_id where f.season_id = ? and f.stage = 'LEAGUE' and a.country = b.country", s.id));
         }
     }
 

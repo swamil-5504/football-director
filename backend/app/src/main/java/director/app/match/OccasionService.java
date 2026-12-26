@@ -40,6 +40,9 @@ public class OccasionService {
         return l;
     }
 
+    /** Rough middle of each country, for the season's weather. */
+    private static final Map<String, Double> LATITUDE = Map.of("England", 52.5, "Germany", 50.5, "France", 46.5, "Italy", 43.5, "Spain", 40.0);
+
     public Setting setting(Career c, FixtureRow f, double importance) {
         var m = db.queryForMap("""
                 select h.country, h.code hc, a.code ac, coalesce(w.mood, 0.55) mood, coalesce(w.ticket, 1) ticket, h.capacity, h.reputation hr, a.reputation ar, o.var_from_round, coalesce(k.tier, 1) tier,
@@ -71,7 +74,7 @@ public class OccasionService {
         double pitch = Math.clamp(.86 + .003 * (home - 68) - (month == 1 || month == 2 ? .10 : month == 12 || month == 3 ? .06 : 0) + .03 * r.nextGaussian(), .45, .98);
         // Clubs' pitch sizes, altitude and locations are not in the data, so those stay neutral.
         Environment e = Environment.mild().pitch(pitch, Environment.Surface.HYBRID, 105, 68).occasion(50, Environment.atmosphere(capacity, attendance, .25 + .7 * mood, rivalry, importance, form), 0)
-                .onDate(country.equals("Germany") ? 50.5 : 52.5, f.matchDate().getDayOfYear(), f.matchDate().toEpochDay() * 31 + f.homeId() * 7 + c.seed);
+                .onDate(LATITUDE.getOrDefault(country, 50.0), f.matchDate().getDayOfYear(), f.matchDate().toEpochDay() * 31 + f.homeId() * 7 + c.seed);
         return new Setting(officials, List.of(one, two), e, capacity, attendance);
     }
 
