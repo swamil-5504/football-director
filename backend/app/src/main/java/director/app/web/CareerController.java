@@ -39,6 +39,9 @@ public class CareerController {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("roles", Arrays.stream(Role.values()).map(r -> Map.of("id", r.name(), "label", r.label, "code", r.code, "line", r.line.name())).toList());
         m.put("duties", Duty.values());
+        Map<String, String> lines = new LinkedHashMap<>();
+        for (Position p : Position.values()) lines.put(p.name(), (switch (p) { case GK -> Role.Line.GK; case CB -> Role.Line.CENTRE_DEF; case LB, RB, LWB, RWB -> Role.Line.WIDE_DEF; case DM, CM -> Role.Line.MIDFIELD; case AM -> Role.Line.ATTACK_MID; case LM, RM, LW, RW -> Role.Line.WIDE_ATT; case ST -> Role.Line.STRIKER; }).name());
+        m.put("positionLines", lines);
         m.put("instructions", Arrays.stream(PlayerInstruction.values()).map(i -> Map.of("id", i.name(), "label", i.label)).toList());
         m.put("formations", Formations.names().stream().map(f -> Map.of("name", f, "slots", Formations.slots(f))).toList());
         m.put("styles", Arrays.stream(ManagerBrain.Philosophy.values()).map(p -> Map.of("id", p.name(), "label", p.label, "instructions", ManagerBrain.instructions(p))).toList());

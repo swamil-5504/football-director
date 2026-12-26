@@ -11,7 +11,9 @@ class ModelsTest {
                 far = xg(77, 34, false, 0, 0, 0, Chance.OPEN_PLAY), byline = xg(103, 20, false, 0, 0, 0, Chance.OPEN_PLAY);
         assertTrue(close > spot && spot > edge && edge > far);
         assertTrue(byline < spot / 2);
-        assertEquals(.17, spot, .07);
+        // Unmarked with a clear view, and then with the pressure and bodies of an ordinary chance.
+        assertEquals(.27, spot, .05);
+        assertEquals(.17, xg(94, 34, false, .5, 1, 0, Chance.OPEN_PLAY), .04);
         assertTrue(far < .04);
     }
 
