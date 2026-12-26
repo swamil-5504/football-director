@@ -7,7 +7,8 @@ A football management simulator that runs entirely on your Windows PC. Real club
 You need Windows 10/11, Docker Desktop, JDK 25 and Node.js 22 or newer.
 
 ```powershell
-cd C:\Users\swami\OneDrive\Desktop\FM
+git clone https://github.com/swamil-5504/football-director.git
+cd football-director
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
