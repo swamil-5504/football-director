@@ -166,6 +166,9 @@ public class TrainingService {
         }
         save(rows);
         know(knowledge);
+        // Work on the next opponent counts until the match is played.
+        double prepared = sessions.stream().mapToDouble(s -> s.type() == SessionType.OPPONENT_PREPARATION ? s.minutes() / 90.0 : s.type() == SessionType.TACTICAL_MEETING ? s.minutes() / 200.0 : 0).sum();
+        db.update("update career set preparation = case when ? then 0 else least(1, preparation + ?) end where id = ?", !minutes.isEmpty(), prepared, c.id);
         db.update("update career set bonding = least(0.08, bonding * 0.97 + 0.003 * ?) where id = ?", bonding / Math.max(1, squad.size()), c.id);
         db.batchUpdate("insert into training_log values (?,?,?,?,?,?,?) on conflict do nothing", log);
         db.update("delete from training_choice where career_id = ? and day <= ?", c.id, day);
@@ -242,6 +245,12 @@ public class TrainingService {
         if (to.active) upheaval(c, before - to.familiarity.doubleValue());
     }
 
+    private static Execution between(Execution a, Execution b, double k) {
+        return new Execution(a.buildUp() + k * (b.buildUp() - a.buildUp()), a.attack() + k * (b.attack() - a.attack()), a.defence() + k * (b.defence() - a.defence()), a.pressing() + k * (b.pressing() - a.pressing()), a.transition() + k * (b.transition() - a.transition()));
+    }
+
+    private double preparation(Career c) { return db.queryForObject("select preparation from career where id = ?", Double.class, c.id); }
+
     /** Remembers that the manager asked for something new; the dressing room may react. */
     public void upheaval(Career c, double lost) { if (lost > 0) db.update("update career set upheaval = least(1, upheaval + ?) where id = ?", lost, c.id); }
 
@@ -273,8 +282,23 @@ public class TrainingService {
     private void refreshFamiliarity(long tacticId, Long[] starters) { db.update("update user_tactic set familiarity = ? where id = ?", familiarity(tacticId, starters), tacticId); }
 
     /** How each player will carry out the plan on the pitch: the input of the match engine. */
-    public Map<Long, Execution> execution(Career c, Tactic t, List<SquadPlayer> starters, List<SquadPlayer> bench) { 
-        var out = execution(understanding(squads.active(c.id).id), STRANGER, minds(c), t, starters, bench);
+    public Map<Long, Execution> execution(Career c, Tactic t, List<SquadPlayer> starters, List<SquadPlayer> bench) {
+        var known = understanding(squads.active(c.id).id);
+        var minds = minds(c);
+        var out = execution(known, STRANGER, minds, t, starters, bench);
+        Tactic normal = squads.read(squads.active(c.id));
+        if (!normal.slots().equals(t.slots()) || !normal.instructions().equals(t.instructions())) {
+            // A plan for one match asks for something new. Preparing for the opponent in training closes most of the gap.
+            Long[] xi = starters.stream().map(SquadPlayer::id).toArray(Long[]::new);
+            Map<Long, Understanding> less = new HashMap<>();
+            for (List<SquadPlayer> l : List.of(starters, bench)) for (SquadPlayer p : l) {
+                int s = slot(p, t, xi);
+                less.put(p.id(), known.getOrDefault(p.id(), Understanding.uniform(STRANGER)).after(normal, s, t, s));
+            }
+            var raw = execution(less, STRANGER, minds, t, starters, bench);
+            double k = .85 * preparation(c);
+            out.replaceAll((id, e) -> between(raw.get(id), e, k));
+        }
         // A divided squad covers for each other less. A normal or good one is the neutral case.
         double divided = Math.clamp((.62 - cohesion(c)) * .25, 0, .08);
         if (divided > 0) out.replaceAll((id, e) -> e.unsettled(divided));
@@ -332,7 +356,7 @@ public class TrainingService {
             TacticSlot s = line.tactic().slots().get(i);
             xi.add(new Effectiveness.Selected(p.id(), p.attributes(), p.positionFor(s.position()), known.getOrDefault(p.id(), Understanding.uniform(STRANGER)), buyIn(p.attributes(), p.positions(), p.morale(), s, standard, minds.get(p.id()))));
         }
-        return new View(plan(c, c.today, HORIZON, squad), players, levels(squad), Effectiveness.of(line.tactic(), xi, 0, standard, OptionalDouble.empty()),
+        return new View(plan(c, c.today, HORIZON, squad), players, levels(squad), Effectiveness.of(line.tactic(), xi, 0, standard, OptionalDouble.of(preparation(c))),
                 players.stream().mapToDouble(PlayerView::attendance).average().orElse(1), players.stream().filter(p -> !p.injured).mapToDouble(PlayerView::readiness).average().orElse(1),
                 Arrays.stream(SessionType.values()).map(s -> new Choice(s, s.category, s.load, s.tacticalValue(), s.technicalValue(), s.risk, s.attributes, s.areas)).toList());
     }

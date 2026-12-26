@@ -1,6 +1,7 @@
 package director.app.match;
 
 import director.analytics.*;
+import director.analytics.scouting.Pattern;
 import director.app.Json;
 import director.app.model.*;
 import director.app.model.Repositories.*;
@@ -29,10 +30,11 @@ public class MatchdayService {
     private final NewsService news;
     private final TrainingService training;
     private final PeopleService people;
+    private final ScoutingService scouting;
     private final Json json;
 
-    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, TrainingService training, PeopleService people, Json json) {
-        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.training = training; this.people = people; this.json = json;
+    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, TrainingService training, PeopleService people, ScoutingService scouting, Json json) {
+        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.training = training; this.people = people; this.scouting = scouting; this.json = json;
     }
 
     /** Everything needed to play one match, independent of the database. */
@@ -53,7 +55,7 @@ public class MatchdayService {
         List<Prepared> out = new ArrayList<>();
         for (FixtureRow f : fixtures) {
             Side h = side(c, f.homeId(), all.get(f.homeId()), philosophies), a = side(c, f.awayId(), all.get(f.awayId()), philosophies);
-            out.add(new Prepared(f, sheet(c, f.homeId(), names, h, a, true, assistant), sheet(c, f.awayId(), names, a, h, false, assistant), context(c, f)));
+            out.add(new Prepared(f, sheet(c, f, f.homeId(), names, h, a, true, assistant), sheet(c, f, f.awayId(), names, a, h, false, assistant), context(c, f)));
         }
         return out;
     }
@@ -70,8 +72,8 @@ public class MatchdayService {
         return new Side(t, s.starters(), s.bench(), squad, ManagerBrain.strength(s.starters(), t), .85, false);
     }
 
-    private TeamSheet sheet(Career c, long club, Map<Long, String> names, Side me, Side them, boolean home, boolean assistant) {
-        Tactic t = me.user ? me.tactic : ManagerBrain.forOpponent(me.tactic, me.strength - them.strength, home);
+    private TeamSheet sheet(Career c, FixtureRow f, long club, Map<Long, String> names, Side me, Side them, boolean home, boolean assistant) {
+        Tactic t = me.user ? scouting.tactic(c, f.id(), me.tactic) : ManagerBrain.forOpponent(me.tactic, me.strength - them.strength, home);
         TeamSheet s = SquadSelector.sheet(club, names.get(club), t, me.xi, me.bench, me.familiarity, !me.user || assistant);
         return s.withExecution(me.user ? training.execution(c, t, me.xi, me.bench) : training.rivalExecution(t, me.xi, me.bench));
     }
@@ -120,7 +122,8 @@ public class MatchdayService {
             FixtureRow f = p.match.fixture;
             boolean mine = f.homeId() == c.clubId || f.awayId() == c.clubId;
             details.add(new Object[]{f.id(), p.match.context.seed(), json.write(p.analysis.teams[0]), json.write(p.analysis.teams[1]), mine ? json.write(p.match.home) : null, mine ? json.write(p.match.away) : null,
-                    mine ? json.write(p.result.tracks()) : null, mine ? json.write(p.result.commands()) : null});
+                    mine ? json.write(p.result.tracks()) : null, mine ? json.write(p.result.commands()) : null,
+                    json.write(Pattern.of(p.analysis, p.result.events(), p.result.tracks(), p.match.home, 0)), json.write(Pattern.of(p.analysis, p.result.events(), p.result.tracks(), p.match.away, 1))});
             for (PlayerStats s : p.analysis.players.values()) {
                 if (s.minutes() < 1) continue;
                 players.add(new Object[]{f.id(), f.seasonId(), s.player(), s.side() == 0 ? f.homeId() : f.awayId(), s.started(), (int) s.minutes(), s.rating(), s.goals(), s.assists(), s.xg(), s.xa(), s.shots(), s.shotsOnTarget(), s.keyPasses(), s.passes(), s.passesCompleted(),
@@ -130,7 +133,7 @@ public class MatchdayService {
                     e.x(), e.y(), e.endX(), e.endY(), e.xg(), e.pressure(), e.detail()});
             consequences(c, p, effects);
         }
-        db.batchUpdate("insert into match_detail (fixture_id, seed, home_stats, away_stats, home_sheet, away_sheet, tracks, commands) values (?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb)", details);
+        db.batchUpdate("insert into match_detail (fixture_id, seed, home_stats, away_stats, home_sheet, away_sheet, tracks, commands, home_pattern, away_pattern) values (?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb)", details);
         db.batchUpdate("""
                 insert into player_match (fixture_id, season_id, player_id, club_id, started, minutes, rating, goals, assists, xg, xa, shots, shots_on_target, key_passes, passes, passes_completed, progressive_passes, progressive_carries,
                     dribbles, dribbles_completed, tackles, interceptions, clearances, aerials, aerials_won, yellows, reds, saves, conceded, goals_prevented, distance, recoveries, errors, threat, pressed_passes, pressed_completed) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", players);

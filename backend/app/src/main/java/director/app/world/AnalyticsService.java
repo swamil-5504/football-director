@@ -142,6 +142,13 @@ public class AnalyticsService {
         return new Row(k.id, k.name, age, k.club, k.clubName, k.positions, k.ability, k.potential, suits, target == null ? null : PlayerProfile.similarity(target, p), p);
     }
 
+    /** Everyone who has played for a club this season, most used first, compared with their own position in all competitions. */
+    public List<Row> club(Career c, long club) {
+        var all = totals(c, c.seasonYear, c.seasonYear, null);
+        return known(c, all.keySet()).values().stream().filter(k -> k.club == club).map(k -> row(c, k, Period.between(k.dob, c.today).getYears(), PlayerProfile.of(all.get(k.id), all.values(), 270), null, null))
+                .sorted(Comparator.comparingInt(r -> -r.profile.minutes())).toList();
+    }
+
     /** Where the role is normally played: the formation place with that role, or else the same line, closest to the player's position. */
     private static TacticSlot place(Role role, Position natural) {
         var all = Formations.names().stream().flatMap(f -> Formations.slots(f).stream()).toList();
