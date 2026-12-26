@@ -165,7 +165,8 @@ class FriendsIntegrationTest {
             for (int i = 0; i < 3; i++) { as(i); world.advance(id, Step.NEXT_MATCH); }
         }
         System.out.printf("%d matches of friends, now %s (%.0f s)%n", matches, as(0).today, (System.nanoTime() - t) / 1e9);
-        assertTrue(matches >= 6);
+        // The first round only brings everyone to a matchday; each of the other five stops at a match.
+        assertTrue(matches >= 5, matches + " matches");
         assertTrue(count("select count(*) from match_result r join fixture f on f.id = r.fixture_id where f.home_id = ? or f.away_id = ?", as(3).clubId, as(3).clubId) >= 1, "the assistant plays for the absent friend");
         for (int i = 0; i < 4; i++) {
             Career c = as(i);
