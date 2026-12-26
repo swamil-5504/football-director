@@ -139,7 +139,9 @@ class FriendsIntegrationTest {
         assertThrows(ApiException.class, () -> { as(0); controller.sub(id, new director.app.web.MatchController.Sub(off.id(), bench.id())); }, "nobody changes the other team");
         as(0);
         for (int i = 0; i < 40 && !l.sim().finished(); i++) live.advance(id, 600);
-        assertEquals(1, l.sim().substitutionsUsed(1));
+        // Only an injury brings on another player without the manager asking for it.
+        var changes = l.sim().events().stream().filter(e -> e.side() == 1 && e.type() == director.match.EventType.SUBSTITUTION && !"injury".equals(e.detail())).toList();
+        assertEquals(java.util.List.of(bench.id()), changes.stream().map(director.match.MatchEvent::player).toList());
         // Both press the button at the end.
         live.finish(id);
         as(1);
