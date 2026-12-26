@@ -139,7 +139,7 @@ public class CareerController {
         Map<String, Object> m = sql.one("Club", "select c.id, c.name, c.code, c.country, c.stadium, c.capacity, c.founded, c.primary_color, c.secondary_color, c.reputation from club c where c.id = ?", k);
         m.put("players", sql.rows("""
                 select p.id, p.name, x.shirt, extract(year from age(?::date, p.dob))::int age, p.nationality, p.nationality2, p.positions, p.positions_source, p.foot, p.height, p.source, x.ability, x.potential, x.condition, x.morale,
-                    case when x.injured_until > ? then x.injury end injury, case when x.injured_until > ? then x.injured_until end injured_until, x.suspended_matches, x.contract_until, x.wage, x.value,
+                    case when x.injured_until > ? then x.injury end injury, case when x.injured_until > ? then x.injured_until end injured_until, x.suspended_matches, x.contract_until, x.wage, x.value, x.registered, x.listed, x.parent_id,
                     coalesce(s.apps, 0) apps, coalesce(s.goals, 0) goals, coalesce(s.assists, 0) assists, coalesce(s.minutes, 0) minutes, s.rating
                 from career_player x join player p on p.id = x.player_id
                 left join (select m.player_id, count(*) apps, sum(m.goals) goals, sum(m.assists) assists, sum(m.minutes) minutes, round(avg(m.rating), 2) rating from player_match m join competition_season q on q.id = m.season_id
@@ -153,8 +153,8 @@ public class CareerController {
         Career c = careers.get(id);
         Map<String, Object> m = sql.one("Player", """
                 select p.id, p.external_id, p.name, p.dob, extract(year from age(?::date, p.dob))::int age, p.nationality, p.nationality2, p.height, p.weight, p.foot, p.foot_source, p.positions, p.positions_source, p.joined, p.caps, p.source, p.attributes_source,
-                    x.shirt, x.club_id, k.name club, k.code, k.primary_color, k.secondary_color, x.attributes, x.ability, x.potential, x.condition, x.morale, x.injury, x.injured_until, x.suspended_matches, x.season_yellows, x.contract_until, x.wage, x.value
-                from career_player x join player p on p.id = x.player_id join club k on k.id = x.club_id where x.career_id = ? and p.id = ?""", c.today, id, playerId);
+                    x.shirt, x.club_id, coalesce(k.name, 'Free agent') club, k.code, k.primary_color, k.secondary_color, x.attributes, x.ability, x.potential, x.condition, x.morale, x.injury, x.injured_until, x.suspended_matches, x.season_yellows, x.contract_until, x.wage, x.value, x.registered, x.listed, x.parent_id
+                from career_player x join player p on p.id = x.player_id left join club k on k.id = x.club_id where x.career_id = ? and p.id = ?""", c.today, id, playerId);
         Map<Attr, Integer> attrs = new EnumMap<>(Attr.class);
         ((Map<?, ?>) m.get("attributes")).forEach((k, v) -> attrs.put(Attr.valueOf((String) k), ((Number) v).intValue()));
         Attributes a = Attributes.of(attrs);

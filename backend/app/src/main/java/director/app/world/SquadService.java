@@ -23,13 +23,13 @@ public class SquadService {
 
     public SquadService(JdbcTemplate db, Json json, Tactics tactics) { this.db = db; this.json = json; this.tactics = tactics; }
 
-    /** Squads of many clubs in one query. A player is available if fit and, for league and cup alike, not suspended. */
+    /** Squads of many clubs in one query. A player is available if fit, registered and, for league and cup alike, not suspended. */
     public Map<Long, List<SquadPlayer>> squads(long careerId, Collection<Long> clubs, LocalDate day) {
         Map<Long, List<SquadPlayer>> out = new HashMap<>();
         for (long c : clubs) out.put(c, new ArrayList<>());
         db.query("select cp.*, p.name, p.positions from career_player cp join player p on p.id = cp.player_id where cp.career_id = ? and cp.club_id = any(?) order by cp.player_id", rs -> {
             Date until = rs.getDate("injured_until");
-            boolean ok = (until == null || !until.toLocalDate().isAfter(day)) && rs.getInt("suspended_matches") == 0;
+            boolean ok = (until == null || !until.toLocalDate().isAfter(day)) && rs.getInt("suspended_matches") == 0 && rs.getBoolean("registered");
             out.get(rs.getLong("club_id")).add(new SquadPlayer(rs.getLong("player_id"), rs.getString("name"), rs.getInt("shirt"), learned(positions(rs.getString("positions")), rs.getString("training")), json.read(rs.getString("attributes"), Attributes.class),
                     rs.getDouble("condition"), rs.getDouble("morale"), ok));
         }, careerId, clubs.toArray(new Long[0]));
