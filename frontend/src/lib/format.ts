@@ -10,7 +10,10 @@ export const signed = (v: number, dp = 0) => (v > 0 ? '+' : v < 0 ? '−' : '') 
 export const words = (s: string) => { const t = s.replace(/_/g, ' ').toLowerCase(); return (t.charAt(0).toUpperCase() + t.slice(1)).replace(/\b(Champions|Europa|Conference) league/, '$1 League') }
 export const ordinal = (n: number) => n + (Math.floor((n % 100) / 10) === 1 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th')
 export const surname = (n: string) => n.split(' ').slice(n.split(' ').length > 1 ? 1 : 0).join(' ')
-export const stageName = (f: { stage: string; round: number; leg: number }) => ({ LEAGUE: `Matchday ${f.round}`, CUP: `Round ${f.round}`, PLAYOFF_SEMI: `Play-off semi-final, leg ${f.leg}`, PLAYOFF_FINAL: 'Play-off final', RELEGATION_PLAYOFF: `Relegation play-off, leg ${f.leg}` })[f.stage] ?? words(f.stage)
+const ROUND: Record<number, string> = { 1: 'Final', 2: 'Semi-final', 4: 'Quarter-final', 8: 'Last sixteen' }
+/** @param f.ties ties in the same round, which gives late rounds their name */
+export const stageName = (f: { stage: string; round: number; leg: number; ties?: number | null }) => ({
+  KNOCKOUT: (ROUND[f.ties ?? 0] ?? `Knockout round ${f.round}`) + (f.ties === 1 ? '' : `, leg ${f.leg}`), LEAGUE: `Matchday ${f.round}`, CUP: ROUND[f.ties ?? 0] ?? `Round ${f.round}`, PLAYOFF_SEMI: `Play-off semi-final, leg ${f.leg}`, PLAYOFF_FINAL: 'Play-off final', RELEGATION_PLAYOFF: `Relegation play-off, leg ${f.leg}` })[f.stage] ?? words(f.stage)
 export const minute = (second: number, period: number) => { const m = Math.floor(second / 60) + 1, cap = [45, 90, 105, 120][period - 1] ?? 120; return m > cap ? `${cap}+${m - cap}` : `${m}` }
 
 const lum = (hex: string) => { const [r, g, b] = [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }

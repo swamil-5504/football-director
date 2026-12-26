@@ -1,0 +1,52 @@
+package director.world.competition;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import director.world.competition.Zone.Kind;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.*;
+import java.util.stream.*;
+
+class EuropeTest {
+    private static List<Long> clubs(int from, int n) { return LongStream.range(from, from + n).boxed().toList(); }
+
+    @Test void theLeaguePhaseIsBalancedAndKeepsCountriesApart() {
+        // Champions League, Europa League and Conference League as the game fills them.
+        int[][] fields = {{22, 8, 5, 5, 4, 4, 4}, {12, 6, 3, 3, 2, 2, 2}, {8, 6, 2, 2, 2, 1, 1}};
+        for (int[] f : fields) for (long seed = 1; seed <= 12; seed++) {
+            var clubs = clubs(1, f[0]);
+            Map<Long, String> country = new HashMap<>();
+            for (int c = 2, at = 0; c < f.length; c++) for (int i = 0; i < f[c]; i++) country.put(clubs.get(at++), "C" + c);
+            var draw = LeaguePhase.draw(clubs, country, f[1], seed);
+            assertEquals(f[0] * f[1] / 2, draw.size());
+            Set<Set<Long>> met = new HashSet<>();
+            for (long c : clubs) {
+                assertEquals(f[1] / 2, draw.stream().filter(p -> p.home() == c).count(), "home matches");
+                assertEquals(f[1] / 2, draw.stream().filter(p -> p.away() == c).count(), "away matches");
+                assertEquals(f[1], draw.stream().filter(p -> p.home() == c || p.away() == c).map(FixtureGenerator.Pairing::round).distinct().count(), "one match per round");
+            }
+            for (var p : draw) assertTrue(met.add(Set.of(p.home(), p.away())), "nobody meets twice");
+            long same = draw.stream().filter(p -> country.get(p.home()).equals(country.get(p.away()))).count();
+            // With eight clubs and six matches each, only one opponent can be avoided.
+            assertEquals(0, same, f[0] + " clubs, seed " + seed);
+            assertEquals(draw, LeaguePhase.draw(clubs, country, f[1], seed));
+        }
+    }
+
+    @Test void holdersAndSparePlacesFillTheFields() {
+        Map<Kind, List<Long>> earned = Map.of(Kind.CHAMPIONS_LEAGUE, clubs(1, 22), Kind.EUROPA_LEAGUE, clubs(101, 10), Kind.CONFERENCE_LEAGUE, clubs(201, 5));
+        var quiet = EuropeanEntry.fields(earned, Map.of(Kind.CHAMPIONS_LEAGUE, 1L, Kind.EUROPA_LEAGUE, 2L, Kind.CONFERENCE_LEAGUE, 101L), clubs(301, 20));
+        assertEquals(List.of(22, 12, 8), Stream.of(Kind.CHAMPIONS_LEAGUE, Kind.EUROPA_LEAGUE, Kind.CONFERENCE_LEAGUE).map(k -> quiet.get(k).size()).toList());
+        // Two holders finished outside the places: one more club moves up so that the number stays even.
+        var busy = EuropeanEntry.fields(earned, Map.of(Kind.CHAMPIONS_LEAGUE, 1L, Kind.EUROPA_LEAGUE, 305L, Kind.CONFERENCE_LEAGUE, 306L), clubs(301, 20));
+        assertTrue(busy.get(Kind.CHAMPIONS_LEAGUE).containsAll(List.of(305L, 101L)));
+        assertEquals(24, busy.get(Kind.CHAMPIONS_LEAGUE).size());
+        assertTrue(busy.get(Kind.EUROPA_LEAGUE).contains(306L));
+        var all = busy.values().stream().flatMap(List::stream).toList();
+        assertEquals(all.size(), new HashSet<>(all).size(), "nobody plays in two competitions");
+        // In the first season there are no holders.
+        assertEquals(22, EuropeanEntry.fields(earned, Map.of(), clubs(301, 20)).get(Kind.CHAMPIONS_LEAGUE).size());
+    }
+}

@@ -27,7 +27,9 @@ public class MediaService {
 
     public MediaService(JdbcTemplate db, Json json, Sql sql, MediaDesk desk, ManagerService managers, PeopleService people) { this.db = db; this.json = json; this.sql = sql; this.desk = desk; this.managers = managers; this.people = people; }
 
-    private static final Map<String, List<String>> PAPERS = Map.of("England", List.of("The Touchline", "Matchday Post", "The Terrace", "Saturday Football", "The Dugout Review", "Final Whistle", "Northern Sports Mail", "The Back Page"), "Germany", List.of("Anpfiff am Morgen", "Die Kurve", "Spieltag Kurier", "Strafraum", "Das Flutlicht", "Fussball Rundschau", "Der Steilpass", "Tribüne"));
+    private static final Map<String, List<String>> PAPERS = Map.of("England", List.of("The Touchline", "Matchday Post", "The Terrace", "Saturday Football", "The Dugout Review", "Final Whistle", "Northern Sports Mail", "The Back Page"), "Germany", List.of("Anpfiff am Morgen", "Die Kurve", "Spieltag Kurier", "Strafraum", "Das Flutlicht", "Fussball Rundschau", "Der Steilpass", "Tribüne"),
+            "Spain", List.of("El Vestuario", "La Grada", "Pase Largo", "Diario del Área", "El Córner", "Noche de Fútbol", "La Pizarra", "Minuto Noventa"), "Italy", List.of("La Curva Sud-Est", "Il Contropiede", "Calcio d'Angolo", "La Lavagna", "Il Trequartista", "Domenica Sport", "Terzo Tempo", "Il Dischetto"),
+            "France", List.of("Le Vestiaire", "La Tribune du Foot", "Coup Franc", "Le Onze de Départ", "Plein Axe", "La Surface", "Temps Additionnel", "Le Ballon du Matin"));
 
     @Transactional
     public void begin(Career c) {
@@ -35,7 +37,7 @@ public class MediaService {
         var r = new SplittableRandom(c.seed * 431 + 11);
         Set<String> used = new HashSet<>(db.queryForList("select name from manager where career_id = ?", String.class, c.id));
         String mine = db.queryForObject("select country from club where id = ?", String.class, c.clubId);
-        for (String country : List.of("England", "Germany")) {
+        for (String country : Names.COUNTRIES) {
             var papers = PAPERS.get(country);
             for (int i = 0; i < 12; i++)
                 db.update("insert into journalist (career_id, country, name, publication, reputation, favourite, manner, club_id) values (?,?,?,?,?,?,?,?)", c.id, country, Names.next(country, r, used), papers.get(i % papers.size()), Math.clamp(.55 + .2 * r.nextGaussian(), .1, .95), Topic.values()[i % Topic.values().length].name(), Manner.values()[r.nextInt(3)].name(), i < 2 && country.equals(mine) ? c.clubId : null);

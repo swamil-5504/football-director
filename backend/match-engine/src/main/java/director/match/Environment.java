@@ -74,7 +74,7 @@ public record Environment(double temperatureC, double rain, double snow, double 
     /** Condition the away side loses on the way. A short trip costs nothing. */
     double jetLag(double fitnessZ) { return Math.min(.05, .000012 * Math.max(0, travelKm - 300)) * cope(fitnessZ); }
 
-    /** Multiplier on the engine's modest home advantage: half in silence, one and a half in a cauldron. */
+    /** Multiplier on the engine's home advantage: half in silence, one and a half in a cauldron. */
     double homeLift() { return .5 + atmosphere; }
 
     /**

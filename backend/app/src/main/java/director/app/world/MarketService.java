@@ -190,7 +190,7 @@ public class MarketService {
         money.begin(c);
         var r = new SplittableRandom(c.seed * 131 + 9);
         Set<String> used = new HashSet<>();
-        for (int i = 0; i < 40; i++) db.update("insert into agent (career_id, name, reputation, skill, greed, style) values (?,?,?,?,?,?)", c.id, Names.next(i % 2 == 0 ? "England" : "Germany", r, used), Math.round(1000 * Math.pow(r.nextDouble(), 1.3)) / 1000.0, Math.round(1000 * Math.clamp(.5 + .2 * r.nextGaussian(), 0, 1)) / 1000.0, Math.round(1000 * Math.clamp(.45 + .22 * r.nextGaussian(), 0, 1)) / 1000.0, Agent.Style.values()[r.nextInt(3)].name());
+        for (int i = 0; i < 40; i++) db.update("insert into agent (career_id, name, reputation, skill, greed, style) values (?,?,?,?,?,?)", c.id, Names.next(Names.country(i), r, used), Math.round(1000 * Math.pow(r.nextDouble(), 1.3)) / 1000.0, Math.round(1000 * Math.clamp(.5 + .2 * r.nextGaussian(), 0, 1)) / 1000.0, Math.round(1000 * Math.clamp(.45 + .22 * r.nextGaussian(), 0, 1)) / 1000.0, Agent.Style.values()[r.nextInt(3)].name());
         // Better players gather around better-known agents. A few clubs know each agent well, for better or worse.
         db.update("""
                 update career_player x set agent_id = q.agent from (

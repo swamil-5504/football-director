@@ -82,6 +82,7 @@ public class ResultService {
         if (!rules.administrativeResultsAllowed()) throw ApiException.conflict("This competition does not allow administrative results");
         if (!f.stage().equals("LEAGUE")) throw ApiException.conflict("Only league results can be corrected: a knockout round may already depend on this one");
         if (home < 0 || away < 0) throw ApiException.invalid("Goals cannot be negative");
+        if (db.queryForObject("select count(*) from fixture where season_id = ? and stage = 'KNOCKOUT'", Integer.class, s.id) > 0) throw ApiException.conflict("The knockout rounds have been drawn from this table");
         List<ResultRow> old = db.query("select * from match_result where fixture_id = ?", RESULT, fixtureId);
         db.update("insert into result_correction (fixture_id, old_home, old_away, new_home, new_away, reason, decided) values (?,?,?,?,?,?,?)", fixtureId,
                 old.isEmpty() ? null : old.getFirst().homeGoals(), old.isEmpty() ? null : old.getFirst().awayGoals(), home, away, reason, date);

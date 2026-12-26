@@ -86,15 +86,16 @@ public class MatchdayService {
     private MatchContext context(Career c, FixtureRow f) {
         long seed = c.seed * 1_000_003L + f.id() * 7919L;
         boolean league = f.stage().equals(SeasonService.LEAGUE);
-        double importance = Math.min(.95, (!league ? .9 : f.round() > 30 ? .7 : .5) + .15 * occasions.rivalry(c, f));
+        boolean europe = db.queryForObject("select k.type = 'EUROPE' from competition_season s join competition k on k.id = s.competition_id where s.id = ?", Boolean.class, f.seasonId());
+        double importance = Math.min(.95, (!league ? .9 : europe ? .8 : f.round() > 30 ? .7 : .5) + .15 * occasions.rivalry(c, f));
         var day = occasions.setting(c, f, importance);
         var weather = OccasionService.headline(day.environment());
         double strict = 1;
         if (league) return new MatchContext(seed, false, importance, strict, weather, false, false, 0, 0).with(day.officials(), day.environment());
         int aggHome = 0, aggAway = 0;
-        boolean twoLegs = f.stage().equals(SeasonService.SEMI) || f.stage().equals(SeasonService.RELEGATION);
+        boolean twoLegs = f.stage().equals(SeasonService.SEMI) || f.stage().equals(SeasonService.RELEGATION) || f.stage().equals(SeasonService.KNOCKOUT) && !f.neutral();
         if (twoLegs && f.leg() == 2) {
-            var first = db.queryForMap("select r.home_goals, r.away_goals from fixture f join match_result r on r.fixture_id = f.id where f.season_id = ? and f.stage = ? and f.tie = ? and f.leg = 1", f.seasonId(), f.stage(), f.tie());
+            var first = db.queryForMap("select r.home_goals, r.away_goals from fixture f join match_result r on r.fixture_id = f.id where f.season_id = ? and f.stage = ? and f.round = ? and f.tie = ? and f.leg = 1", f.seasonId(), f.stage(), f.round(), f.tie());
             aggHome = ((Number) first.get("away_goals")).intValue(); // today's home side were away in the first leg
             aggAway = ((Number) first.get("home_goals")).intValue();
         }

@@ -202,8 +202,8 @@ public class CompetitionController {
 
     @GetMapping("/clubs/{clubId}/competition-history")
     public Map<String, Object> clubHistory(@PathVariable long clubId, @RequestParam long careerId) {
-        return Map.of("leagues", sql.rows("select h.*, s.season_year, k.name competition, k.tier from season_history h join competition_season s on s.id = h.season_id join competition k on k.id = s.competition_id where s.career_id = ? and h.club_id = ? order by s.season_year desc", careerId, clubId),
-                "cups", sql.rows("select s.season_year, k.name competition from competition_season s join competition k on k.id = s.competition_id where s.career_id = ? and s.winner_id = ? and k.type = 'CUP' order by s.season_year desc", careerId, clubId));
+        return Map.of("leagues", sql.rows("select h.*, s.season_year, k.name competition, k.tier from season_history h join competition_season s on s.id = h.season_id join competition k on k.id = s.competition_id and k.type = 'LEAGUE' where s.career_id = ? and h.club_id = ? order by s.season_year desc", careerId, clubId),
+                "cups", sql.rows("select s.season_year, k.name competition from competition_season s join competition k on k.id = s.competition_id where s.career_id = ? and s.winner_id = ? and k.type in ('CUP', 'EUROPE') order by s.season_year desc", careerId, clubId));
     }
 
     private static final String TEAM_STATS = """
@@ -212,8 +212,8 @@ public class CompetitionController {
                 round(100 * sum((x.o->>'passesCompleted')::numeric) / nullif(sum((x.o->>'passes')::numeric), 0), 1) pass_accuracy, round(avg((x.o->>'progressivePasses')::numeric), 1) progressive_passes, round(avg((x.o->>'progressiveCarries')::numeric), 1) progressive_carries,
                 round(avg((x.o->>'finalThirdEntries')::numeric), 1) final_third_entries, round(avg((x.o->>'boxEntries')::numeric), 1) box_entries, round(avg((x.o->>'highTurnovers')::numeric), 1) high_turnovers, round(avg((x.o->>'ppda')::numeric), 1) ppda,
                 round(avg((x.o->>'setPieceXg')::numeric), 2) set_piece_xg, round(avg((x.o->>'counterXg')::numeric), 2) counter_xg, round(avg((x.o->>'fieldTilt')::numeric), 1) field_tilt, round(avg((x.o->>'distanceKm')::numeric), 1) distance_km
-            from (select f.season_id, f.home_id club, home_stats o, away_stats d from match_detail m join fixture f on f.id = m.fixture_id where f.season_id = ? and f.stage in ('LEAGUE', 'CUP')
-                  union all select f.season_id, f.away_id, away_stats, home_stats from match_detail m join fixture f on f.id = m.fixture_id where f.season_id = ? and f.stage in ('LEAGUE', 'CUP')) x join club c on c.id = x.club group by c.id order by c.name""";
+            from (select f.season_id, f.home_id club, home_stats o, away_stats d from match_detail m join fixture f on f.id = m.fixture_id where f.season_id = ? and f.stage in ('LEAGUE', 'CUP', 'KNOCKOUT')
+                  union all select f.season_id, f.away_id, away_stats, home_stats from match_detail m join fixture f on f.id = m.fixture_id where f.season_id = ? and f.stage in ('LEAGUE', 'CUP', 'KNOCKOUT')) x join club c on c.id = x.club group by c.id order by c.name""";
 
     @GetMapping("/clubs/{clubId}/season-statistics")
     public Map<String, Object> clubStats(@PathVariable long clubId, @RequestParam long seasonId) {

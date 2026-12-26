@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowLeftRight, BarChart3, Wallet, Briefcase, Building2, CalendarDays, ChevronDown, ClipboardList, Dumbbell, Home, Loader2, LogOut, MessagesSquare, Mic, Play, ScrollText, Shield, Trophy, Users } from 'lucide-react'
+import { ArrowLeftRight, BarChart3, Wallet, Briefcase, Building2, CalendarDays, ChevronDown, ClipboardList, GraduationCap, Dumbbell, Home, Loader2, LogOut, MessagesSquare, Mic, Play, ScrollText, Shield, Trophy, Users } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -46,7 +46,7 @@ function Frame({ c }: { c: Career }) {
   })
   const items = [
     ['', 'Home', Home], ['squad', 'Squad', Users], ['tactics', 'Tactics', Shield], ['training', 'Training', Dumbbell], ['dressing-room', 'Dressing room', MessagesSquare], ['transfers', 'Transfers', ArrowLeftRight], ['matches', 'Matches', CalendarDays],
-    ['competitions', 'Competitions', Trophy], ['data', 'Data Hub', BarChart3], ['staff', 'Staff', ClipboardList], ['finances', 'Finances', Wallet], [`club/${c.clubId}`, 'Club', Building2], ['press', 'Press and fans', Mic], ['manager', 'Career', Briefcase],
+    ['competitions', 'Competitions', Trophy], ['data', 'Data Hub', BarChart3], ['academy', 'Academy', GraduationCap], ['staff', 'Staff', ClipboardList], ['finances', 'Finances', Wallet], [`club/${c.clubId}`, 'Club', Building2], ['press', 'Press and fans', Mic], ['manager', 'Career', Briefcase],
   ] as const
   const live = c.liveFixture !== null, onLive = loc.pathname.endsWith('/live')
   return (

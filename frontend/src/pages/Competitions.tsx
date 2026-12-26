@@ -1,11 +1,11 @@
 import { useMutation } from '@tanstack/react-query'
 import { Gavel, Trophy } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { DataTable, type Col } from '@/components/data-table'
-import { MatchRow, useClub } from '@/components/fixture'
+import { AwayCrest, HomeCrest, MatchRow, useClub } from '@/components/fixture'
 import { ClubLink, Crest, Face, FormGuide, PlayerLink, zoneColor, ZoneKey } from '@/components/football'
 import { Empty, Load, Panel, Segmented } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
@@ -18,21 +18,29 @@ import { cn } from '@/lib/utils'
 import type { CompetitionRow, Fixture, HistoryRow, Leader, LeagueTable, Race, SeasonInfo, TableRow } from '@/types/api'
 
 export function Competitions() {
-  const c = useClub(), { competitionId } = useParams(), nav = useNavigate(), q = useApi<CompetitionRow[]>(`/competitions?careerId=${c.id}`)
+  const c = useClub(), { competitionId } = useParams(), q = useApi<CompetitionRow[]>(`/competitions?careerId=${c.id}`)
   return <Load q={q}>{list => {
     const k = list.find(x => String(x.id) === competitionId) ?? list.find(x => x.mine && x.type === 'LEAGUE') ?? list[0]
-    return <div className="flex flex-col gap-3"><div className="flex flex-wrap items-center gap-4"><h1 className="text-3xl font-bold">{k.name}</h1><Segmented label="Competition" value={k.id} onChange={id => void nav(`/career/${c.id}/competitions/${id}`)} options={list.map(x => ({ value: x.id, label: x.name }))} /></div><Competition key={k.id} k={k} /></div>
+    return <div className="flex flex-col gap-3"><div className="flex flex-wrap items-center gap-4"><h1 className="text-3xl font-bold">{k.name}</h1><Chooser list={list} k={k} /></div><Competition key={k.id} k={k} /></div>
   }}</Load>
 }
 
+/** Countries first, then their competitions. */
+function Chooser({ list, k }: { list: CompetitionRow[]; k: CompetitionRow }) {
+  const c = useClub(), nav = useNavigate(), go = (id: number) => void nav(`/career/${c.id}/competitions/${id}`), countries = [...new Set(list.map(x => x.country))]
+  return <><Segmented label="Country" value={k.country} onChange={v => go(list.find(x => x.country === v)!.id)} options={countries.map(v => ({ value: v, label: v }))} />
+    <Segmented label="Competition" value={k.id} onChange={go} options={list.filter(x => x.country === k.country).map(x => ({ value: x.id, label: x.name }))} /></>
+}
+
 function Competition({ k }: { k: CompetitionRow }) {
-  const c = useClub(), seasons = useApi<SeasonInfo[]>(`/competitions/${k.id}/seasons?careerId=${c.id}`), [chosen, setChosen] = useState<number | null>(null), season = chosen ?? k.seasonId, league = k.type === 'LEAGUE'
-  const tabs = league ? ['Table', 'Matches', 'Race', 'Leaders', 'Places', 'Archive'] : ['Matches', 'Leaders', 'Winners'], [tab, setTab] = useState(tabs[0]), info = seasons.data?.find(s => s.id === season)
+  const c = useClub(), seasons = useApi<SeasonInfo[]>(`/competitions/${k.id}/seasons?careerId=${c.id}`), [chosen, setChosen] = useState<number | null>(null), season = chosen ?? k.seasonId, league = k.type === 'LEAGUE', europe = k.type === 'EUROPE'
+  const tabs = league ? ['Table', 'Matches', 'Race', 'Leaders', 'Places', 'Archive'] : europe ? ['Table', 'Knockout rounds', 'Matches', 'Leaders', 'Winners'] : ['Knockout rounds', 'Matches', 'Leaders', 'Winners'], [tab, setTab] = useState(tabs[0]), info = seasons.data?.find(s => s.id === season)
   return <>
     <div className="flex flex-wrap items-center justify-between gap-3"><Segmented label="View" value={tab} onChange={setTab} options={tabs.map(v => ({ value: v, label: v }))} />
       <label className="flex items-center gap-2 text-sm text-muted-foreground">Season<select className={cn(selectClass, 'w-56 text-foreground')} value={season} onChange={e => setChosen(Number(e.target.value))}>{seasons.data?.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label></div>
-    {info?.winner && <p className="flex items-center gap-2 border border-line bg-card px-3 py-2"><Trophy className="size-5 text-warn" /><b className="num text-xl">{info.winner}</b> {league ? 'are champions' : 'won the cup'} for {info.name}</p>}
+    {info?.winner && <p className="flex items-center gap-2 border border-line bg-card px-3 py-2"><Trophy className="size-5 text-warn" /><b className="num text-xl">{info.winner}</b> {league ? 'are champions' : europe ? 'won it' : 'won the cup'} for {info.name}</p>}
     {tab === 'Table' && <Table season={season} key={season} current={season === k.seasonId} />}
+    {tab === 'Knockout rounds' && <Bracket season={season} stage={europe ? 'KNOCKOUT' : 'CUP'} />}
     {tab === 'Matches' && <Matches season={season} key={season} />}
     {tab === 'Race' && <RaceView season={season} />}
     {tab === 'Leaders' && <Leaders season={season} />}
@@ -86,10 +94,32 @@ function Rulings({ season, t }: { season: number; t: LeagueTable }) {
       <Button className="col-span-2" disabled={add.isPending}><Gavel />Record ruling</Button></form></>
 }
 
+/** The rounds side by side, each tie with its legs and the club that went through. */
+function Bracket({ season, stage }: { season: number; stage: string }) {
+  const c = useClub()
+  return <Load q={useApi<Fixture[]>(`/seasons/${season}/fixtures?stage=${stage}`)}>{fs => {
+    if (!fs.length) return <Panel><Empty>{stage === 'KNOCKOUT' ? 'The knockout rounds are drawn when the league phase is over.' : 'The draw has not been made yet.'}</Empty></Panel>
+    const rounds = Object.values(Object.groupBy(fs, f => f.round)).map(r => r!), shown = rounds.slice(-4)
+    return <div className="flex flex-col gap-3">{rounds.length > 4 && <p className="text-sm text-muted-foreground">Showing the last four rounds drawn. Earlier rounds are under Matches.</p>}
+      <div className="grid items-start gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(270px, 1fr))` }}>{shown.map(r => <section key={r[0].round} className="border border-line bg-card"><h2 className="border-b border-line px-3 py-2 text-lg font-semibold">{stageName({ ...r[0], leg: 1 }).replace(/, leg 1$/, '')}</h2>
+        <ul>{Object.values(Object.groupBy(r, f => f.tie)).map(legs => <Tie key={legs![0].id} legs={legs!} mine={c.clubId} base={`/career/${c.id}`} />)}</ul></section>)}</div></div>
+  }}</Load>
+}
+function Tie({ legs, mine, base }: { legs: Fixture[]; mine: number; base: string }) {
+  const sorted = [...legs].sort((a, b) => a.leg - b.leg), first = sorted[0], last = sorted[sorted.length - 1], done = last.homeGoals !== null
+  const goals = (f: Fixture, id: number) => (f.homeGoals === null ? null : f.homeId === id ? f.homeGoals : f.awayGoals!), total = (id: number) => sorted.reduce((n, f) => n + (goals(f, id) ?? 0), 0)
+  const pens = (id: number) => (last.shootoutHome === null || last.shootoutHome === undefined ? null : last.homeId === id ? last.shootoutHome : last.shootoutAway!)
+  const sides = [first.homeId, first.awayId], won = !done ? null : total(sides[0]) !== total(sides[1]) ? (total(sides[0]) > total(sides[1]) ? sides[0] : sides[1]) : (pens(sides[0]) ?? 0) > (pens(sides[1]) ?? 0) ? sides[0] : sides[1]
+  return <li className={cn('border-b border-line/60 px-3 py-2 last:border-b-0', sides.includes(mine) && 'bg-primary/[0.07]')}>
+    {sides.map((id, i) => <div key={id} className={cn('flex h-7 items-center gap-2 text-sm', won !== null && won !== id && 'text-muted-foreground')}>{i === 0 ? <HomeCrest f={first} size={20} /> : <AwayCrest f={first} size={20} />}<ClubLink id={id} className={cn('min-w-0 flex-1 truncate', won === id && 'font-semibold')}>{i === 0 ? first.home : first.away}</ClubLink>
+      {sorted.length > 1 && sorted.map(f => <span key={f.id} className="num w-4 text-center text-muted-foreground">{goals(f, id) ?? ''}</span>)}<b className="num w-6 text-right text-[17px]">{first.homeGoals === null ? '' : total(id)}</b></div>)}
+    <p className="mt-0.5 text-xs text-muted-foreground">{sorted.map((f, i) => <span key={f.id}>{i > 0 && ' and '}<Link className="hover:text-foreground hover:underline" to={`${base}/${f.homeGoals === null ? 'preview' : 'report'}/${f.id}`}>{shortDate(f.matchDate)}</Link></span>)}{pens(sides[0]) !== null ? `, ${pens(sides[0])}–${pens(sides[1])} on penalties` : last.extraTime ? ', after extra time' : ''}</p></li>
+}
+
 interface Day { stage: string; round: number; starts: string; ends: string; matches: number; played: number }
 function Matches({ season }: { season: number }) {
   const c = useClub(), days = useApi<Day[]>(`/seasons/${season}/matchdays`), [pick, setPick] = useState<number | null>(null)
-  return <Load q={days}>{d => { if (!d.length) return <Panel><Empty>The draw has not been made yet.</Empty></Panel>; const auto = d.findIndex(x => x.played < x.matches), i = pick ?? (auto < 0 ? d.length - 1 : auto), day = d[Math.min(i, d.length - 1)]; return <Panel flush title={<label className="flex items-center gap-2"><span className="sr-only">Round</span><select className={cn(selectClass, 'w-auto')} value={i} onChange={e => setPick(Number(e.target.value))}>{d.map((x, n) => <option key={x.stage + x.round} value={n}>{stageName({ ...x, leg: 1 }).replace(/, leg 1$/, '')}</option>)}</select><span className="font-sans text-xs font-normal text-muted-foreground">{shortDate(day.starts)}{day.ends !== day.starts && ` to ${shortDate(day.ends)}`}</span></label>} action={<span className="flex gap-1"><Button size="sm" variant="secondary" disabled={i === 0} onClick={() => setPick(i - 1)}>Previous</Button><Button size="sm" variant="secondary" disabled={i === d.length - 1} onClick={() => setPick(i + 1)}>Next</Button></span>}><Round season={season} day={day} mine={c.clubId} base={`/career/${c.id}`} /></Panel> }}</Load>
+  return <Load q={days}>{d => { if (!d.length) return <Panel><Empty>The draw has not been made yet.</Empty></Panel>; const auto = d.findIndex(x => x.played < x.matches), i = pick ?? (auto < 0 ? d.length - 1 : auto), day = d[Math.min(i, d.length - 1)]; return <Panel flush title={<label className="flex items-center gap-2"><span className="sr-only">Round</span><select className={cn(selectClass, 'w-auto')} value={i} onChange={e => setPick(Number(e.target.value))}>{d.map((x, n) => <option key={x.stage + x.round} value={n}>{stageName({ ...x, leg: 1, ties: x.stage === 'KNOCKOUT' ? Math.ceil(x.matches / 2) : x.matches }).replace(/, leg 1$/, '')}</option>)}</select><span className="font-sans text-xs font-normal text-muted-foreground">{shortDate(day.starts)}{day.ends !== day.starts && ` to ${shortDate(day.ends)}`}</span></label>} action={<span className="flex gap-1"><Button size="sm" variant="secondary" disabled={i === 0} onClick={() => setPick(i - 1)}>Previous</Button><Button size="sm" variant="secondary" disabled={i === d.length - 1} onClick={() => setPick(i + 1)}>Next</Button></span>}><Round season={season} day={day} mine={c.clubId} base={`/career/${c.id}`} /></Panel> }}</Load>
 }
 function Round({ season, day, mine, base }: { season: number; day: Day; mine: number; base: string }) {
   return <Load q={useApi<Fixture[]>(`/seasons/${season}/fixtures?round=${day.round}&stage=${day.stage}`)}>{fs => <>{Object.entries(Object.groupBy(fs, f => f.matchDate)).map(([d, g]) => <section key={d}><h3 className="border-b border-line bg-raise/60 px-3 py-1 text-center font-sans text-xs font-medium text-muted-foreground">{shortDate(d)}</h3>{g!.map(f => <MatchRow key={f.id} f={f} base={base} mine={mine} />)}</section>)}</>}</Load>

@@ -197,7 +197,7 @@ class CompetitionTest {
         assertEquals(Optional.of(2L), Knockout.winner(one, List.of(new Knockout.Leg(1, 2, 1, 1, 3, 4))));
         var legs = List.of(new Knockout.Leg(1, 2, 2, 1, -1, -1), new Knockout.Leg(2, 1, 1, 0, -1, -1));
         assertEquals(Optional.empty(), Knockout.winner(CompetitionRules.knockout(2, 1, null), legs), "2-2 on aggregate, no away-goals rule");
-        var away = new CompetitionRules(CompetitionRules.Format.KNOCKOUT, 0, 0, 0, 1, List.of(), List.of(), CompetitionRules.FairPlay.STANDARD, false, true, false, 2, 1, true, true, true, null);
+        var away = new CompetitionRules(CompetitionRules.Format.KNOCKOUT, 0, 0, 0, 1, List.of(), List.of(), CompetitionRules.FairPlay.STANDARD, false, true, false, 2, 1, true, true, true, null, null, null);
         assertEquals(Optional.of(2L), Knockout.winner(away, legs), "with the away-goals rule club 2 goes through");
         assertEquals(Optional.of(1L), Knockout.winner(away, List.of(new Knockout.Leg(1, 2, 0, 2, -1, -1), new Knockout.Leg(2, 1, 0, 3, -1, -1))));
     }

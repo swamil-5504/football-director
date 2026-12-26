@@ -6,7 +6,8 @@ if ($LASTEXITCODE -ne 0) { Write-Host 'Docker Desktop is not running. Start it, 
 docker compose up -d --wait
 if ($LASTEXITCODE -ne 0) { exit 1 }
 if (-not (Test-Path frontend\node_modules)) { Push-Location frontend; npm ci; Pop-Location }
-if (-not (Test-Path data\media\player)) { Write-Host 'Downloading freely licensed pictures. This happens once and takes several minutes.'; node data\tools\media.mjs }
+# Pictures that are already there are kept, so an interrupted download continues at the next start.
+$pictures = Start-Process node -ArgumentList 'data\tools\media.mjs' -PassThru -WindowStyle Hidden
 Push-Location backend; .\gradlew.bat :app:bootJar -q; $built = $LASTEXITCODE; Pop-Location
 if ($built -ne 0) { Write-Host 'The backend did not build. See the messages above.' -ForegroundColor Red; exit 1 }
 # Inside OneDrive the build output is kept in a local folder; see backend\build.gradle.kts.
@@ -20,4 +21,4 @@ try {
     }
     Write-Host 'Open http://localhost:5173 in Chrome or Edge.' -ForegroundColor Green
     Push-Location frontend; npm run dev; Pop-Location
-} finally { if (-not $backend.HasExited) { Stop-Process -Id $backend.Id } }
+} finally { foreach ($p in $backend, $pictures) { if (-not $p.HasExited) { Stop-Process -Id $p.Id } } }

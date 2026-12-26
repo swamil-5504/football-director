@@ -11,7 +11,7 @@ cd C:\Users\swami\OneDrive\Desktop\FM
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
-Then open http://localhost:5173. The first start imports the football database and downloads about 1,600 pictures, which takes several minutes. Close with Ctrl+C. Your careers stay in the database.
+Then open http://localhost:5173. The first start imports the football database. About 2,500 pictures are downloaded in the background, slowly, because Wikimedia limits the speed; you can play meanwhile, and an interrupted download continues at the next start. Close with Ctrl+C. Your careers stay in the database.
 
 Starting the parts by hand, each in its own terminal:
 

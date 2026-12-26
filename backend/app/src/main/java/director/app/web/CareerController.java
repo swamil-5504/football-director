@@ -97,7 +97,7 @@ public class CareerController {
     }
 
     static final String FIXTURES = """
-            select f.id, f.season_id, f.stage, f.round, f.leg, f.match_date, f.match_time, f.status, f.neutral, k.name competition, k.type competition_type, k.id competition_id,
+            select f.id, f.season_id, f.stage, f.round, f.tie, f.leg, case when f.stage in ('KNOCKOUT', 'CUP') then (select count(distinct o.tie) from fixture o where o.season_id = f.season_id and o.stage = f.stage and o.round = f.round) end ties, f.match_date, f.match_time, f.status, f.neutral, k.name competition, k.type competition_type, k.id competition_id,
                 h.id home_id, h.name home, h.code home_code, h.primary_color home_primary, h.secondary_color home_secondary, h.stadium, a.id away_id, a.name away, a.code away_code, a.primary_color away_primary, a.secondary_color away_secondary,
                 r.home_goals, r.away_goals, r.normal_home, r.normal_away, r.extra_time, r.shootout_home, r.shootout_away, r.result_type, r.revision, r.home_xg, r.away_xg
             from fixture f join competition_season s on s.id = f.season_id join competition k on k.id = s.competition_id join club h on h.id = f.home_id join club a on a.id = f.away_id left join match_result r on r.fixture_id = f.id
