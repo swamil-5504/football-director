@@ -42,7 +42,9 @@ public class TrainingService {
     private final NewsService news;
     private final SetPieceService setPieces;
 
-    public TrainingService(JdbcTemplate db, Json json, SquadService squads, Tactics tactics, NewsService news, SetPieceService setPieces) { this.db = db; this.json = json; this.squads = squads; this.tactics = tactics; this.news = news; this.setPieces = setPieces; }
+    private final StaffService people;
+
+    public TrainingService(JdbcTemplate db, Json json, SquadService squads, Tactics tactics, NewsService news, SetPieceService setPieces, StaffService people) { this.db = db; this.json = json; this.squads = squads; this.tactics = tactics; this.news = news; this.setPieces = setPieces; this.people = people; }
 
     /** The stored document. Null fields mean the default. */
     public record State(Double acute, Double chronic, Integer sinceInjury, Integer pastInjuries, Map<Attr, Double> progress, Map<Position, Double> positions, DevelopmentPlan plan) {
@@ -91,7 +93,7 @@ public class TrainingService {
         return m;
     }
 
-    /** Staff are not modelled as people yet. Their level follows the club's standing. */
+    /** Staff of the other clubs are not known by name. Their level follows the club's standing. */
     static List<Coach> staff(double reputation) {
         double q = Math.clamp((reputation - 50) / 38, .1, .95);
         return List.of(new Coach(1, "Coaching team", q, q, q, q, q, q));
@@ -151,7 +153,7 @@ public class TrainingService {
         var sessions = plan(c, day, 1, squad).getFirst().sessions();
         Map<Long, Integer> minutes = new HashMap<>();
         db.query("select m.player_id, m.minutes from player_match m join fixture f on f.id = m.fixture_id join competition_season s on s.id = m.season_id where s.career_id = ? and m.club_id = ? and f.match_date = ?", rs -> { minutes.put(rs.getLong(1), rs.getInt(2)); }, c.id, c.clubId, day);
-        var club = new TrainingGround.Club(staff(reputations().get(c.clubId)), Complexity.of(squads.read(t), 0), cohesion(c));
+        var club = new TrainingGround.Club(people.staff(c).coaches(), Complexity.of(squads.read(t), 0), cohesion(c));
         List<Object[]> rows = new ArrayList<>(), knowledge = new ArrayList<>(), log = new ArrayList<>();
         double bonding = 0;
         for (Member m : squad) {
@@ -276,7 +278,7 @@ public class TrainingService {
         SquadPlayer now = line.starters().get(slot);
         Map<Attr, Integer> later = new EnumMap<>(a.asMap());
         later.replaceAll((k, v) -> (int) Math.clamp(Math.round(v * potential / ability), 1, 99));
-        return RecruitmentFit.of(a, Attributes.of(later), positions.stream().max(Comparator.comparingDouble(p -> p.familiarityWith(s.position()))).orElseThrow(), Understanding.uniform(STRANGER), t, slot, RoleSuitability.of(now.attributes(), now.positionFor(s.position()), s, standard), standard, staff(db.queryForObject("select reputation from club where id = ?", Double.class, c.clubId)).getFirst().tactical());
+        return RecruitmentFit.of(a, Attributes.of(later), positions.stream().max(Comparator.comparingDouble(p -> p.familiarityWith(s.position()))).orElseThrow(), Understanding.uniform(STRANGER), t, slot, RoleSuitability.of(now.attributes(), now.positionFor(s.position()), s, standard), standard, Coach.quality(people.staff(c).coaches(), SessionType.TEAM_SHAPE));
     }
 
     /** The place a player trains for: their own if selected, otherwise the one that suits them best. */

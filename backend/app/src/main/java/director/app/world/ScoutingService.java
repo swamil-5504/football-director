@@ -24,8 +24,9 @@ public class ScoutingService {
     private final ResultService results;
     private final SquadService squads;
     private final AnalyticsService analytics;
+    private final StaffService staff;
 
-    public ScoutingService(JdbcTemplate db, Json json, ResultService results, SquadService squads, AnalyticsService analytics) { this.db = db; this.json = json; this.results = results; this.squads = squads; this.analytics = analytics; }
+    public ScoutingService(JdbcTemplate db, Json json, ResultService results, SquadService squads, AnalyticsService analytics, StaffService staff) { this.db = db; this.json = json; this.results = results; this.squads = squads; this.analytics = analytics; this.staff = staff; }
 
     private record Stored(long home, long away, LocalDate date, Pattern homePattern, Pattern awayPattern) {
         Pattern of(long club) { return club == home ? homePattern : awayPattern; }
@@ -46,7 +47,7 @@ public class ScoutingService {
 
     private double reputation(long club) { return db.queryForObject("select reputation from club where id = ?", Double.class, club); }
 
-    private double quality(Career c) { return TrainingService.staff(reputation(c.clubId)).getFirst().tactical(); }
+    private double quality(Career c) { return staff.staff(c).analysis(); }
 
     private long opponent(Career c, FixtureRow f) {
         if (f.homeId() != c.clubId && f.awayId() != c.clubId) throw ApiException.invalid("That is not one of your matches");
