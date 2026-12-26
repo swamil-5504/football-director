@@ -1,6 +1,10 @@
 plugins { id("org.springframework.boot") version "4.2.1" apply false }
 
+// OneDrive locks files while it syncs them, which breaks builds at random. Inside OneDrive the output goes to a local folder.
+val localBuild = System.getenv("LOCALAPPDATA")?.takeIf { "OneDrive" in rootDir.path }?.let { File(it, "FootballDirector/build") }
+
 subprojects {
+    if (localBuild != null) layout.buildDirectory = File(localBuild, name)
     apply(plugin = "java-library")
     group = "director"
     version = "0.1.0"

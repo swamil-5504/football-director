@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { BarChart3, Building2, CalendarDays, ChevronDown, Dumbbell, Home, Loader2, LogOut, MessagesSquare, Play, ScrollText, Shield, Trophy, Users } from 'lucide-react'
+import { ArrowLeftRight, BarChart3, Wallet, Building2, CalendarDays, ChevronDown, Dumbbell, Home, Loader2, LogOut, MessagesSquare, Play, ScrollText, Shield, Trophy, Users } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -38,8 +38,8 @@ function Frame({ c }: { c: Career }) {
     onError: e => toast.error(e.message),
   })
   const items = [
-    ['', 'Home', Home], ['squad', 'Squad', Users], ['tactics', 'Tactics', Shield], ['training', 'Training', Dumbbell], ['dressing-room', 'Dressing room', MessagesSquare], ['matches', 'Matches', CalendarDays],
-    ['competitions', 'Competitions', Trophy], ['data', 'Data Hub', BarChart3], [`club/${c.clubId}`, 'Club', Building2],
+    ['', 'Home', Home], ['squad', 'Squad', Users], ['tactics', 'Tactics', Shield], ['training', 'Training', Dumbbell], ['dressing-room', 'Dressing room', MessagesSquare], ['transfers', 'Transfers', ArrowLeftRight], ['matches', 'Matches', CalendarDays],
+    ['competitions', 'Competitions', Trophy], ['data', 'Data Hub', BarChart3], ['finances', 'Finances', Wallet], [`club/${c.clubId}`, 'Club', Building2],
   ] as const
   const live = c.liveFixture !== null, onLive = loc.pathname.endsWith('/live')
   return (
