@@ -160,7 +160,7 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
         for (Place p : table(c)) {
             if (p.club % 4 != turn) continue;
             boolean danger = p.danger && p.expected < p.clubs - 3;
-            if (c.human(p.club)) { c.as(p.club, () -> judge(c, p, danger)); continue; }
+            if (c.human(p.club)) { c.as(p.club, () -> judge(c, p, danger, r)); continue; }
             Boss b = all.get(p.club);
             if (b == null) continue;
             double now = Math.clamp(Board.pressure(b.pressure, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger) + .12 * (.55 - p.standing), 0, 1);
@@ -170,12 +170,33 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
         }
     }
 
-    private void judge(Career c, Place p, boolean danger) {
+    private void judge(Career c, Place p, boolean danger, SplittableRandom r) {
         double before = db.queryForObject("select board_pressure from seat where id = ?", Double.class, c.seat), now = Math.clamp(Board.pressure(before, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger) + .12 * (.55 - p.standing), 0, 1);
         db.update("update seat set board_pressure = ?, season_target = ? where id = ?", now, p.expected, c.seat);
+        // The board warns first. It never judges someone whose assistant is running the team.
+        int weeks = (int) ChronoUnit.WEEKS.between(db.queryForObject("select coalesce(club_since, date '2000-01-01') from seat where id = ?", LocalDate.class, c.seat), c.today);
+        if (before > .62 && !c.assisted && c.at(p.club).filter(s -> !s.away()).isPresent() && r.nextDouble() < Board.dismissal(now, p.played, weeks, p.id.patience())) { dismiss(c, p.position, p.expected, r); return; }
         if (now > .7 && before <= .7) news.add(c, "BOARD", "The board is losing patience", "They expected " + SeasonService.ordinal(p.expected) + " place. You are " + SeasonService.ordinal(p.position) + ".", null, "board:" + c.today);
         else if (now > .55 && before <= .55) news.add(c, "BOARD", "The board is concerned", "Results are below what they expect: around " + SeasonService.ordinal(p.expected) + " place.", null, "board:" + c.today);
         else if (now < .25 && before >= .25) news.add(c, "BOARD", "The board is delighted", "You are ahead of expectations.", null, "board:" + c.today);
+    }
+
+    /** The board ends the user's job. Time stops until they choose one of the clubs that want them. */
+    @Transactional
+    public void dismiss(Career c, int position, int expected, SplittableRandom r) {
+        String why = "You were " + SeasonService.ordinal(position) + "; the board expected around " + SeasonService.ordinal(expected) + " place.";
+        db.update("update seat set dismissed = ?, dismissal = ?, manager_reputation = greatest(45, coalesce(manager_reputation, 65) - 1.5) where id = ?", c.today, why, c.seat);
+        news.add(c, "BOARD", club(c.clubId) + " dismiss " + c.managerName, why, null, "board:" + c.today + ":dismissed");
+        double mine = db.queryForObject("select manager_reputation from seat where id = ?", Double.class, c.seat);
+        // Clubs of the right size: those without a manager first, then those least happy with theirs.
+        List<Long> open = db.queryForList("select v.club_id from vacancy v join club k on k.id = v.club_id where v.career_id = ? and k.id <> ? and k.reputation between ? - 12 and ? + 2 order by k.reputation desc limit 4", Long.class, c.id, c.clubId, mine, mine);
+        List<Long> offers = new ArrayList<>(open);
+        for (Boss b : bosses(c, "club_id is not null").stream().filter(b -> !c.human(b.club)).sorted(Comparator.comparingDouble((Boss b) -> Math.abs(reputation(b.club) - mine + 4) - 14 * b.pressure).thenComparing(Boss::id)).toList()) {
+            if (offers.size() >= 3) break;
+            leave(c, b, "DISMISSED", "The club wants a new start.", r, 1.2);
+            offers.add(b.club);
+        }
+        for (long k : offers) db.update("update vacancy set asked = true, offered = true, seat_id = ?, fill_on = ? where career_id = ? and club_id = ?", c.seat, c.today.plusDays(7), c.id, k);
     }
 
     private String club(long id) { return db.queryForObject("select name from club where id = ?", String.class, id); }
@@ -338,6 +359,14 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
 
     public List<Map<String, Object>> vacancies(Career c) { return sql.rows("select v.club_id, k.name club, k.reputation, v.since, v.fill_on, v.offered and v.seat_id = ? offered, v.asked from vacancy v join club k on k.id = v.club_id where v.career_id = ? order by k.reputation desc", c.seat, c.id); }
 
+    /** Clubs that want the user, best first, with where they stand. */
+    public List<Map<String, Object>> offers(Career c) {
+        return sql.rows("""
+                select v.club_id, k.name club, k.primary_color, k.reputation, q.name league, q.country, l.position, (select count(*) from league_standing x where x.season_id = l.season_id) clubs
+                from vacancy v join club k on k.id = v.club_id join league_standing l on l.club_id = k.id join competition_season s on s.id = l.season_id and s.career_id = v.career_id and s.season_year = ? join competition q on q.id = s.competition_id and q.type = 'LEAGUE'
+                where v.career_id = ? and v.offered and v.seat_id = ? order by k.reputation desc""", c.seasonYear, c.id, c.seat);
+    }
+
     public record Reply(boolean offered, String reason) {}
 
     @Transactional
@@ -358,7 +387,7 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
         if (db.queryForObject("select count(*) from vacancy where career_id = ? and club_id = ? and offered and seat_id = ?", Integer.class, c.id, club, c.seat) == 0) throw ApiException.conflict("This club has not offered you the job");
         if (db.queryForObject("select count(*) from live_match where career_id = ?", Integer.class, c.id) > 0) throw ApiException.conflict("Finish the match in progress first");
         long old = c.clubId;
-        db.update("insert into manager_history (career_id, club_id, since, until, reason) values (?,?,(select coalesce(club_since, ?) from seat where id = ?),?,'MOVED')", c.id, old, c.today, c.seat, c.today);
+        db.update("insert into manager_history (career_id, club_id, since, until, reason) values (?,?,(select coalesce(club_since, ?) from seat where id = ?),?,(select case when dismissed is null then 'MOVED' else 'DISMISSED' end from seat where id = ?))", c.id, old, c.today, c.seat, c.today, c.seat);
         // Talks led by the user end with the job.
         db.update("update deal set stage = 'COLLAPSED', reason = 'The manager left.', changed = ? where career_id = ? and (buyer = ? or seller = ?) and stage not in ('COMPLETED', 'COLLAPSED')", c.today, c.id, old, old);
         db.update("delete from set_piece_plan where seat_id = ?", c.seat);
@@ -366,7 +395,7 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
         db.update("delete from match_plan where seat_id = ? and fixture_id in (select id from fixture where status = 'SCHEDULED')", c.seat);
         db.update("update career_player set mind = '{}' where career_id = ? and club_id in (?, ?)", c.id, old, club);
         db.update("delete from vacancy where career_id = ? and club_id = ?", c.id, club);
-        db.update("update seat set club_id = ?, club_since = ?, board_pressure = 0.35, season_target = null, own_registration = false, upheaval = 0, bonding = 0, preparation = 0 where id = ?", club, c.today, c.seat);
+        db.update("update seat set club_id = ?, dismissed = null, dismissal = null, club_since = ?, board_pressure = 0.35, season_target = null, own_registration = false, upheaval = 0, bonding = 0, preparation = 0 where id = ?", club, c.today, c.seat);
         seats.look(c);
         db.update("update club_state set philosophy = ?, manager_standing = 0.55 where career_id = ? and club_id = ?", c.style, c.id, club);
         vacant(c, old, new SplittableRandom(c.seed + c.today.toEpochDay()));

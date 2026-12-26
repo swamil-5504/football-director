@@ -45,7 +45,7 @@ export function FormGuide({ form, max = 5 }: { form: string | string[]; max?: nu
   return <span className="inline-flex gap-[3px]" aria-label={'Form, oldest first: ' + f.map(x => RESULT[x][1]).join(', ')}>{f.map((x, i) => <span key={i} aria-hidden title={RESULT[x][1]} className={cn('num grid size-[17px] place-items-center rounded-[2px] text-[11px] font-bold', RESULT[x][0], i === f.length - 1 && 'outline outline-1 outline-offset-1 outline-muted-foreground/60')}>{x}</span>)}</span>
 }
 
-const ZONE: Record<string, string> = { CHAMPIONS_LEAGUE: '#3987e5', EUROPA_LEAGUE: '#c9781d', CONFERENCE_LEAGUE: '#19a874', PROMOTION: '#3987e5', PROMOTION_PLAYOFF: '#c9781d', RELEGATION_PLAYOFF: '#d98a92', RELEGATION: '#f0616d', KNOCKOUT: '#3987e5' }
+const ZONE: Record<string, string> = { CHAMPIONS_LEAGUE: '#3987e5', EUROPA_LEAGUE: '#c9781d', CONFERENCE_LEAGUE: '#19a874', PROMOTION: '#3987e5', PROMOTION_PLAYOFF: '#c9781d', RELEGATION_PLAYOFF: '#d98a92', RELEGATION: '#f0616d', KNOCKOUT: '#3987e5', KNOCKOUT_PLAYOFF: '#c9781d' }
 export const zoneColor = (z: string | null) => (z ? ZONE[z] ?? '#93a1b8' : 'transparent')
 export function ZoneKey({ zones }: { zones: { from: number; to: number; kind: string }[] }) {
   return <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">{zones.map(z => <li key={z.kind} className="flex items-center gap-1.5"><span className="h-3 w-[3px]" style={{ background: zoneColor(z.kind) }} />{words(z.kind)} <span className="opacity-70">{z.from === z.to ? z.from : `${z.from}–${z.to}`}</span></li>)}</ul>

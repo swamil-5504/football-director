@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 
 import { DataTable, type Col } from '@/components/data-table'
 import { useClub } from '@/components/fixture'
-import { ClubLink, Face, levelColor, PlayerLink, Pos } from '@/components/football'
+import { ClubLink, Face, levelColor, PlayerLink, Pos, Range } from '@/components/football'
 import { Empty, Load, Panel, Segmented } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -70,8 +70,8 @@ const cols: Col<MarketPerson>[] = [
   { id: 'club', head: 'Club', value: p => p.club, ascending: true, cell: p => p.clubId ? <ClubLink id={p.clubId}>{p.club}</ClubLink> : <span className="text-good">Free agent</span> },
   { id: 'pos', head: 'Pos', title: 'Position', value: p => p.positions, ascending: true, cell: p => <span className="flex gap-1">{p.positions.split(',').slice(0, 3).map(x => <Pos key={x} value={x} />)}</span> },
   { id: 'age', head: 'Age', value: p => p.age, align: 'right', ascending: true },
-  { id: 'ability', head: 'Abi', title: 'Ability (estimated)', value: p => p.ability, align: 'right', cell: p => <span className="num text-[17px] font-semibold" style={{ color: levelColor(p.ability) }}>{Math.round(p.ability)}</span> },
-  { id: 'potential', head: 'Pot', title: 'Potential (estimated)', value: p => p.potential, align: 'right', cell: p => <span className="num text-[17px] font-semibold" style={{ color: levelColor(p.potential) }}>{Math.round(p.potential)}</span> },
+  { id: 'ability', head: 'Ability', title: 'As your scouts see it', value: p => p.ability, cell: p => <Range low={p.abilityRange.low} high={p.abilityRange.high} /> },
+  { id: 'potential', head: 'Potential', title: 'What your scouts think is possible', value: p => p.potential, cell: p => <Range low={p.potentialRange.low} high={p.potentialRange.high} /> },
   { id: 'value', head: 'Value', title: 'Market value (estimated)', value: p => p.value, align: 'right', cell: p => money(p.value) },
   { id: 'wage', head: 'Wage', title: 'Weekly wage (estimated)', value: p => p.wage, align: 'right', cell: p => money(p.wage) },
   { id: 'contract', head: 'Contract', value: p => Number(p.contractUntil.replace(/-/g, '')), align: 'right', ascending: true, cell: p => date(p.contractUntil) },

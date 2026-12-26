@@ -6,13 +6,13 @@ import java.util.*;
 
 /**
  * Who plays in which European competition. Holders keep a place; the rest comes from the domestic seasons.
- * The game holds fewer countries than Europe, so places that would go to clubs from elsewhere pass to the next in line.
+ * The game holds nineteen countries of Europe, so places that would go to clubs from elsewhere pass to the next in line.
  */
 public final class EuropeanEntry {
     private EuropeanEntry() {}
 
-    /** Smallest field of each competition. */
-    public static final Map<Kind, Integer> FIELD = Map.of(Kind.CHAMPIONS_LEAGUE, 22, Kind.EUROPA_LEAGUE, 12, Kind.CONFERENCE_LEAGUE, 8);
+    /** Clubs in each competition. */
+    public static final Map<Kind, Integer> FIELD = Map.of(Kind.CHAMPIONS_LEAGUE, 36, Kind.EUROPA_LEAGUE, 36, Kind.CONFERENCE_LEAGUE, 36);
     private static final List<Kind> ORDER = List.of(Kind.CHAMPIONS_LEAGUE, Kind.EUROPA_LEAGUE, Kind.CONFERENCE_LEAGUE);
 
     /**

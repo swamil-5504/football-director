@@ -27,9 +27,28 @@ public class MediaService {
 
     public MediaService(JdbcTemplate db, Json json, Sql sql, MediaDesk desk, ManagerService managers, PeopleService people) { this.db = db; this.json = json; this.sql = sql; this.desk = desk; this.managers = managers; this.people = people; }
 
-    private static final Map<String, List<String>> PAPERS = Map.of("England", List.of("The Touchline", "Matchday Post", "The Terrace", "Saturday Football", "The Dugout Review", "Final Whistle", "Northern Sports Mail", "The Back Page"), "Germany", List.of("Anpfiff am Morgen", "Die Kurve", "Spieltag Kurier", "Strafraum", "Das Flutlicht", "Fussball Rundschau", "Der Steilpass", "Tribüne"),
+    private static final Map<String, List<String>> PAPERS = papers(Map.of("England", List.of("The Touchline", "Matchday Post", "The Terrace", "Saturday Football", "The Dugout Review", "Final Whistle", "Northern Sports Mail", "The Back Page"), "Germany", List.of("Anpfiff am Morgen", "Die Kurve", "Spieltag Kurier", "Strafraum", "Das Flutlicht", "Fussball Rundschau", "Der Steilpass", "Tribüne"),
             "Spain", List.of("El Vestuario", "La Grada", "Pase Largo", "Diario del Área", "El Córner", "Noche de Fútbol", "La Pizarra", "Minuto Noventa"), "Italy", List.of("La Curva Sud-Est", "Il Contropiede", "Calcio d'Angolo", "La Lavagna", "Il Trequartista", "Domenica Sport", "Terzo Tempo", "Il Dischetto"),
-            "France", List.of("Le Vestiaire", "La Tribune du Foot", "Coup Franc", "Le Onze de Départ", "Plein Axe", "La Surface", "Temps Additionnel", "Le Ballon du Matin"));
+            "France", List.of("Le Vestiaire", "La Tribune du Foot", "Coup Franc", "Le Onze de Départ", "Plein Axe", "La Surface", "Temps Additionnel", "Le Ballon du Matin")));
+
+    private static Map<String, List<String>> papers(Map<String, List<String>> first) {
+        var m = new HashMap<>(first);
+        m.put("Netherlands", List.of("De Middenstip", "Langs de Lijn", "Voetbalochtend"));
+        m.put("Portugal", List.of("A Grande Área", "Diário do Relvado", "Apito Final"));
+        m.put("Belgium", List.of("De Aftrap", "Le Coup d'Envoi", "Sportzaterdag"));
+        m.put("Turkey", List.of("Orta Saha", "Son Düdük", "Tribün Günlüğü"));
+        m.put("Scotland", List.of("The Touchline North", "Saturday Terrace", "The Final Whistle Scotland"));
+        m.put("Austria", List.of("Das Strafraumblatt", "Abpfiff", "Rot-Weiß-Ball"));
+        m.put("Switzerland", List.of("Anstoss Schweiz", "Le Rond Central", "Matchtag"));
+        m.put("Greece", List.of("I Kerkida", "To Teleftaio Sfyrigma", "Mikri Periochi"));
+        m.put("Denmark", List.of("Midterlinjen", "Sidste Fløjt", "Tribunen"));
+        m.put("Norway", List.of("Midtbanen", "Sluttsignal", "Tribunenytt"));
+        m.put("Sweden", List.of("Mittcirkeln", "Slutsignalen", "Läktarbladet"));
+        m.put("Poland", List.of("Pole Karne", "Ostatni Gwizdek", "Trybuna Kibica"));
+        m.put("Czech Republic", List.of("Střed Hřiště", "Poslední Hvizd", "Tribuna Dnes"));
+        m.put("Croatia", List.of("Kazneni Prostor", "Zadnji Zvižduk", "Sjeverna Tribina"));
+        return Map.copyOf(m);
+    }
 
     @Transactional
     public void begin(Career c) {
@@ -39,7 +58,7 @@ public class MediaService {
         var mine = c.seats.stream().filter(x -> !c.shared()).findFirst().map(Career.Seat::clubId);
         for (String country : Names.COUNTRIES) {
             var papers = PAPERS.get(country);
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < Math.min(12, 2 * papers.size()); i++)
                 db.update("insert into journalist (career_id, country, name, publication, reputation, favourite, manner, club_id) values (?,?,?,?,?,?,?,?)", c.id, country, Names.next(country, r, used), papers.get(i % papers.size()), Math.clamp(.55 + .2 * r.nextGaussian(), .1, .95), Topic.values()[i % Topic.values().length].name(), Manner.values()[r.nextInt(3)].name(), i < 2 && mine.isPresent() && country.equals(db.queryForObject("select country from club where id = ?", String.class, mine.get())) ? mine.get() : null);
         }
     }

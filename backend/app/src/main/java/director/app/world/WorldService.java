@@ -34,7 +34,9 @@ public class WorldService {
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
 
-    public WorldService(Careers careers, Seats seats, MatchdayService matchday, SeasonService seasons, TrainingService training, PeopleService people, MarketService market, ManagerService managers, MediaService media, StaffService staff, AcademyService academy, JdbcTemplate db, TransactionTemplate tx) { this.careers = careers; this.seats = seats; this.matchday = matchday; this.seasons = seasons; this.training = training; this.people = people; this.market = market; this.managers = managers; this.media = media; this.staff = staff; this.academy = academy; this.db = db; this.tx = tx; }
+    private final RecruitmentService recruitment;
+
+    public WorldService(Careers careers, Seats seats, MatchdayService matchday, SeasonService seasons, TrainingService training, PeopleService people, MarketService market, ManagerService managers, MediaService media, StaffService staff, AcademyService academy, RecruitmentService recruitment, JdbcTemplate db, TransactionTemplate tx) { this.careers = careers; this.seats = seats; this.matchday = matchday; this.seasons = seasons; this.training = training; this.people = people; this.market = market; this.managers = managers; this.media = media; this.staff = staff; this.academy = academy; this.recruitment = recruitment; this.db = db; this.tx = tx; }
 
     private record Day(int matches, Long userFixture, boolean newSeason, LocalDate today, boolean moved) {}
 
@@ -44,6 +46,8 @@ public class WorldService {
      */
     public Advanced advance(long careerId, Step step) {
         Career c = seats.get(careerId);
+        placeAbsent(careerId);
+        if (betweenClubs(careerId)) throw ApiException.conflict(db.queryForObject("select dismissed is not null from seat where id = ?", Boolean.class, c.seat) ? "Choose your next club first" : "A friend has to choose a new club first");
         if (!c.shared()) return move(c, step);
         Step agreed = tx.execute(t -> agree(careerId, step));
         if (agreed == null) {
@@ -80,6 +84,7 @@ public class WorldService {
             today = d.today;
             int days = (int) (today.toEpochDay() - from.toEpochDay());
             if (d.userFixture != null) return new Advanced(today, days, played, mine(seats.get(careerId)), false, List.of());
+            if (betweenClubs(careerId)) return new Advanced(today, days, played, null, d.newSeason, List.of());
             if (d.newSeason) return new Advanced(today, days, played, null, true, List.of());
         }
         return new Advanced(today, (int) (today.toEpochDay() - from.toEpochDay()), played, null, false, List.of());
@@ -90,7 +95,20 @@ public class WorldService {
         return c.from(null, () -> day(c, assistant));
     }
 
+    /** Whoever is away cannot choose, so the biggest club that wants them gets them and the others can play on. */
+    private void placeAbsent(long career) {
+        Long asking = Seats.asking();
+        for (long seat : db.queryForList("select id from seat where career_id = ? and dismissed is not null and away order by id", Long.class, career)) try {
+            Seats.asking(seat);
+            Career c = seats.get(career);
+            managers.accept(c, ((Number) managers.offers(c).getFirst().get("clubId")).longValue());
+        } finally { Seats.asking(asking); }
+    }
+
+    private boolean betweenClubs(long career) { return db.queryForObject("select count(*) from seat where career_id = ? and dismissed is not null and not away", Integer.class, career) > 0; }
+
     private Day day(Career c, boolean assistant) {
+        c.assisted = assistant;
         // Finish today first: if the user's match is still unplayed, time cannot pass.
         Long pending = userFixture(c);
         if (pending != null && !assistant) return new Day(0, pending, false, c.today, false);
@@ -139,7 +157,7 @@ public class WorldService {
         db.update("update career_player set condition = case when club_id = any(?) then condition else condition + (0.935 - condition) * (0.42 + (attributes->>'NATURAL_FITNESS')::numeric * 0.0025) end, morale = morale + (0.7 - morale) * 0.02 where career_id = ? and (club_id <> all(?) and abs(condition - 0.935) > 0.001 or abs(morale - 0.7) > 0.005)", c.humans(), c.id, c.humans());
         c.each(() -> training.dayEnded(c));
         if (c.today.getDayOfMonth() == 1) training.monthEnded(c);
-        if (c.today.getDayOfWeek() == java.time.DayOfWeek.MONDAY) c.each(() -> people.week(c));
+        if (c.today.getDayOfWeek() == java.time.DayOfWeek.MONDAY) c.each(() -> { people.week(c); recruitment.week(c); });
         market.day(c);
         c.each(() -> staff.day(c));
         academy.day(c);

@@ -1,43 +1,109 @@
 competition,club,name,note
 UCL,Q483020,Paris Saint-Germain,Real entrant
-UCL,Q18711,Aston Villa,Real entrant
-UCL,Q9617,Arsenal,Real entrant
-UCL,Q50602,Manchester City,Real entrant
-UCL,Q18656,Manchester United,Real entrant
+UCL,Q15789,FC Bayern Munich,Real entrant
+UCL,Q8682,Real Madrid,Real entrant
 UCL,Q1130849,Liverpool,Real entrant
 UCL,Q631,Inter Milan,Real entrant
-UCL,Q2641,Napoli,Real entrant
-UCL,Q2739,Roma,Real entrant
-UCL,Q1120838,Como,Real entrant
+UCL,Q50602,Manchester City,Real entrant
+UCL,Q9617,Arsenal,Real entrant
 UCL,Q7156,Barcelona,Real entrant
-UCL,Q8682,Real Madrid,Real entrant
-UCL,Q12297,Villarreal,Real entrant
 UCL,Q8701,Atlético Madrid,Real entrant
-UCL,Q8723,Real Betis,Real entrant
-UCL,Q15789,FC Bayern Munich,Real entrant
 UCL,Q41420,Borussia Dortmund,Real entrant
-UCL,Q702455,RB Leipzig,Real entrant
-UCL,Q4512,VfB Stuttgart,Real entrant
-UCL,Q191843,Lens,Real entrant
+UCL,Q2739,Roma,Real entrant
+UCL,Q75729,Sporting CP,Real entrant
+UCL,Q18711,Aston Villa,Real entrant
+UCL,Q128446,Porto,Real entrant
+UCL,Q18656,Manchester United,Real entrant
+UCL,Q190916,Club Brugge,Real entrant
+UCL,Q8723,Real Betis,Real entrant
+UCL,Q11938,PSV,Real entrant
+UCL,Q134241,Feyenoord,Real entrant
 UCL,Q19516,Lille,Real entrant
+UCL,Q478167,Bodø/Glimt,Real entrant
+UCL,Q2641,Napoli,Real entrant
+UCL,Q702455,RB Leipzig,Real entrant
+UCL,Q12297,Villarreal,Real entrant
+UCL,Q6601875,Fenerbahçe,Real entrant
+UCL,Q495299,Galatasaray,Real entrant
+UCL,Q194393,SK Slavia Prague,Real entrant
+UCL,Q4512,VfB Stuttgart,Real entrant
+UCL,Q201584,AEK Athens,Real entrant
+UCL,Q392310,LASK,Real entrant
+UCL,Q1120838,Como,Real entrant
+UCL,Q191843,Lens,Real entrant
+UCL,Q211177,Viking,Real entrant
 UCL,Q704,Lyon,Lost the last qualifying round in reality
+UCL,Q19628,Olympiacos,Moved up: fills a place of a country outside the game
+UCL,Q131499,Benfica,Moved up: fills a place of a country outside the game
+UEL,Q104761,Bayer 04 Leverkusen,Real entrant
+UEL,Q1422,Juventus,Real entrant
+UEL,Q1543,AC Milan,Real entrant
+UEL,Q191264,AZ,Real entrant
+UEL,Q10315,Real Sociedad,Real entrant
+UEL,Q132885,Marseille,Real entrant
+UEL,Q206838,FC Viktoria Plzeň,Real entrant
+UEL,Q196160,Union SG,Real entrant
+UEL,Q172803,Dinamo Zagreb,Real entrant
+UEL,Q994811,Red Bull Salzburg,Real entrant
+UEL,Q19593,Celtic,Real entrant
+UEL,Q193481,AC Sparta Prague,Real entrant
+UEL,Q19509,Rennes,Real entrant
+UEL,Q187528,Anderlecht,Real entrant
+UEL,Q124007617,Sturm Graz,Real entrant
+UEL,Q52942,Lech Poznań,Real entrant
 UEL,Q19467,Crystal Palace,Real entrant
 UEL,Q19568,Bournemouth,Real entrant
 UEL,Q18739,Sunderland,Real entrant
-UEL,Q1543,AC Milan,Real entrant
-UEL,Q1422,Juventus,Real entrant
-UEL,Q10315,Real Sociedad,Real entrant
+UEL,Q189170,Jagiellonia Białystok,Real entrant
 UEL,Q8749,Celta Vigo,Real entrant
 UEL,Q22707,TSG 1899 Hoffenheim,Real entrant
-UEL,Q104761,Bayer 04 Leverkusen,Real entrant
-UEL,Q132885,Marseille,Real entrant
-UEL,Q19509,Rennes,Real entrant
+UEL,Q172567,Beşiktaş,Real entrant
+UEL,Q318348,N.E.C.,Real entrant
+UEL,Q931704,OFI,Real entrant
+UEL,Q214374,Lillestrøm,Real entrant
 UEL,Q1893,Bologna,Fills a place of a country outside the game
-UECL,Q19453,Brighton & Hove Albion,Real entrant
+UEL,Q19597,Rangers,Fills a place of a country outside the game
+UEL,Q204888,PAOK,Fills a place of a country outside the game
+UEL,Q216032,Genk,Fills a place of a country outside the game
+UEL,Q24680,Utrecht,Fills a place of a country outside the game
+UEL,Q204881,Malmö FF,Fills a place of a country outside the game
+UEL,Q189671,FC Basel,Fills a place of a country outside the game
+UEL,Q318969,Rijeka,Fills a place of a country outside the game
+UEL,Q857938,Başakşehir,Fills a place of a country outside the game
+UEL,Q211906,Brøndby,Fills a place of a country outside the game
 UECL,Q1886,Atalanta,Real entrant
-UECL,Q8806,Getafe,Real entrant
+UECL,Q75684,Braga,Real entrant
+UECL,Q81888,Ajax,Real entrant
 UECL,Q106394,SC Freiburg,Real entrant
 UECL,Q180305,Monaco,Real entrant
+UECL,Q188430,Copenhagen,Real entrant
+UECL,Q618520,Midtjylland,Real entrant
+UECL,Q18232,Gent,Real entrant
+UECL,Q4122219,Panathinaikos,Real entrant
+UECL,Q19453,Brighton & Hove Albion,Real entrant
+UECL,Q633521,FC Lugano,Real entrant
+UECL,Q8806,Getafe,Real entrant
+UECL,Q19603,Twente,Real entrant
+UECL,Q138248,Sint-Truiden,Real entrant
+UECL,Q205685,Brann,Real entrant
+UECL,Q202093,Heart of Midlothian,Real entrant
+UECL,Q192641,Trabzonspor,Real entrant
+UECL,Q181216,Hajduk Split,Real entrant
+UECL,Q425599,FK Jablonec,Real entrant
+UECL,Q210025,Nordsjælland,Real entrant
+UECL,Q301431,AGF,Real entrant
+UECL,Q464775,FC Thun,Real entrant
+UECL,Q749138,Mjällby AIF,Real entrant
 UECL,Q10333,Valencia,Fills a place of a country outside the game
 UECL,Q38245,Eintracht Frankfurt,Fills a place of a country outside the game
 UECL,Q126334,Strasbourg,Fills a place of a country outside the game
+UECL,Q190526,BSC Young Boys,Fills a place of a country outside the game
+UECL,Q208552,Molde,Fills a place of a country outside the game
+UECL,Q460724,Hammarby IF,Fills a place of a country outside the game
+UECL,Q287236,Raków Częstochowa,Fills a place of a country outside the game
+UECL,Q193749,Legia Warsaw,Fills a place of a country outside the game
+UECL,Q192597,Hibernian,Fills a place of a country outside the game
+UECL,Q131209,Austria Wien,Fills a place of a country outside the game
+UECL,Q738876,Osijek,Fills a place of a country outside the game
+UECL,Q1387105,Famalicão,Fills a place of a country outside the game
+UECL,Q219235,Servette FC,Fills a place of a country outside the game

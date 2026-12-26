@@ -30,6 +30,8 @@ public class Career {
 
     @Transient public List<Seat> seats = List.of();
     @Transient public Long seat;
+    /** The assistant takes every match today, so nobody is judged by results they had no hand in. */
+    @Transient public boolean assisted;
     @Transient public Long clubId = NOBODY;
     @Transient public String managerName, managerNationality, style;
 

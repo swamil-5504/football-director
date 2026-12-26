@@ -10,7 +10,7 @@ export const signed = (v: number, dp = 0) => (v > 0 ? '+' : v < 0 ? '−' : '') 
 export const words = (s: string) => { const t = s.replace(/_/g, ' ').toLowerCase(); return (t.charAt(0).toUpperCase() + t.slice(1)).replace(/\b(Champions|Europa|Conference) league/, '$1 League') }
 export const ordinal = (n: number) => n + (Math.floor((n % 100) / 10) === 1 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th')
 export const surname = (n: string) => n.split(' ').slice(n.split(' ').length > 1 ? 1 : 0).join(' ')
-const ROUND: Record<number, string> = { 1: 'Final', 2: 'Semi-final', 4: 'Quarter-final', 8: 'Last sixteen' }
+const ROUND: Record<number, string> = { 1: 'Final', 2: 'Semi-final', 4: 'Quarter-final', 8: 'Last sixteen', 12: 'Knockout play-off' }
 /** @param f.ties ties in the same round, which gives late rounds their name */
 export const stageName = (f: { stage: string; round: number; leg: number; ties?: number | null }) => ({
   KNOCKOUT: (ROUND[f.ties ?? 0] ?? `Knockout round ${f.round}`) + (f.ties === 1 ? '' : `, leg ${f.leg}`), LEAGUE: `Matchday ${f.round}`, CUP: ROUND[f.ties ?? 0] ?? `Round ${f.round}`, PLAYOFF_SEMI: `Play-off semi-final, leg ${f.leg}`, PLAYOFF_FINAL: 'Play-off final', RELEGATION_PLAYOFF: `Relegation play-off, leg ${f.leg}` })[f.stage] ?? words(f.stage)
@@ -24,3 +24,5 @@ const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16
 export const clashes = (a: string, b: string) => { const p = rgb(a), q = rgb(b); return Math.sqrt(2 * (p[0] - q[0]) ** 2 + 4 * (p[1] - q[1]) ** 2 + 3 * (p[2] - q[2]) ** 2) < 230 }
 /** Shirt colours for a match: the away team changes when its first colour is too close to the home team's. */
 export const kits = (f: { homePrimary: string; awayPrimary: string; awaySecondary: string }): [string, string] => [f.homePrimary, [f.awayPrimary, f.awaySecondary, '#f4f6fa', '#17213a'].find(k => !clashes(k, f.homePrimary)) ?? f.awayPrimary]
+/** An estimated level: one number when it is known, otherwise from and to. */
+export const between = (e: { low: number; high: number }) => (Math.round(e.low) === Math.round(e.high) ? `${Math.round(e.low)}` : `${Math.round(e.low)}–${Math.round(e.high)}`)

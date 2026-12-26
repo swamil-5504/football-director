@@ -33,7 +33,7 @@ public class ReferenceImport implements ApplicationRunner {
     private static final LocalDate AS_OF = LocalDate.of(2026, 7, 1);
 
     /** Raise when the files in data/imports gain leagues or clubs. */
-    private static final int EDITION = 3;
+    private static final int EDITION = 4;
 
     /** Reserve sides in the second divisions, with their first teams: Celta Fortuna and Real Sociedad B. */
     private static final Map<String, String> RESERVES = Map.of("Q2311865", "Q8749", "Q1067750", "Q10315");
@@ -156,6 +156,7 @@ public class ReferenceImport implements ApplicationRunner {
         var spanish = List.of(TieBreaker.HEAD_TO_HEAD_POINTS, TieBreaker.HEAD_TO_HEAD_GOAL_DIFFERENCE, TieBreaker.GOAL_DIFFERENCE, TieBreaker.GOALS_SCORED, TieBreaker.FAIR_PLAY, TieBreaker.LOTS);
         var italian = List.of(TieBreaker.HEAD_TO_HEAD_POINTS, TieBreaker.HEAD_TO_HEAD_GOAL_DIFFERENCE, TieBreaker.GOAL_DIFFERENCE, TieBreaker.GOALS_SCORED, TieBreaker.LOTS);
         var french = List.of(TieBreaker.GOAL_DIFFERENCE, TieBreaker.HEAD_TO_HEAD_POINTS, TieBreaker.HEAD_TO_HEAD_GOAL_DIFFERENCE, TieBreaker.HEAD_TO_HEAD_GOALS, TieBreaker.HEAD_TO_HEAD_AWAY_GOALS, TieBreaker.GOALS_SCORED, TieBreaker.FAIR_PLAY, TieBreaker.LOTS);
+        var wins = List.of(TieBreaker.WINS, TieBreaker.GOAL_DIFFERENCE, TieBreaker.GOALS_SCORED, TieBreaker.LOTS);
         var uefa = List.of(TieBreaker.GOAL_DIFFERENCE, TieBreaker.GOALS_SCORED, TieBreaker.AWAY_GOALS, TieBreaker.WINS, TieBreaker.AWAY_WINS, TieBreaker.FAIR_PLAY, TieBreaker.LOTS);
         int e1 = competition("ENG1", "Premier League", "England", "LEAGUE", 1, CompetitionRules.league(english, plus(extra, new Zone(18, 20, Kind.RELEGATION))));
         int e2 = competition("ENG2", "Championship", "England", "LEAGUE", 2, CompetitionRules.league(english, List.of(new Zone(1, 2, Kind.PROMOTION), new Zone(3, 6, Kind.PROMOTION_PLAYOFF))));
@@ -173,9 +174,25 @@ public class ReferenceImport implements ApplicationRunner {
         competition("ESPCUP", "Copa del Rey", "Spain", "CUP", null, CompetitionRules.knockout(1, 1, Kind.EUROPA_LEAGUE));
         competition("ITACUP", "Coppa Italia", "Italy", "CUP", null, CompetitionRules.knockout(1, 1, Kind.EUROPA_LEAGUE));
         competition("FRACUP", "Coupe de France", "France", "CUP", null, CompetitionRules.knockout(1, 1, Kind.EUROPA_LEAGUE));
-        competition("UCL", "Champions League", "Europe", "EUROPE", null, CompetitionRules.phase(8, 16, uefa));
-        competition("UEL", "Europa League", "Europe", "EUROPE", null, CompetitionRules.phase(6, 8, uefa));
-        competition("UECL", "Conference League", "Europe", "EUROPE", null, CompetitionRules.phase(6, 4, uefa));
+        // Further top divisions. Their second divisions are not in the game, so nobody goes down, and seasons that end in groups are played as whole rounds.
+        record Top(String code, String name, String country, int meetings, List<TieBreaker> order, int ucl, int uel, int uecl) {}
+        for (Top t : List.of(
+                new Top("NED1", "Eredivisie", "Netherlands", 2, german, 2, 2, 2), new Top("POR1", "Primeira Liga", "Portugal", 2, spanish, 2, 2, 2),
+                new Top("BEL1", "Belgian Pro League", "Belgium", 2, wins, 1, 2, 2), new Top("TUR1", "Süper Lig", "Turkey", 2, spanish, 1, 2, 2),
+                new Top("CZE1", "Czech First League", "Czech Republic", 2, spanish, 1, 2, 2), new Top("GRE1", "Super League Greece", "Greece", 2, spanish, 1, 2, 2),
+                new Top("SCO1", "Scottish Premiership", "Scotland", 3, english, 1, 2, 1), new Top("AUT1", "Austrian Bundesliga", "Austria", 3, english, 1, 2, 1),
+                new Top("NOR1", "Eliteserien", "Norway", 2, english, 1, 1, 2), new Top("POL1", "Ekstraklasa", "Poland", 2, spanish, 1, 1, 2),
+                new Top("DEN1", "Danish Superliga", "Denmark", 3, english, 0, 1, 2), new Top("SUI1", "Swiss Super League", "Switzerland", 3, english, 0, 1, 2),
+                new Top("SWE1", "Allsvenskan", "Sweden", 2, english, 0, 1, 2), new Top("CRO1", "Croatian Football League", "Croatia", 4, spanish, 0, 1, 2))) {
+            List<Zone> places = new ArrayList<>();
+            if (t.ucl > 0) places.add(new Zone(1, t.ucl, Kind.CHAMPIONS_LEAGUE));
+            places.add(new Zone(t.ucl + 1, t.ucl + t.uel, Kind.EUROPA_LEAGUE));
+            places.add(new Zone(t.ucl + t.uel + 1, t.ucl + t.uel + t.uecl, Kind.CONFERENCE_LEAGUE));
+            competition(t.code, t.name, t.country, "LEAGUE", 1, CompetitionRules.league(t.order, places).withMeetings(t.meetings));
+        }
+        competition("UCL", "Champions League", "Europe", "EUROPE", null, CompetitionRules.phase(8, 24, uefa));
+        competition("UEL", "Europa League", "Europe", "EUROPE", null, CompetitionRules.phase(8, 24, uefa));
+        competition("UECL", "Conference League", "Europe", "EUROPE", null, CompetitionRules.phase(6, 24, uefa));
         for (int[] pair : new int[][]{{e1, e2}, {g1, g2}, {s1, s2}, {i1, i2}, {f1, f2}}) {
             db.update("update competition set lower_id = ? where id = ?", pair[1], pair[0]);
             db.update("update competition set upper_id = ? where id = ?", pair[0], pair[1]);

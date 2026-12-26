@@ -13,6 +13,7 @@ Base address `http://localhost:8080/api`. Errors are `{status, title, detail}`, 
 | Training | `GET /careers/{id}/training`; `PUT, DELETE .../days/{date}`; `PUT .../players/{playerId}` |
 | Dressing room | `GET /careers/{id}/dressing-room`; `POST .../talks` |
 | Scouting | `GET /careers/{id}/scouting/{fixtureId}`; `PUT .../plan`; `GET .../review` after the match |
+| Recruitment | `GET /careers/{id}/recruitment`; `PUT .../scouts/{staffId}/search`; `PUT .../scouts/{staffId}/player/{playerId}`; `DELETE .../scouts/{staffId}/assignment`; `DELETE .../reports/{playerId}` |
 | Set pieces | `GET, PUT /careers/{id}/set-pieces` |
 | Transfers | `GET /careers/{id}/market`, `/market/players?name&position&minAge&maxAge&minAbility&minPotential&maxValue&listed&free`, `/market/players/{playerId}`; `POST .../bids`, `.../deals/{dealId}/terms`, `.../deals/{dealId}/reply`, `.../loans/{playerId}/recall`; `DELETE .../deals/{dealId}`; `PUT .../listings/{playerId}` |
 | Contracts and money | `GET, POST /careers/{id}/contracts/{playerId}`; `GET /careers/{id}/finances`; `GET, PUT /careers/{id}/registration` |

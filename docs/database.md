@@ -14,7 +14,8 @@ PostgreSQL 18 with Flyway migrations in `backend/app/src/main/resources/db/migra
 
 - Every career table hangs on `career` and is deleted with it.
 - `season_history` has a trigger that refuses updates.
-- `competition.type` is `LEAGUE`, `CUP` or `EUROPE`. A European season keeps its league phase in `league_standing` like a league, and its ties in `fixture` with stage `KNOCKOUT`.
+- `competition.type` is `LEAGUE`, `CUP` or `EUROPE`. A European season keeps its league phase in `league_standing` like a league, and its ties in `fixture` with stage `KNOCKOUT`. Round 1 of `KNOCKOUT` is the play-off round when the rules give 24 places.
+- `player_knowledge` holds what a club has learned about a player by watching (0 to 1); the estimate itself is calculated from it and never stored. `scout_assignment` is one job per scout, `scout_report` the players they brought back.
 - `career_player` leaves free space in its pages, because condition and form change every day.
 - `reference_edition` says which edition of the football data is loaded. Newer data replaces it at the next start only if no career exists.
 - Every action is saved at once. There is no separate save step.

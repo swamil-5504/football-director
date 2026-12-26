@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowLeftRight, BarChart3, Wallet, Briefcase, Building2, CalendarDays, ChevronDown, ClipboardList, GraduationCap, Dumbbell, Handshake, Home, Loader2, LogOut, MessagesSquare, Mic, Play, ScrollText, Shield, Trophy, Users } from 'lucide-react'
+import { ArrowLeftRight, Binoculars, BarChart3, Wallet, Briefcase, Building2, CalendarDays, ChevronDown, ClipboardList, GraduationCap, Dumbbell, Handshake, Home, Loader2, LogOut, MessagesSquare, Mic, Play, ScrollText, Shield, Trophy, Users } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -9,6 +9,7 @@ import { Load } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { FriendsBar } from '@/features/friends'
+import { Dismissed } from '@/pages/Dismissed'
 import { get, post, useCareer, worldChanged } from '@/lib/api'
 import { ink, longDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -47,7 +48,7 @@ function Frame({ c }: { c: Career }) {
     onError: e => toast.error(e.message),
   })
   const items = [
-    ['', 'Home', Home], ['squad', 'Squad', Users], ['tactics', 'Tactics', Shield], ['training', 'Training', Dumbbell], ['dressing-room', 'Dressing room', MessagesSquare], ['transfers', 'Transfers', ArrowLeftRight], ['matches', 'Matches', CalendarDays],
+    ['', 'Home', Home], ['squad', 'Squad', Users], ['tactics', 'Tactics', Shield], ['training', 'Training', Dumbbell], ['dressing-room', 'Dressing room', MessagesSquare], ['scouting', 'Scouting', Binoculars], ['transfers', 'Transfers', ArrowLeftRight], ['matches', 'Matches', CalendarDays],
     ['competitions', 'Competitions', Trophy], ['data', 'Data Hub', BarChart3], ['academy', 'Academy', GraduationCap], ['staff', 'Staff', ClipboardList], ['finances', 'Finances', Wallet], [`club/${c.clubId}`, 'Club', Building2], ['press', 'Press and fans', Mic], ['manager', 'Career', Briefcase], ...(c.places > 1 ? [['friends', 'Friends', Handshake] as const] : []),
   ] as const
   const together = c.places > 1, live = c.liveFixture !== null, onLive = loc.pathname.endsWith('/live')
@@ -68,14 +69,14 @@ function Frame({ c }: { c: Career }) {
         <header className="sticky top-0 z-30 flex min-h-[54px] flex-wrap items-center justify-between gap-2 border-b border-line bg-[#0c1523] px-4 py-1.5">
           <div><p className="num text-[19px] font-semibold leading-tight">{longDate(c.today)}</p><p className="text-xs text-muted-foreground">Season {c.seasonLabel}</p></div>
           <div className="flex items-center gap-px">
-            {live ? !onLive && <Button onClick={() => void nav(`${base}/live`)}><Play />Return to match</Button>
+            {c.dismissed ? null : live ? !onLive && <Button onClick={() => void nav(`${base}/live`)}><Play />Return to match</Button>
               : c.dueFixture ? <><Button disabled={go.isPending} onClick={() => void nav(`${base}/preview/${c.dueFixture!.id}`)}><Play />Play {c.dueFixture.homeId === c.clubId ? c.dueFixture.away : c.dueFixture.home}</Button><Advance disabled={go.isPending} run={s => go.mutate(s)} steps={together ? [] : [TO_END]} /></>
               : <><Button disabled={go.isPending} onClick={() => go.mutate('NEXT_MATCH')}>{go.isPending ? <Loader2 className="animate-spin" /> : <Play />}{go.isPending ? 'Simulating the world' : 'Continue to next match'}</Button><Advance disabled={go.isPending} run={s => go.mutate(s)} steps={[['DAY', 'One day'], ['WEEK', 'One week'], ...(together ? [] : [TO_END])]} /></>}
           </div>
         </header>
         <FriendsBar c={c} />
         {go.isPending && <Progress id={c.id} from={c.today} season={go.variables === 'SEASON_END'} />}
-        <main className="min-w-0 flex-1 p-3 lg:p-4"><Outlet context={c} /></main>
+        <main className="min-w-0 flex-1 p-3 lg:p-4">{c.dismissed ? <Dismissed c={c} /> : <Outlet context={c} />}</main>
       </div>
     </div>
   )

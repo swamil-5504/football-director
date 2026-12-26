@@ -1,5 +1,6 @@
 package director.app.web;
 
+import director.world.scout.Estimate;
 import director.app.ApiException;
 import director.app.Sql;
 import director.app.match.LiveMatchService;
@@ -76,7 +77,7 @@ public class CareerController {
 
     @GetMapping("/careers/{id}")
     public Map<String, Object> get(@PathVariable long id) {
-        Map<String, Object> m = sql.one("Career", "select k.id, k.name, k.places, e.manager_name, e.manager_nationality, e.style, k.today, k.season_year, e.club_id, c.name club, c.code, c.primary_color, c.secondary_color, c.stadium from career k join seat e on e.career_id = k.id join club c on c.id = e.club_id where k.id = ? and e.id = ?", id, careers.get(id).seat);
+        Map<String, Object> m = sql.one("Career", "select k.id, k.name, k.places, e.manager_name, e.manager_nationality, e.style, e.dismissed, e.dismissal, k.today, k.season_year, e.club_id, c.name club, c.code, c.primary_color, c.secondary_color, c.stadium from career k join seat e on e.career_id = k.id join club c on c.id = e.club_id where k.id = ? and e.id = ?", id, careers.get(id).seat);
         m.put("seasonLabel", SeasonService.label((Integer) m.get("seasonYear")));
         m.put("liveFixture", live.find(id).map(l -> l.match().fixture().id()).orElse(null));
         // The match that blocks the calendar, if any.
@@ -100,7 +101,7 @@ public class CareerController {
     }
 
     static final String FIXTURES = """
-            select f.id, f.season_id, f.stage, f.round, f.tie, f.leg, case when f.stage in ('KNOCKOUT', 'CUP') then (select count(distinct o.tie) from fixture o where o.season_id = f.season_id and o.stage = f.stage and o.round = f.round) end ties, f.match_date, f.match_time, f.status, f.neutral, k.name competition, k.type competition_type, k.id competition_id,
+            select f.id, f.season_id, f.stage, f.round, f.tie, f.leg, case when f.stage = 'KNOCKOUT' and f.round = 1 and (s.rules ->> 'knockoutPlaces')::int = 24 then 12 when f.stage in ('KNOCKOUT', 'CUP') then (select count(distinct o.tie) from fixture o where o.season_id = f.season_id and o.stage = f.stage and o.round = f.round) end ties, f.match_date, f.match_time, f.status, f.neutral, k.name competition, k.type competition_type, k.id competition_id,
                 h.id home_id, h.name home, h.code home_code, h.primary_color home_primary, h.secondary_color home_secondary, h.stadium, a.id away_id, a.name away, a.code away_code, a.primary_color away_primary, a.secondary_color away_secondary,
                 r.home_goals, r.away_goals, r.normal_home, r.normal_away, r.extra_time, r.shootout_home, r.shootout_away, r.result_type, r.revision, r.home_xg, r.away_xg
             from fixture f join competition_season s on s.id = f.season_id join competition k on k.id = s.competition_id join club h on h.id = f.home_id join club a on a.id = f.away_id left join match_result r on r.fixture_id = f.id
@@ -154,9 +155,16 @@ public class CareerController {
         return m;
     }
 
-    private static void judged(StaffService.Judge judge, Map<String, Object> p, Long club) {
+    private static StaffService.Judged judged(StaffService.Judge judge, Map<String, Object> p, Long club) {
         Number parent = (Number) p.get("parentId");
-        p.put("potential", judge.potential(((Number) p.get("id")).longValue(), club, parent == null ? null : parent.longValue(), ((Number) p.get("ability")).doubleValue(), ((Number) p.get("potential")).doubleValue(), ((Number) p.get("age")).intValue()));
+        var seen = judge.of(((Number) p.get("id")).longValue(), club, parent == null ? null : parent.longValue(), ((Number) p.get("ability")).doubleValue(), ((Number) p.get("potential")).doubleValue(), ((Number) p.get("age")).intValue());
+        p.put("ability", seen.ability().middle());
+        p.put("potential", seen.potential().middle());
+        p.put("abilityRange", seen.ability());
+        p.put("potentialRange", seen.potential());
+        p.put("knowledge", seen.knowledge());
+        p.put("confidence", Estimate.confidence(seen.knowledge()));
+        return seen;
     }
 
     @GetMapping("/careers/{id}/players/{playerId}")
@@ -166,9 +174,11 @@ public class CareerController {
                 select p.id, p.external_id, p.name, p.dob, extract(year from age(?::date, p.dob))::int age, p.nationality, p.nationality2, p.height, p.weight, p.foot, p.foot_source, p.positions, p.positions_source, p.joined, p.caps, p.source, p.attributes_source,
                     x.shirt, x.club_id, coalesce(k.name, case when x.retired then 'Retired' else 'Free agent' end) club, k.code, k.primary_color, k.secondary_color, x.attributes, x.ability, x.potential, x.condition, x.morale, x.injury, x.injured_until, x.suspended_matches, x.season_yellows, x.contract_until, x.wage, x.value, x.registered, x.listed, x.parent_id
                 from career_player x join player p on p.id = x.player_id left join club k on k.id = x.club_id where x.career_id = ? and p.id = ?""", c.today, id, playerId);
-        judged(staff.judge(c), m, m.get("clubId") == null ? null : ((Number) m.get("clubId")).longValue());
+        var judge = staff.judge(c);
+        var seen = judged(judge, m, m.get("clubId") == null ? null : ((Number) m.get("clubId")).longValue());
         Map<Attr, Integer> attrs = new EnumMap<>(Attr.class);
-        ((Map<?, ?>) m.get("attributes")).forEach((k, v) -> attrs.put(Attr.valueOf((String) k), ((Number) v).intValue()));
+        ((Map<?, ?>) m.get("attributes")).forEach((k, v) -> { Attr x = Attr.valueOf((String) k); attrs.put(x, judge.attribute(playerId, seen.knowledge(), x, ((Number) v).intValue())); });
+        m.put("attributes", attrs);
         Attributes a = Attributes.of(attrs);
         List<Position> natural = SquadService.positions((String) m.get("positions"));
         // Suitability: attribute fit for a position scaled by how familiar the player is with it.

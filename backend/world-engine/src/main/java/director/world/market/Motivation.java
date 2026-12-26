@@ -27,11 +27,27 @@ public final class Motivation {
         public Optional<Reason> best() { return reasons.stream().filter(r -> r.value > .03).max(Comparator.comparingDouble(Reason::value)); }
     }
 
-    private static final Map<String, Set<String>> HOME = Map.of("England", Set.of("England", "Scotland", "Wales", "Northern Ireland", "Ireland", "Republic of Ireland", "United States", "Canada", "Australia", "New Zealand", "Jamaica", "Nigeria", "Ghana"),
+    private static final Map<String, Set<String>> HOME = home();
+
+    private static Map<String, Set<String>> home() {
+        var m = new HashMap<>(Map.of("England", Set.of("England", "Scotland", "Wales", "Northern Ireland", "Ireland", "Republic of Ireland", "United States", "Canada", "Australia", "New Zealand", "Jamaica", "Nigeria", "Ghana"),
             "Germany", Set.of("Germany", "Austria", "Switzerland", "Liechtenstein", "Luxembourg"),
             "Spain", Set.of("Spain", "Argentina", "Uruguay", "Colombia", "Chile", "Mexico", "Ecuador", "Paraguay", "Peru", "Venezuela", "Bolivia", "Costa Rica", "Panama", "Honduras", "Dominican Republic", "Cuba"),
             "Italy", Set.of("Italy", "San Marino", "Switzerland"),
-            "France", Set.of("France", "Belgium", "Switzerland", "Luxembourg", "Senegal", "Ivory Coast", "Mali", "Cameroon", "Guinea", "Burkina Faso", "DR Congo", "Congo", "Gabon", "Togo", "Benin", "Algeria", "Morocco", "Tunisia", "Haiti", "Martinique", "Guadeloupe"));
+            "France", Set.of("France", "Belgium", "Switzerland", "Luxembourg", "Senegal", "Ivory Coast", "Mali", "Cameroon", "Guinea", "Burkina Faso", "DR Congo", "Congo", "Gabon", "Togo", "Benin", "Algeria", "Morocco", "Tunisia", "Haiti", "Martinique", "Guadeloupe")));
+        m.put("Netherlands", Set.of("Belgium", "Suriname", "Curaçao", "Aruba"));
+        m.put("Belgium", Set.of("Netherlands", "France", "Suriname", "Luxembourg", "Senegal", "Ivory Coast", "Mali", "Cameroon", "Guinea", "DR Congo", "Burkina Faso"));
+        m.put("Portugal", Set.of("Brazil", "Angola", "Mozambique", "Cape Verde", "Guinea-Bissau", "São Tomé and Príncipe", "East Timor"));
+        m.put("Scotland", m.get("England"));
+        m.put("Austria", m.get("Germany"));
+        m.put("Switzerland", Set.of("Germany", "Austria", "Liechtenstein", "France", "Italy", "Luxembourg"));
+        m.put("Greece", Set.of("Cyprus"));
+        m.put("Turkey", Set.of("Azerbaijan", "Northern Cyprus"));
+        for (String n : List.of("Denmark", "Norway", "Sweden")) m.put(n, Set.of("Denmark", "Norway", "Sweden", "Iceland", "Faroe Islands", "Finland"));
+        m.put("Czech Republic", Set.of("Slovakia"));
+        m.put("Croatia", Set.of("Bosnia and Herzegovina", "Serbia", "Montenegro", "Slovenia", "North Macedonia"));
+        return Map.copyOf(m);
+    }
 
     /** Whether someone from there speaks the country's language. */
     public static boolean speaks(String nationality, String country) { return nationality.equals(country) || HOME.getOrDefault(country, Set.of()).contains(nationality); }

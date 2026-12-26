@@ -14,7 +14,7 @@ class EuropeTest {
 
     @Test void theLeaguePhaseIsBalancedAndKeepsCountriesApart() {
         // Champions League, Europa League and Conference League as the game fills them.
-        int[][] fields = {{22, 8, 5, 5, 4, 4, 4}, {12, 6, 3, 3, 2, 2, 2}, {8, 6, 2, 2, 2, 1, 1}};
+        int[][] fields = {{36, 8, 6, 5, 5, 4, 4, 2, 2, 2, 1, 1, 1, 1, 1, 1}, {36, 8, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1}, {36, 6, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2}, {8, 6, 2, 2, 2, 1, 1}};
         for (int[] f : fields) for (long seed = 1; seed <= 12; seed++) {
             var clubs = clubs(1, f[0]);
             Map<Long, String> country = new HashMap<>();
@@ -35,18 +35,26 @@ class EuropeTest {
         }
     }
 
+    @Test void twentyFourPlacesMeanPlayOffsForSixteen() {
+        var rules = CompetitionRules.phase(8, 24, List.of(TieBreaker.GOAL_DIFFERENCE));
+        assertEquals(8, rules.directPlaces());
+        assertEquals(List.of(new Zone(1, 8, Kind.KNOCKOUT), new Zone(9, 24, Kind.KNOCKOUT_PLAYOFF)), rules.zones());
+        assertEquals(16, CompetitionRules.phase(8, 16, List.of(TieBreaker.GOAL_DIFFERENCE)).directPlaces());
+        // Ninth against twenty-fourth, with the better club at home in the second leg.
+        assertArrayEquals(new long[]{24, 9}, Knockout.seededDraw(clubs(9, 16)).getFirst());
+    }
+
     @Test void holdersAndSparePlacesFillTheFields() {
-        Map<Kind, List<Long>> earned = Map.of(Kind.CHAMPIONS_LEAGUE, clubs(1, 22), Kind.EUROPA_LEAGUE, clubs(101, 10), Kind.CONFERENCE_LEAGUE, clubs(201, 5));
-        var quiet = EuropeanEntry.fields(earned, Map.of(Kind.CHAMPIONS_LEAGUE, 1L, Kind.EUROPA_LEAGUE, 2L, Kind.CONFERENCE_LEAGUE, 101L), clubs(301, 20));
-        assertEquals(List.of(22, 12, 8), Stream.of(Kind.CHAMPIONS_LEAGUE, Kind.EUROPA_LEAGUE, Kind.CONFERENCE_LEAGUE).map(k -> quiet.get(k).size()).toList());
-        // Two holders finished outside the places: one more club moves up so that the number stays even.
-        var busy = EuropeanEntry.fields(earned, Map.of(Kind.CHAMPIONS_LEAGUE, 1L, Kind.EUROPA_LEAGUE, 305L, Kind.CONFERENCE_LEAGUE, 306L), clubs(301, 20));
+        Map<Kind, List<Long>> earned = Map.of(Kind.CHAMPIONS_LEAGUE, clubs(1, 34), Kind.EUROPA_LEAGUE, clubs(101, 32), Kind.CONFERENCE_LEAGUE, clubs(201, 31));
+        var quiet = EuropeanEntry.fields(earned, Map.of(Kind.CHAMPIONS_LEAGUE, 1L, Kind.EUROPA_LEAGUE, 2L, Kind.CONFERENCE_LEAGUE, 101L), clubs(301, 40));
+        assertEquals(List.of(36, 36, 36), Stream.of(Kind.CHAMPIONS_LEAGUE, Kind.EUROPA_LEAGUE, Kind.CONFERENCE_LEAGUE).map(k -> quiet.get(k).size()).toList());
+        var busy = EuropeanEntry.fields(earned, Map.of(Kind.CHAMPIONS_LEAGUE, 1L, Kind.EUROPA_LEAGUE, 305L, Kind.CONFERENCE_LEAGUE, 306L), clubs(301, 40));
         assertTrue(busy.get(Kind.CHAMPIONS_LEAGUE).containsAll(List.of(305L, 101L)));
-        assertEquals(24, busy.get(Kind.CHAMPIONS_LEAGUE).size());
+        assertEquals(36, busy.get(Kind.CHAMPIONS_LEAGUE).size());
         assertTrue(busy.get(Kind.EUROPA_LEAGUE).contains(306L));
         var all = busy.values().stream().flatMap(List::stream).toList();
         assertEquals(all.size(), new HashSet<>(all).size(), "nobody plays in two competitions");
         // In the first season there are no holders.
-        assertEquals(22, EuropeanEntry.fields(earned, Map.of(), clubs(301, 20)).get(Kind.CHAMPIONS_LEAGUE).size());
+        assertEquals(36, EuropeanEntry.fields(earned, Map.of(), clubs(301, 40)).get(Kind.CHAMPIONS_LEAGUE).size());
     }
 }

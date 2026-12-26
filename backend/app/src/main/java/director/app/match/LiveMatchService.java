@@ -38,6 +38,7 @@ public class LiveMatchService {
 
     @Transactional
     public Live start(long careerId, long fixtureId, boolean assistant) {
+        employed(careerId);
         Career c = seats.lock(careerId);
         Optional<Live> existing = find(c);
         if (existing.isPresent()) return existing.get();
@@ -51,11 +52,14 @@ public class LiveMatchService {
     }
 
     /** Two humans, both there. */
+    private void employed(long careerId) { if (db.queryForObject("select dismissed is not null from seat where id = ?", Boolean.class, seats.get(careerId).seat)) throw ApiException.conflict("Choose your next club first"); }
+
     public static boolean both(Career c, FixtureRow f) { return c.at(f.homeId()).filter(s -> !s.away()).isPresent() && c.at(f.awayId()).filter(s -> !s.away()).isPresent(); }
 
     /** Plays the whole match at once with the assistant on the touchline. */
     @Transactional
     public void instant(long careerId, long fixtureId) {
+        employed(careerId);
         Career c = seats.lock(careerId);
         if (find(c).isPresent()) throw ApiException.conflict("A match is already in progress");
         FixtureRow f = due(c, fixtureId);

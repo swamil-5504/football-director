@@ -34,15 +34,28 @@ public record CompetitionRules(
         return new CompetitionRules(Format.KNOCKOUT, 0, 0, 0, 1, List.of(), List.of(), FairPlay.STANDARD, false, true, false, legs, finalLegs, true, true, false, winner, null, null);
     }
 
-    /** Everyone plays a few matches in one table; the best go on to two-legged ties and a single final. */
+    /**
+     * Everyone plays a few matches in one table; the best go on to two-legged ties and a single final.
+     * With 24 places the first eight are in the last sixteen, and the other sixteen play off to join them.
+     */
     public static CompetitionRules phase(int matches, int knockoutPlaces, List<TieBreaker> order) {
-        return new CompetitionRules(Format.LEAGUE, 3, 1, 0, 1, order, List.of(new Zone(1, knockoutPlaces, Zone.Kind.KNOCKOUT)), FairPlay.STANDARD, true, true, false, 2, 1, true, true, false, null, matches, knockoutPlaces);
+        return new CompetitionRules(Format.LEAGUE, 3, 1, 0, 1, order, direct(knockoutPlaces) == knockoutPlaces ? List.of(new Zone(1, knockoutPlaces, Zone.Kind.KNOCKOUT))
+                : List.of(new Zone(1, direct(knockoutPlaces), Zone.Kind.KNOCKOUT), new Zone(direct(knockoutPlaces) + 1, knockoutPlaces, Zone.Kind.KNOCKOUT_PLAYOFF)), FairPlay.STANDARD, true, true, false, 2, 1, true, true, false, null, matches, knockoutPlaces);
     }
+
+    private static int direct(int places) { int bracket = Integer.highestOneBit(places); return places == bracket ? places : 2 * bracket - places; }
+
+    /** How many clubs of the league phase skip the knockout play-offs. */
+    public int directPlaces() { return direct(knockoutPlaces); }
 
     public boolean hasKnockoutPhase() { return knockoutPlaces != null; }
 
     public CompetitionRules withPoints(int win, int draw, int loss) {
         return new CompetitionRules(format, win, draw, loss, meetings, tieBreakers, zones, fairPlay, deductionsAllowed, administrativeResultsAllowed, abandonedMatchesMayStand, legs, finalLegs, extraTime, penalties, awayGoals, winnerQualifiesFor, phaseMatches, knockoutPlaces);
+    }
+
+    public CompetitionRules withMeetings(int times) {
+        return new CompetitionRules(format, pointsForWin, pointsForDraw, pointsForLoss, times, tieBreakers, zones, fairPlay, deductionsAllowed, administrativeResultsAllowed, abandonedMatchesMayStand, legs, finalLegs, extraTime, penalties, awayGoals, winnerQualifiesFor, phaseMatches, knockoutPlaces);
     }
 
     public int points(int goalsFor, int goalsAgainst) { return goalsFor > goalsAgainst ? pointsForWin : goalsFor == goalsAgainst ? pointsForDraw : pointsForLoss; }

@@ -9,7 +9,8 @@
 - A whole season of 4,153 matches plays through in about six minutes; leagues, domestic cups, Champions League, Europa League and Conference League, play-offs, promotion, relegation, European places, points rulings, corrections, archive, title and relegation race
 - Training, fatigue, injuries, development and tactical understanding
 - Dressing room: influence, moods, promises and conversations
-- Scouting reports on opponents with confidence, match plans and a review afterwards
+- Scouts who search leagues, positions, ages and prices, or follow one player. Other clubs' players are shown as a range that narrows the longer a scout watches
+- Reports on opponents with confidence, match plans and a review afterwards
 - Transfer market: offers, counter-offers, loans, contract talks with agents, renewals, listings, rumours, squad registration and a finance ledger
 - Rival managers with their own ideas and careers, vacancies and job offers, press conferences, supporters and ticket prices
 - Staff who train, scout, treat and advise, with contracts
@@ -20,7 +21,8 @@
 ## Known limits
 
 - The board cannot dismiss you.
-- European competitions hold clubs from five countries, so they are smaller than the real ones: 22, 12 and 8 clubs. The best 16, 8 and 4 go through, and there is no play-off round before them. The extra Champions League places of England and Spain are fixed.
+- The European competitions have the real size and format (36 clubs each, eight or six matches, play-offs for 9th to 24th, two-legged ties, one final). 85 of the 108 entrants of 2026/27 are the real ones; 23 places belong to countries outside the game and are filled from the nineteen that are in it. How many places each country gets is fixed; the real numbers change every year.
+- The fourteen leagues outside the five big countries have no second division and no domestic cup, so nobody goes up or down. Leagues that finish in groups or play-offs (Scotland, Austria, Switzerland, Denmark, Croatia) are played as whole rounds instead, and Norway and Sweden follow the autumn-to-spring calendar.
 - The third tiers are not simulated, so the clubs that would drop out of a second division stay. Play-offs in Italy and France are simpler than the real ones. Reserve sides (Celta Fortuna, Real Sociedad B) cannot go up or play in the cup, but would not be moved down if their first team joined them.
 - The fixture lists of the 2. Bundesliga, Segunda División, Serie B and Ligue 2 are generated, because no free list exists.
 - Attributes, wages, values and contracts are estimates. No free source for them exists.

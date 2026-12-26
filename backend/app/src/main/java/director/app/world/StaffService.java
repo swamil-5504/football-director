@@ -3,6 +3,7 @@ package director.app.world;
 import director.app.*;
 import director.app.data.Names;
 import director.app.model.Career;
+import director.world.scout.*;
 import director.world.staff.*;
 import director.world.staff.Employee.*;
 
@@ -80,14 +81,48 @@ public class StaffService {
     public final class Judge {
         private final long club, seed;
         private final Staff staff;
+        private final Map<Long, String[]> leagues = new HashMap<>(); // code and country
+        private final Map<Long, Double> watched = new HashMap<>();
 
-        private Judge(Career c) { club = c.clubId; seed = c.seed * 131; staff = staff(c); }
-
-        /** Own players are seen every day, so their estimate is exact. Everyone else is judged by the scouts. */
-        public double potential(long player, Long club, Long parent, double ability, double potential, int age) {
-            return Objects.equals(club, this.club) || Objects.equals(parent, this.club) ? potential : Math.round(10 * staff.potential(ability, potential, age, seed + player)) / 10.0;
+        private Judge(Career c) {
+            club = c.clubId;
+            seed = c.seed * 131;
+            staff = staff(c);
+            db.query("select r.club_id, k.code, k.country from competition_registration r join competition_season s on s.id = r.season_id join competition k on k.id = s.competition_id where s.career_id = ? and s.season_year = ? and k.type = 'LEAGUE'",
+                    rs -> { leagues.put(rs.getLong(1), new String[]{rs.getString(2), rs.getString(3)}); }, c.id, c.seasonYear);
+            db.query("select player_id, level from player_knowledge where career_id = ? and club_id = ?", rs -> { watched.put(rs.getLong(1), rs.getDouble(2)); }, c.id, club);
         }
+
+        public double judging() { return staff.judging(); }
+
+        /** The same club always errs in the same direction about the same player. */
+        public long seed(long player) { return seed + player * 7_919 + club; }
+
+        /** How well the club knows another club's player, 0-1. */
+        public double knowledge(long player, Long at, double ability) {
+            String[] mine = leagues.get(club), his = at == null ? null : leagues.get(at);
+            boolean known = mine != null && his != null;
+            return Math.max(watched.getOrDefault(player, 0.0), Knowledge.common(known && mine[0].equals(his[0]), known && mine[1].equals(his[1]), ability));
+        }
+
+        public Estimate ability(long player, double knowledge, double ability) { return Estimate.of(ability, knowledge, judging(), 9, seed(player)); }
+
+        public Estimate potential(long player, double knowledge, double ability, double potential, int age) {
+            return Estimate.of(potential, knowledge, judging(), age <= 19 ? 14 : age <= 23 ? 12 : 9.5, seed(player) ^ 0x5BD1E995L).atLeast(ability(player, knowledge, ability).low());
+        }
+
+        /** Own players are seen every day, so they are known exactly. Everyone else is judged by the scouts. */
+        public Judged of(long player, Long at, Long parent, double ability, double potential, int age) {
+            if (at != null && at == club || parent != null && parent == club) return new Judged(Estimate.exactly(ability), Estimate.exactly(potential), 1);
+            double k = knowledge(player, at, ability);
+            return new Judged(ability(player, k, ability), potential(player, k, ability, potential, age), k);
+        }
+
+        /** One attribute as the scouts see it. */
+        public int attribute(long player, double knowledge, Enum<?> which, int value) { return knowledge >= 1 ? value : (int) Math.round(Estimate.of(value, knowledge, judging(), 9, seed(player) * 31 + which.ordinal()).middle()); }
     }
+
+    public record Judged(Estimate ability, Estimate potential, double knowledge) {}
 
     @Transactional
     public Judge judge(Career c) { return new Judge(c); }

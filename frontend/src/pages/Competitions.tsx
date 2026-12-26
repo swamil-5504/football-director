@@ -99,8 +99,8 @@ function Bracket({ season, stage }: { season: number; stage: string }) {
   const c = useClub()
   return <Load q={useApi<Fixture[]>(`/seasons/${season}/fixtures?stage=${stage}`)}>{fs => {
     if (!fs.length) return <Panel><Empty>{stage === 'KNOCKOUT' ? 'The knockout rounds are drawn when the league phase is over.' : 'The draw has not been made yet.'}</Empty></Panel>
-    const rounds = Object.values(Object.groupBy(fs, f => f.round)).map(r => r!), shown = rounds.slice(-4)
-    return <div className="flex flex-col gap-3">{rounds.length > 4 && <p className="text-sm text-muted-foreground">Showing the last four rounds drawn. Earlier rounds are under Matches.</p>}
+    const rounds = Object.values(Object.groupBy(fs, f => f.round)).map(r => r!), shown = rounds.slice(-5)
+    return <div className="flex flex-col gap-3">{rounds.length > 5 && <p className="text-sm text-muted-foreground">Showing the last five rounds drawn. Earlier rounds are under Matches.</p>}
       <div className="grid items-start gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(270px, 1fr))` }}>{shown.map(r => <section key={r[0].round} className="border border-line bg-card"><h2 className="border-b border-line px-3 py-2 text-lg font-semibold">{stageName({ ...r[0], leg: 1 }).replace(/, leg 1$/, '')}</h2>
         <ul>{Object.values(Object.groupBy(r, f => f.tie)).map(legs => <Tie key={legs![0].id} legs={legs!} mine={c.clubId} base={`/career/${c.id}`} />)}</ul></section>)}</div></div>
   }}</Load>

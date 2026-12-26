@@ -11,17 +11,21 @@ import java.util.*;
 public final class AttributeEstimator {
     private AttributeEstimator() {}
 
+    /** Steps in the strength of the top divisions, after UEFA's country ranking. */
+    private static final Set<String> BIG = Set.of("Germany", "Spain", "Italy", "France"), STRONG = Set.of("Netherlands", "Portugal", "Belgium", "Turkey");
+
     /**
      * Rough current ability from public signals: how widely documented a player is, international caps, age and
      * the level of the club.
      */
     public static double ability(int wikiLinks, int caps, int age, int tier, String country) {
+        int step = country.equals("England") ? 0 : BIG.contains(country) ? 1 : STRONG.contains(country) ? 2 : 3;
         double fame = Math.log(1 + wikiLinks);
         double v = 53 + 6.0 * fame + Math.min(3, caps / 25.0);
-        v += tier == 1 ? country.equals("England") ? 1.5 : .5 : country.equals("England") ? -1 : -2;
+        v += tier == 1 ? new double[]{1.5, .5, -2, -4}[step] : step == 0 ? -1 : -2;
         if (age > 31) v -= (age - 31) * 1.1; // fame outlasts legs
         if (age < 20) v -= (20 - age) * 1.2;
-        double floor = tier == 1 ? 64 : 58;
+        double floor = tier == 1 ? new double[]{64, 64, 60.5, 57.5}[step] : 58;
         return Math.clamp(v < floor ? floor - (floor - v) * .35 : v, 50, 89);
     }
 

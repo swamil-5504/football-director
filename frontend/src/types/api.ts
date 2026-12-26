@@ -8,7 +8,7 @@ export interface Fixture {
   homeId: Id; home: string; homeCode: string; homePrimary: string; homeSecondary: string; stadium: string | null; awayId: Id; away: string; awayCode: string; awayPrimary: string; awaySecondary: string
   homeGoals: number | null; awayGoals: number | null; normalHome: number | null; normalAway: number | null; extraTime: boolean | null; shootoutHome: number | null; shootoutAway: number | null; resultType: string | null; revision: number | null; homeXg: number | null; awayXg: number | null
 }
-export interface Career { id: Id; name: string; places: number; managerName: string; managerNationality: string; style: string; today: string; seasonYear: number; clubId: Id; club: string; code: string; primaryColor: string; secondaryColor: string; stadium: string | null; seasonLabel: string; liveFixture: Id | null; dueFixture: Fixture | null }
+export interface Career { id: Id; name: string; places: number; managerName: string; managerNationality: string; style: string; today: string; seasonYear: number; clubId: Id; club: string; code: string; primaryColor: string; secondaryColor: string; stadium: string | null; dismissed?: string | null; dismissal?: string | null; seasonLabel: string; liveFixture: Id | null; dueFixture: Fixture | null }
 export interface NewsItem { id: Id; newsDate: string; kind: string; title: string; body: string; fixtureId: Id | null; source: string | null; journalist: string | null; publication: string | null }
 export interface Portal {
   upcoming: Fixture[]; recent: Fixture[]; news: NewsItem[]
@@ -30,7 +30,7 @@ export interface PlayerMatch {
 export interface PlayerProfile {
   id: Id; externalId: string | null; name: string; dob: string; age: number; nationality: string; nationality2: string | null; height: number | null; weight: number | null; foot: string; footSource: string; positions: string; positionsSource: string; joined: string | null; caps: number; source: string; attributesSource: string
   shirt: number | null; clubId: Id | null; club: string; code: string | null; primaryColor: string | null; secondaryColor: string | null; registered: boolean; listed: string; parentId: Id | null; attributes: Record<string, number>; ability: number; potential: number; condition: number; morale: number; injury: string | null; injuredUntil: string | null; suspendedMatches: number; seasonYellows: number; contractUntil: string; wage: number; value: number
-  suitability: { position: string; rating: number; familiarity: number }[]; keyAttributes: string[]
+  abilityRange: Estimate; potentialRange: Estimate; knowledge: number; confidence: PlayerReport['confidence']; suitability: { position: string; rating: number; familiarity: number }[]; keyAttributes: string[]
   matches: (PlayerMatch & { matchDate: string; homeId: Id; home: string; homeCode: string; away: string; awayCode: string; homeGoals: number; awayGoals: number; competition: string })[]
   seasons: { seasonYear: number; competition: string; club: string; apps: number; minutes: number; goals: number; assists: number; xg: number; xa: number; rating: number }[]
 }
@@ -108,7 +108,7 @@ export interface SeasonMaps { matches: number; heat: number[]; shots: MapPoint[]
 export interface Routine { name: string; play: string; swing: string; jobs: Record<string, string>; familiarity: number }
 export interface SetPiecePlan { corners: Routine[]; freeKicks: Routine[]; defence: { marking: string; onPosts: number; outlets: number }; takers: Id[]; penaltyTakers: Id[]; keeperHabit: string }
 
-export interface MarketPerson { id: Id; name: string; age: number; positions: string; nationality: string; clubId: Id | null; club: string; ability: number; potential: number; wage: number; value: number; contractUntil: string; listed: string }
+export interface MarketPerson { id: Id; name: string; age: number; positions: string; nationality: string; clubId: Id | null; club: string; ability: number; potential: number; wage: number; value: number; contractUntil: string; listed: string; abilityRange: Estimate; potentialRange: Estimate; knowledge: number }
 export interface Offer { fee: number; instalments: number; addOn: number; addOnMatches: number; sellOn: number }
 export interface LoanTerms { fee: number; wageShare: number; minShare: number; until: string; recall: boolean; option: number | null; obligation: boolean; objective: string }
 export interface Contract { wage: number; years: number; role: string; signingFee: number; appearance: number; goal: number; assist: number; cleanSheet: number; promotion: number; loyalty: number; rise: number; release: number | null }
@@ -153,5 +153,6 @@ export interface AcademyView { level: number; usual: number; coaching: number; e
 export interface Brief { leagues: string[]; positions: string[]; minAge: number | null; maxAge: number | null; maxValue: number | null; priority: 'READY_NOW' | 'POTENTIAL' | 'VALUE' }
 export interface Estimate { low: number; high: number }
 export interface Scout { id: Id; name: string; country: string; judging: number; brief: Brief | null; playerId: Id | null; player: string | null; since: string | null }
-export interface ScoutReport { id: Id; name: string; age: number; positions: string; nationality: string; clubId: Id | null; club: string; league: string; value: number; wage: number; contractUntil: string; ability: Estimate; potential: Estimate; knowledge: number; confidence: 'LOW' | 'MODERATE' | 'HIGH' | 'CERTAIN'; verdict: 'SIGN' | 'WATCH' | 'PASS'; match: number; scout: string; lastSeen: string }
-export interface Recruitment { scouts: Scout[]; leagues: { code: string; name: string; country: string }[]; reports: ScoutReport[]; level: number }
+export interface PlayerReport { id: Id; name: string; age: number; positions: string; nationality: string; clubId: Id | null; club: string; league: string; value: number; wage: number; contractUntil: string; ability: Estimate; potential: Estimate; knowledge: number; confidence: 'LOW' | 'MODERATE' | 'HIGH' | 'CERTAIN'; verdict: 'SIGN' | 'WATCH' | 'PASS'; match: number; scout: string; lastSeen: string }
+export interface Recruitment { scouts: Scout[]; leagues: { code: string; name: string; country: string }[]; reports: PlayerReport[]; level: number }
+export interface JobOffer { clubId: Id; club: string; primaryColor: string; league: string; country: string; position: number; clubs: number; reputation: number }

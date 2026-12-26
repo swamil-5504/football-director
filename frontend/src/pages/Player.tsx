@@ -11,9 +11,10 @@ import { Empty, Load, Panel, Segmented } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { Talks, Target } from '@/features/market/forms'
 import { call, useApi, useMedia, useMeta, worldChanged } from '@/lib/api'
-import { date, money, shortDate, words } from '@/lib/format'
+import { between, date, money, shortDate, words } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { Credit, PlayerProfile } from '@/types/api'
+import { selectClass } from '@/features/tactics/SlotEditor'
+import type { Credit, PlayerProfile, Recruitment } from '@/types/api'
 
 // Where each position plays, for the suitability map (attacking to the right).
 const SPOT: Record<string, [number, number]> = { GK: [6, 34], CB: [22, 34], LB: [26, 9], RB: [26, 59], LWB: [40, 8], RWB: [40, 60], DM: [41, 34], CM: [54, 34], LM: [58, 10], RM: [58, 58], AM: [70, 34], LW: [82, 11], RW: [82, 57], ST: [92, 34] }
@@ -47,6 +48,7 @@ function Profile({ p, today, base }: { p: PlayerProfile; today: string; base: st
           {p.source === 'GENERATED' && <p className="mt-2 text-sm text-warn">This player is invented to complete the squad.</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm"><Condition value={p.condition} /><span>Mood <b>{morale(p.morale)}</b></span><span>{p.seasonYellows} league {p.seasonYellows === 1 ? 'booking' : 'bookings'} this season</span></div>
           <Desk p={p} />
+          {p.knowledge < 1 && <Watch p={p} />}
           {credit && <p className="mt-3 text-xs text-muted-foreground">Photo: {credit.author}, <a className="underline" href={credit.page} target="_blank" rel="noreferrer">{credit.licence}</a></p>}
         </div>
         <dl className="grid grid-cols-2 content-center gap-x-6 gap-y-1.5 border-l border-line px-5 py-3 text-sm sm:grid-cols-[repeat(4,auto)] [&_dt]:text-muted-foreground">
@@ -55,10 +57,10 @@ function Profile({ p, today, base }: { p: PlayerProfile; today: string; base: st
           <dt>Height</dt><dd>{p.height ? `${p.height} cm` : 'Unknown'}</dd><dt>Value</dt><dd>{money(p.value)}<Tag s="ESTIMATED" /></dd>
           <dt>Foot</dt><dd>{words(p.foot)}<Tag s={p.footSource} /></dd><dt>International caps</dt><dd>{p.caps}</dd>
         </dl>
-        <div className="flex items-center gap-6 border-l border-line px-6 py-3 text-center">{([['Ability', p.ability], ['Potential', p.potential]] as const).map(([l, v]) => <div key={l}><p className="num text-5xl font-bold leading-none" style={{ color: levelColor(v) }}>{Math.round(v)}</p><p className="mt-1 text-xs text-muted-foreground">{l}</p></div>)}</div>
+        <div className="flex items-center gap-6 border-l border-line px-6 py-3 text-center">{([['Ability', p.ability, p.abilityRange], ['Potential', p.potential, p.potentialRange]] as const).map(([l, v, r]) => <div key={l}><p className={cn('num font-bold leading-none', r.low === r.high ? 'text-5xl' : 'text-[34px]')} style={{ color: levelColor(v) }}>{between(r)}</p><p className="mt-1 text-xs text-muted-foreground">{l}</p></div>)}</div>
       </header>
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Panel title="Attributes" action={<span className="text-xs text-muted-foreground">Estimated by the game. Marked ones matter most in this position.</span>}>
+        <Panel title="Attributes" action={<span className="text-xs text-muted-foreground">{p.knowledge < 1 ? `As your scouts see them. Confidence: ${words(p.confidence).toLowerCase()}.` : 'Estimated by the game.'} Marked ones matter most in this position.</span>}>
           <div className="grid gap-x-7 gap-y-4 sm:grid-cols-3">{groups.filter(([g]) => keeper || !/keep|^GK/i.test(g)).map(([g, as]) => (
             <section key={g}><h3 className="mb-1 border-b border-line pb-1 text-[16px] font-semibold">{words(g)}</h3><dl>{as!.map(a => { const v = p.attributes[a.id], k = p.keyAttributes.includes(a.id); return <div key={a.id} className={cn('flex h-[25px] items-center justify-between border-l-2 border-transparent pl-2 text-[13.5px]', k && 'border-primary bg-primary/[0.06]')}><dt className={k ? 'font-medium' : 'text-muted-foreground'}>{words(a.id.replace(/^GK_/, ''))}</dt><dd className="num text-[17px] font-semibold" style={{ color: levelColor(v) }}>{v}</dd></div> })}</dl></section>))}</div>
         </Panel>
@@ -88,4 +90,13 @@ function Desk({ p }: { p: PlayerProfile }) {
     {p.clubId === c.clubId && !p.registered && <span className="text-warn">Not registered, so cannot play in the league or cup.</span>}
     {open && (ours ? <Talks player={p} close={() => setOpen(false)} /> : <Target player={p.id} close={() => setOpen(false)} />)}
   </div>
+}
+
+/** Puts one scout on this player for as long as it takes. */
+function Watch({ p }: { p: PlayerProfile }) {
+  const c = useClub(), q = useApi<Recruitment>(`/careers/${c.id}/recruitment`), scouts = q.data?.scouts ?? [], on = scouts.find(s => s.playerId === p.id)
+  const send = useMutation({ mutationFn: (id: number) => call('PUT', `/careers/${c.id}/recruitment/scouts/${id}/player/${p.id}`), onSuccess: async () => { await worldChanged(); toast.success(`A scout now watches ${p.name}`) }, onError: (e: Error) => toast.error(e.message) })
+  if (!scouts.length) return null
+  if (on) return <p className="mt-3 text-sm text-muted-foreground">{on.name} is watching {p.name}.</p>
+  return <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">Have a scout watch this player<select className={cn(selectClass, 'w-auto')} value="" disabled={send.isPending} onChange={e => e.target.value && send.mutate(Number(e.target.value))}><option value="">Choose a scout</option>{scouts.map(s => <option key={s.id} value={s.id}>{s.name} ({s.since ? 'busy' : 'free'})</option>)}</select></label>
 }

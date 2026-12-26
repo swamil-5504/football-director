@@ -22,6 +22,7 @@ const Live = lazy(() => import('@/pages/Live'))
 const Report = lazy(() => import('@/pages/Report'))
 const DataHub = lazy(() => import('@/pages/DataHub'))
 const SetPieces = lazy(() => import('@/pages/SetPieces'))
+const Scouting = lazy(() => import('@/pages/Scouting').then(m => ({ default: m.Scouting })))
 const Transfers = lazy(() => import('@/pages/Transfers'))
 const Finances = lazy(() => import('@/pages/Finances'))
 const CareerPage = lazy(() => import('@/pages/Career'))
@@ -43,6 +44,7 @@ export function App() {
           <Route path="squad" element={<Squad />} />
           <Route path="tactics" element={<Tactics />} />
           <Route path="set-pieces" element={<SetPieces />} />
+          <Route path="scouting" element={<Scouting />} />
           <Route path="transfers" element={<Transfers />} />
           <Route path="finances" element={<Finances />} />
           <Route path="manager" element={<CareerPage />} />

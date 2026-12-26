@@ -14,7 +14,7 @@ import { Target } from '@/features/market/forms'
 import { call, useApi, useMeta, worldChanged } from '@/lib/api'
 import { date, money, words } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { Brief, Recruitment, Scout, ScoutReport } from '@/types/api'
+import type { Brief, Recruitment, Scout, PlayerReport } from '@/types/api'
 
 const fail = (e: Error) => toast.error(e.message)
 const PRIORITY: Record<Brief['priority'], [string, string]> = {
@@ -28,7 +28,7 @@ function describe(b: Brief, leagues: Recruitment['leagues']) {
   return `${b.positions.length ? b.positions.join(', ') : 'Any position'} in ${where}${age}${b.maxValue ? `, up to ${money(b.maxValue)}` : ''}`
 }
 
-const columns: Col<ScoutReport>[] = [
+const columns: Col<PlayerReport>[] = [
   { id: 'name', head: 'Player', value: p => p.name, ascending: true, cell: p => <span className="flex items-center gap-2.5"><Face id={p.id} name={p.name} size={30} /><span className="leading-tight"><PlayerLink id={p.id} className="font-semibold">{p.name}</PlayerLink><span className="block text-xs text-muted-foreground">{p.nationality}</span></span></span> },
   { id: 'verdict', head: 'Advice', title: 'What the scout recommends', value: p => p.match, align: 'left', cell: p => <span className={cn('font-semibold', VERDICT[p.verdict][1])}>{VERDICT[p.verdict][0]}</span> },
   { id: 'club', head: 'Club', value: p => p.club, ascending: true, cell: p => p.clubId ? <ClubLink id={p.clubId}>{p.club}</ClubLink> : <span className="text-good">Free agent</span> },
@@ -53,7 +53,7 @@ function Desk({ r }: { r: Recruitment }) {
   const rest = useMutation({ mutationFn: (id: number) => call('DELETE', `/careers/${c.id}/recruitment/scouts/${id}/assignment`), onSuccess: worldChanged, onError: fail })
   const drop = useMutation({ mutationFn: (id: number) => call('DELETE', `/careers/${c.id}/recruitment/reports/${id}`), onSuccess: worldChanged, onError: fail })
   const { mutate: remove } = drop
-  const table = useMemo<Col<ScoutReport>[]>(() => [...columns, { id: 'go', head: '', value: () => null, align: 'right', cell: p => <span className="flex justify-end gap-1"><Button size="sm" variant="secondary" onClick={() => setTarget(p.id)}>Approach</Button><Button size="icon-sm" variant="ghost" aria-label={`Remove the report on ${p.name}`} onClick={() => remove(p.id)}><X /></Button></span> }], [remove])
+  const table = useMemo<Col<PlayerReport>[]>(() => [...columns, { id: 'go', head: '', value: () => null, align: 'right', cell: p => <span className="flex justify-end gap-1"><Button size="sm" variant="secondary" onClick={() => setTarget(p.id)}>Approach</Button><Button size="icon-sm" variant="ghost" aria-label={`Remove the report on ${p.name}`} onClick={() => remove(p.id)}><X /></Button></span> }], [remove])
   const rows = r.reports.filter(p => shown === 'ALL' || p.verdict === shown)
   return <div className="flex flex-col gap-3">
     {r.scouts.length === 0 ? <Panel title="Scouts"><Empty>You have no scouts. Hire one under Staff.</Empty></Panel> : <ul className="grid gap-px border border-line bg-line lg:grid-cols-3">{r.scouts.map(s => <li key={s.id} className="flex flex-col gap-2 bg-card p-3.5">

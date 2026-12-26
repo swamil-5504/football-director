@@ -105,4 +105,32 @@ class ManagerIntegrationTest {
         assertEquals(1, db.queryForObject("select count(*) from manager where career_id = ? and club_id = ?", Integer.class, career, old));
         System.out.println("new job " + managers.job(c()));
     }
+
+    @Test @Order(9) void aDismissedManagerChoosesTheNextClub() {
+        var world = app.getBean(WorldService.class);
+        long old = c().clubId;
+        managers.dismiss(c(), 19, 8, new SplittableRandom(4));
+        var web = app.getBean(director.app.web.CareerController.class);
+        assertNotNull(web.get(career).get("dismissed"));
+        assertThrows(ApiException.class, () -> world.advance(career, WorldService.Step.DAY), "time waits for the choice");
+        var offers = managers.offers(c());
+        System.out.println("offers after a dismissal: " + offers);
+        assertTrue(offers.size() >= 3);
+        assertTrue(offers.stream().noneMatch(o -> ((Number) o.get("clubId")).longValue() == old));
+        long next = ((Number) offers.getLast().get("clubId")).longValue();
+        managers.accept(c(), next);
+        assertEquals(next, c().clubId);
+        assertNull(web.get(career).get("dismissed"));
+        assertEquals("DISMISSED", db.queryForObject("select reason from manager_history where career_id = ? and club_id = ? and manager_id is null order by id desc limit 1", String.class, career, old));
+        assertEquals(1, db.queryForObject("select count(*) from vacancy where career_id = ? and club_id = ?", Integer.class, career, old));
+        world.advance(career, WorldService.Step.DAY);
+        // Someone who is away cannot hold the others up: the best offer is taken for them.
+        managers.dismiss(c(), 18, 9, new SplittableRandom(5));
+        long best = ((Number) managers.offers(c()).getFirst().get("clubId")).longValue();
+        db.update("update seat set away = true where career_id = ?", career);
+        world.advance(career, WorldService.Step.DAY);
+        assertEquals(best, c().clubId);
+        db.update("update seat set away = false where career_id = ?", career);
+        assertEquals(0, db.queryForObject("select count(*) from (select club_id from manager where career_id = ? and club_id is not null group by club_id having count(*) > 1) x", Integer.class, career));
+    }
 }

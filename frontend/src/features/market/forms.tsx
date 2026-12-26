@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { selectClass } from '@/features/tactics/SlotEditor'
 import { post, useApi, worldChanged } from '@/lib/api'
-import { date, money, pct, words } from '@/lib/format'
+import { between, date, money, pct, words } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Answer, Assessment, Contract, Deal, LoanTerms, Offer, Renewal } from '@/types/api'
 
@@ -37,7 +37,7 @@ function TargetBody({ a, deal, close }: { a: Assessment; deal?: Deal; close: () 
   const bid = useMutation({ mutationFn: () => post(`/careers/${c.id}/market/bids`, { playerId: p.id, ...(free ? {} : kind === 'LOAN' ? { loan: l } : { offer: o }) }), onSuccess: async () => { await worldChanged(); toast.success(free ? `Talks with ${p.name} can begin` : 'Offer sent. The club answers after a day.'); close() }, onError: e => toast.error(e.message) })
   return <>
     <DialogHeader><div className="flex items-center gap-4"><Face id={p.id} name={p.name} size={74} /><div><DialogTitle className="text-3xl leading-tight">{p.name}</DialogTitle><DialogDescription>{p.age} years, {p.club}, contract until {date(p.contractUntil)}</DialogDescription><span className="mt-1 flex gap-1">{p.positions.split(',').map(x => <Pos key={x} value={x} />)}</span></div>
-      <span className="ml-auto pr-6 text-right"><span className="num block text-3xl font-bold">{Math.round(p.ability)}<span className="text-muted-foreground"> / {Math.round(p.potential)}</span></span><span className="text-xs text-muted-foreground">Ability / potential</span></span></div></DialogHeader>
+      <span className="ml-auto pr-6 text-right"><span className="num block text-3xl font-bold">{between(p.abilityRange)}<span className="text-muted-foreground"> / {between(p.potentialRange)}</span></span><span className="text-xs text-muted-foreground">Ability / potential</span></span></div></DialogHeader>
     {a.obstacle && <p className="border-l-4 border-bad bg-card px-3 py-2 text-sm">{a.obstacle}</p>}
     <div className="grid gap-4 sm:grid-cols-2">
       <dl className="grid grid-cols-[auto_1fr] content-start gap-x-5 gap-y-1.5 border border-line bg-card p-3 text-sm [&_dd]:text-right [&_dt]:text-muted-foreground">
