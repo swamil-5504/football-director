@@ -67,7 +67,9 @@ describe('tactics', () => {
   it('changes exactly the instruction that was clicked', async () => {
     const v = { mentality: 0, passing: 'MIXED', tempo: 3, width: 3, block: 'MID', pressing: 3, overlap: false } as TeamInstructions, change = vi.fn()
     show(<Instructions value={v} onChange={change} />)
+    await userEvent.click(screen.getByRole('tab', { name: 'Out of possession' }))
     await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Press from' })).getByRole('radio', { name: 'High press' })); expect(change).toHaveBeenLastCalledWith({ ...v, block: 'HIGH' })
+    await userEvent.click(screen.getByRole('tab', { name: 'In possession' }))
     await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Mentality' })).getByRole('radio', { name: 'Very bold' })); expect(change).toHaveBeenLastCalledWith({ ...v, mentality: 2 })
     await userEvent.click(screen.getByRole('switch', { name: 'Overlap' })); expect(change).toHaveBeenLastCalledWith({ ...v, overlap: true })
   })
