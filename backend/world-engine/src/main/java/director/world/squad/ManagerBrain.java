@@ -46,8 +46,8 @@ public final class ManagerBrain {
                     .outOfPossession(Block.MID, DefensiveLine.HIGH, 4, 3, false, false, Trap.NONE, Marking.MIXED, LineBehaviour.HOLD);
             case GEGENPRESS -> b.inPossession(Passing.MIXED, 4, 3, false, true).transition(OnLoss.COUNTER_PRESS, OnWin.COUNTER, Distribution.MIXED, true)
                     .outOfPossession(Block.HIGH, DefensiveLine.HIGH, 4, 3, true, false, Trap.OUTSIDE, Marking.MIXED, LineBehaviour.HOLD);
-            case COUNTER -> b.withMentality(-1).inPossession(Passing.MIXED, 4, 3, false, true).transition(OnLoss.REGROUP, OnWin.COUNTER, Distribution.MIXED, true)
-                    .outOfPossession(Block.LOW, DefensiveLine.DEEP, 2, 2, false, false, Trap.NONE, Marking.MIXED, LineBehaviour.HOLD);
+            case COUNTER -> b.inPossession(Passing.MIXED, 4, 3, false, true).transition(OnLoss.REGROUP, OnWin.COUNTER, Distribution.MIXED, true)
+                    .outOfPossession(Block.LOW, DefensiveLine.DEEP, 3, 2, false, false, Trap.NONE, Marking.MIXED, LineBehaviour.HOLD);
             case DIRECT -> b.inPossession(Passing.DIRECT, 4, 3, false, false).finalThird(false, true, false, false, Focus.BALANCED).transition(OnLoss.BALANCED, OnWin.COUNTER, Distribution.TARGET_FORWARD, false)
                     .outOfPossession(Block.MID, DefensiveLine.STANDARD, 3, 3, false, false, Trap.NONE, Marking.MIXED, LineBehaviour.HOLD);
             case WING_PLAY -> b.inPossession(Passing.MIXED, 3, 5, false, false).finalThird(false, true, true, false, Focus.BALANCED);

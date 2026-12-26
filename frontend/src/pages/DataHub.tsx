@@ -7,15 +7,16 @@ import { useClub } from '@/components/fixture'
 import { ClubLink, Crest, Face, PlayerLink, Pos, Rating } from '@/components/football'
 import { Empty, Load, Panel, Segmented } from '@/components/ui-kit'
 import { Input } from '@/components/ui/input'
+import { MyTeam } from '@/features/data/MyTeam'
 import { selectClass } from '@/features/tactics/SlotEditor'
 import { useApi, useMeta } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import type { CompetitionRow, PlayerSeason, TeamSeason } from '@/types/api'
 
 export default function DataHub() {
-  const c = useClub(), [chosen, setChosen] = useState<number | null>(null), [tab, setTab] = useState('Teams')
-  return <Load q={useApi<CompetitionRow[]>(`/competitions?careerId=${c.id}`)}>{list => { const k = list.find(x => x.id === chosen) ?? list.find(x => x.mine && x.type === 'LEAGUE') ?? list[0]; return <div className="flex flex-col gap-3"><div className="flex flex-wrap items-center gap-3"><h1 className="mr-3 text-3xl font-bold">Data Hub</h1><Segmented label="Subject" value={tab} onChange={setTab} options={['Teams', 'Players', 'Compare players'].map(v => ({ value: v, label: v }))} /><label className="ml-auto"><span className="sr-only">Competition</span><select className={cn(selectClass, 'w-52')} value={k.id} onChange={e => setChosen(Number(e.target.value))}>{list.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label></div>
-    {tab === 'Teams' ? <Teams season={k.seasonId} /> : <Players season={k.seasonId} compare={tab !== "Players"} />}</div> }}</Load>
+  const c = useClub(), [chosen, setChosen] = useState<number | null>(null), [tab, setTab] = useState('Your team')
+  return <Load q={useApi<CompetitionRow[]>(`/competitions?careerId=${c.id}`)}>{list => { const k = list.find(x => x.id === chosen) ?? list.find(x => x.mine && x.type === 'LEAGUE') ?? list[0]; return <div className="flex flex-col gap-3"><div className="flex flex-wrap items-center gap-3"><h1 className="mr-3 text-3xl font-bold">Data Hub</h1><Segmented label="Subject" value={tab} onChange={setTab} options={['Your team', 'Teams', 'Players', 'Compare players'].map(v => ({ value: v, label: v }))} />{tab !== 'Your team' && <label className="ml-auto"><span className="sr-only">Competition</span><select className={cn(selectClass, 'w-52')} value={k.id} onChange={e => setChosen(Number(e.target.value))}>{list.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}</div>
+    {tab === 'Your team' ? <MyTeam /> : tab === 'Teams' ? <Teams season={k.seasonId} /> : <Players season={k.seasonId} compare={tab !== "Players"} />}</div> }}</Load>
 }
 
 const T: [string, string, string, boolean?][] = [['goals', 'Goals', 'Goals'], ['xg', 'xG', 'Expected goals'], ['conceded', 'Against', 'Goals conceded', true], ['xga', 'xGA', 'Expected goals against', true], ['shots', 'Shots', 'Shots'], ['shotsOnTarget', 'On target', 'Shots on target'], ['possession', 'Poss %', 'Possession'], ['passAccuracy', 'Pass %', 'Pass completion'], ['progressivePasses', 'Prog passes', 'Progressive passes'], ['progressiveCarries', 'Prog carries', 'Progressive carries'], ['finalThirdEntries', 'Final third', 'Final-third entries'], ['boxEntries', 'Box', 'Box entries'], ['highTurnovers', 'High wins', 'High turnovers'], ['ppda', 'PPDA', 'Opponent passes per defensive action (lower is more pressing)', true], ['fieldTilt', 'Tilt %', 'Field tilt'], ['setPieceXg', 'Set-piece xG', 'Set-piece xG'], ['counterXg', 'Counter xG', 'Counterattack xG'], ['distanceKm', 'km', 'Distance covered']]

@@ -15,3 +15,9 @@ export const minute = (second: number, period: number) => { const m = Math.floor
 
 const lum = (hex: string) => { const [r, g, b] = [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
 export const ink = (hex: string) => (lum(hex) > 0.32 ? '#0a111d' : '#ffffff')
+
+const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+/** Whether two shirts could be confused on the pitch. Eyes are most sensitive to green, then red. */
+export const clashes = (a: string, b: string) => { const p = rgb(a), q = rgb(b); return Math.sqrt(2 * (p[0] - q[0]) ** 2 + 4 * (p[1] - q[1]) ** 2 + 3 * (p[2] - q[2]) ** 2) < 230 }
+/** Shirt colours for a match: the away team changes when its first colour is too close to the home team's. */
+export const kits = (f: { homePrimary: string; awayPrimary: string; awaySecondary: string }): [string, string] => [f.homePrimary, [f.awayPrimary, f.awaySecondary, '#f4f6fa', '#17213a'].find(k => !clashes(k, f.homePrimary)) ?? f.awayPrimary]

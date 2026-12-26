@@ -36,6 +36,8 @@ public final class TeamPlan {
     public final double tempo;
     /** Multiplier on the perceived cost of losing the ball. */
     public final double caution;
+    /** Metres the central striker of a deep, counterattacking team stays ahead of the block, ready for the first pass but no help in defence. */
+    private final double outlet;
     /** Own-frame ball x below which the team starts to press. */
     public final double engageX;
     /** 0-1 share of full sprint used when closing down. */
@@ -74,12 +76,13 @@ public final class TeamPlan {
         directness = switch (ti.passing()) { case SHORT -> -1; case MIXED -> 0; case DIRECT -> 1; } + .1 * ti.mentality();
         tempo = Math.clamp(.5 + .17 * (ti.tempo() - 3) + .03 * ti.mentality(), 0, 1);
         caution = 1 - .13 * ti.mentality();
-        engageX = switch (ti.block()) { case LOW -> 48; case MID -> 68; case HIGH -> 84; };
+        outlet = ti.onWin() != OnWin.COUNTER ? 0 : switch (ti.block()) { case LOW -> 12; case MID, HIGH -> 0; };
+        engageX = switch (ti.block()) { case LOW -> 52; case MID -> 68; case HIGH -> 84; };
         pressIntensity = .43 + .09 * ti.pressing();
         extraPressers = (ti.pressing() >= 4 ? 1 : 0) + (ti.triggerPress() ? 1 : 0);
         markingPull = switch (ti.marking()) { case ZONAL -> .3; case MIXED -> .5; case MAN -> .85; };
         counterPressSeconds = switch (ti.onLoss()) { case COUNTER_PRESS -> 6; case BALANCED -> 2.5; case REGROUP -> 0; };
-        counterSeconds = switch (ti.onWin()) { case COUNTER -> 9; case BALANCED -> 4.5; case HOLD_SHAPE -> 0; };
+        counterSeconds = switch (ti.onWin()) { case COUNTER -> 8.5; case BALANCED -> 6.5; case HOLD_SHAPE -> 0; };
         double behaviour = switch (ti.lineBehaviour()) { case HOLD -> 0; case STEP_UP -> 3; case DROP_OFF -> -3; };
         lineMax = switch (ti.line()) { case DEEP -> 31; case STANDARD -> 40; case HIGH -> 47; } + behaviour + ti.mentality();
         lineGap = switch (ti.line()) { case DEEP -> 24; case STANDARD -> 19; case HIGH -> 16; } - behaviour * .5;
@@ -123,7 +126,7 @@ public final class TeamPlan {
                 double go = tactic.slots().get(i).duty() == Duty.ATTACK ? 6 : 0;
                 yield Math.clamp(back + d * (front - back) + r.attackDepth() * .4 + go + r.runs() * 6, 8, 99);
             }
-            case DEFEND -> Math.clamp(defensiveLine(bx) + Math.max(0, d) * block(bx) + r.defendDepth() * Math.clamp(bx / 40, .2, 1), 4, 80);
+            case DEFEND -> Math.clamp(defensiveLine(bx) + Math.max(0, d) * block(bx) + r.defendDepth() * Math.clamp(bx / 40, .2, 1) + (d > .8 && side[i] == 0 ? outlet : 0), 4, 80);
             case HIGH_PRESS -> Math.clamp(defensiveLine(bx) + Math.max(0, d) * (Math.max(bx - 4 - defensiveLine(bx), 30)) + r.defendDepth(), 6, 96);
         };
     }

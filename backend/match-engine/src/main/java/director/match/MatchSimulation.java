@@ -43,7 +43,7 @@ public final class MatchSimulation {
         final List<Agent> on = new ArrayList<>(), all = new ArrayList<>();
         final List<MatchPlayer> bench;
         int subs, windows, goals, lastSubMinute = -99, baseMentality;
-        double wonBallAt = -99, lostBallAt = -99, familiarity, unsettled;
+        double wonBallAt = -99, wonBallX = 50, lostBallAt = -99, familiarity, unsettled;
 
         Team(TeamSheet s, int side) {
             sheet = s;
@@ -307,8 +307,11 @@ public final class MatchSimulation {
 
     // ------------------------------------------------------------------ movement
 
+    /** Whether the team is still breaking after winning the ball. A break from deep has further to go, so it lasts longer. */
+    private boolean breaking(Team t) { return now - t.wonBallAt < t.plan.counterSeconds * (1 + Math.clamp((45 - t.wonBallX) / 45, 0, 1)); }
+
     private Phase attackPhase(Team t, double bx) {
-        if (now - t.wonBallAt < t.plan.counterSeconds && bx > 22 && bx < 85) return Phase.COUNTER;
+        if (breaking(t) && bx > 8 && bx < 85) return Phase.COUNTER;
         return bx < 38 ? Phase.BUILD_UP : Phase.ATTACK;
     }
 
@@ -335,7 +338,7 @@ public final class MatchSimulation {
             if (ph == Phase.COUNTER) {
                 x = t.plan.targetX(a.slot, Phase.COUNTER, bx);
                 y = t.plan.targetY(a.slot, Phase.COUNTER, bx, by);
-                effort = .78 - .25 * a.lapse(Execution::transition);
+                effort = (fx(s, a.x) > bx - 8 ? .88 : .7) - .25 * a.lapse(Execution::transition);
             } else {
                 x = lerp(t.plan.targetX(a.slot, Phase.BUILD_UP, bx), t.plan.targetX(a.slot, Phase.ATTACK, bx), blend);
                 y = lerp(t.plan.targetY(a.slot, Phase.BUILD_UP, bx, by), t.plan.targetY(a.slot, Phase.ATTACK, bx, by), blend);
@@ -449,7 +452,9 @@ public final class MatchSimulation {
                 boolean trigger = plan.ti.triggerPress() && (by < 11 || by > 57 || flight != null && flight.pressure > .4);
                 // Teams hunt in twos and threes high up; closer to their own goal a second man leaving the block opens a hole.
                 n = 1;
-                if (bx > 48) n += (plan.ti.pressing() >= 4 ? 1 : 0) + (trigger ? 1 : 0) + (counterPress && plan.counterPressSeconds > 3 ? 1 : 0);
+                // The touchline is an extra defender: an ordinary press doubles up there, an intense one everywhere.
+                boolean wide = by < 18 || by > 50;
+                if (bx > 48) n += (plan.ti.pressing() >= 4 || plan.ti.pressing() == 3 && wide ? 1 : 0) + (trigger ? 1 : 0) + (counterPress && plan.counterPressSeconds > 3 ? 1 : 0);
                 if (bx < 25) n = Math.max(n, 2);
                 n = Math.min(n, 3);
             }
@@ -470,14 +475,14 @@ public final class MatchSimulation {
                 double go = Math.clamp(plan.pressIntensity + .07 * role.press() + .04 * a.z(WORK_RATE) + (bx < 38 ? .35 : 0) + (counterPress ? .15 : 0) - .35 * a.lapse(Execution::pressing), .4, 1);
                 double ox = fxInv(s, 0) - cx, oy = 34 - cy, od = Math.max(1, dist(ox, oy));
                 double stand = 1.5 - .1 * a.z(AGGRESSION);
-                go(a, cx + ox / od * stand, cy + oy / od * stand, go, dt);
+                go(a, cx + ox / od * stand, cy + oy / od * stand, go, dt, true);
                 continue;
             }
             if (idx > 0) {
                 // Supporting pressers block the nearest outlets rather than all chasing the ball.
                 Agent out = outlet(1 - s, gx, gy, idx);
                 if (out != null) {
-                    go(a, lerp(gx, out.x, .72), lerp(gy, out.y, .72), Math.min(1, plan.pressIntensity + .05), dt);
+                    go(a, lerp(gx, out.x, .72), lerp(gy, out.y, .72), Math.min(1, plan.pressIntensity + .05), dt, true);
                     continue;
                 }
             }
@@ -573,10 +578,13 @@ public final class MatchSimulation {
     }
 
     /** Moves towards a point. Effort is the share of top speed used when far away. */
-    private void go(Agent a, double tx, double ty, double effort, double dt) {
+    private void go(Agent a, double tx, double ty, double effort, double dt) { go(a, tx, ty, effort, dt, false); }
+
+    /** @param chase closing down an opponent, which is done at the chosen effort instead of easing into place */
+    private void go(Agent a, double tx, double ty, double effort, double dt, boolean chase) {
         double dx = tx - a.x, dy = ty - a.y, d = dist(dx, dy);
         // Small corrections are walked and nobody chases the last metre of a position: this is what keeps distances human.
-        double share = effort >= .8 ? effort : d < 1.6 ? 0 : Math.min(effort, .06 + d * .028);
+        double share = effort >= .8 ? effort : chase ? Math.min(effort, .25 + d * .09) : d < 1.6 ? 0 : Math.min(effort, .06 + d * .028);
         if (a.beatenUntil > now) share *= .35;
         double v = a.topSpeed * share * (share > .6 && a.vx * dx + a.vy * dy < 4 ? a.quickness : 1);
         if (env != null) v *= 1 - env.slip(a.z(BALANCE));
@@ -604,7 +612,7 @@ public final class MatchSimulation {
 
     private void carry(Agent a, Team t, double dt) {
         if (!carrying) { go(a, a.x, a.y, .1, dt); return; }
-        double pace = now - t.wonBallAt < t.plan.counterSeconds ? .75 : .55 + .1 * t.plan.tempo;
+        double pace = breaking(t) ? .75 : .55 + .1 * t.plan.tempo;
         go(a, carryX, carryY, pace, dt);
         a.x = Math.clamp(a.x, .5, L - .5);
         a.y = Math.clamp(a.y, .5, W - .5);
@@ -621,14 +629,14 @@ public final class MatchSimulation {
             if (dist > 2.1) continue;
             Team dt = team[d.side];
             boolean hard = dt.plan.slot(d.slot).instructions().contains(PlayerInstruction.TACKLE_HARDER);
-            double hazard = .17 + .010 * dt.plan.ti.pressing() + .03 * d.z(AGGRESSION) + (hard ? .12 : 0) - (d.yellows > 0 ? .08 : 0) - (carrying ? .06 : 0);
+            double hazard = .135 + .010 * dt.plan.ti.pressing() + .03 * d.z(AGGRESSION) + (hard ? .12 : 0) - (d.yellows > 0 ? .08 : 0) - (carrying ? .06 : 0);
             if (!hit(hazard * DT)) continue;
             double zd = .45 * d.z(TACKLING) + .2 * d.z(ANTICIPATION) + .15 * d.z(STRENGTH) + .1 * d.z(DEFENSIVE_AWARENESS) + .1 * d.z(AGILITY);
             double za = .4 * a.z(DRIBBLING) + .15 * a.z(BALANCE) + .15 * a.z(AGILITY) + .15 * a.z(FIRST_TOUCH) + .15 * a.z(STRENGTH);
             if (carrying) za += .1 * a.z(ACCELERATION);
             double nearGoal = fx(a.side, a.x);
             boolean box = nearGoal > 88.5 && Math.abs(a.y - 34) < 20.2;
-            double foul = (.215 + .025 * d.z(AGGRESSION) - .03 * zd + (hard ? .07 : 0)) * ctx.strictness() * (box ? .09 : 1) * (d.side == 0 && !ctx.neutralVenue() ? .95 : 1);
+            double foul = (.17 + .025 * d.z(AGGRESSION) - .03 * zd + (hard ? .07 : 0)) * ctx.strictness() * (box ? .09 : 1) * (d.side == 0 && !ctx.neutralVenue() ? .95 : 1);
             if (officials != null) {
                 Boolean stopped = judge(d, a, box, foul / ctx.strictness() / (d.side == 0 && !ctx.neutralVenue() ? .95 : 1));
                 if (stopped != null) return stopped;
@@ -756,7 +764,7 @@ public final class MatchSimulation {
         TeamInstructions ti = t.plan.ti;
         RoleProfile role = t.plan.role(a.slot);
         double ax = fx(s, a.x), ay = fy(s, a.y), pr = pressureOn(a);
-        boolean counter = now - t.wonBallAt < t.plan.counterSeconds;
+        boolean counter = breaking(t);
         double line = offsideLine(s);
         double judgement = .6 * a.z(DECISIONS) + .4 * a.z(VISION);
         double temp = .0030 * (1.25 - .18 * Math.clamp(judgement, -2, 2)) * (1 + .5 * pr * (1 - .25 * Math.clamp(a.z(COMPOSURE), -2, 2)));
@@ -853,7 +861,7 @@ public final class MatchSimulation {
         if (dGoal < 34 && !forcedShort) {
             double xg = shotXg(a, false, pr);
             double skill = dGoal > 19 ? a.z(LONG_SHOTS) : a.z(FINISHING);
-            double u = xg * (1.02 + .06 * skill) + .029 + .0065 * role.shoot() - (dGoal > 18 ? ti.workBallIntoBox() ? .013 : 0 : 0) - Math.max(0, dGoal - 24) * .0018;
+            double u = xg * (1.02 + .06 * skill) + .024 + .0065 * role.shoot() - (dGoal > 18 ? ti.workBallIntoBox() ? .013 : 0 : 0) - Math.max(0, dGoal - 24) * .0018;
             u += gauss(noise) - temp * Math.log(-Math.log(rnd() + 1e-12)) * .55;
             if (u > best) { best = u; bestType = 3; }
         }
@@ -1108,7 +1116,7 @@ public final class MatchSimulation {
         carrying = false;
         Team t = team[a.side];
         double pr = pressureOn(a);
-        boolean counter = now - t.wonBallAt < t.plan.counterSeconds;
+        boolean counter = breaking(t);
         double hold = (.35 + 1.75 * (1 - t.plan.tempo)) * (.6 + rnd() * .8) * (1 - .3 * pr) * (counter ? .55 : 1);
         if (a.keeper()) hold = t.plan.ti.distributeQuickly() ? 1.5 : 4 + rnd() * 4;
         if (fx(a.side, a.x) > 86) hold *= .5;
@@ -1118,7 +1126,7 @@ public final class MatchSimulation {
     /** A change (or continuation) of possession by winning the ball. */
     private void take(Agent a, String how) {
         boolean turnover = a.side != poss;
-        if (turnover) { team[a.side].wonBallAt = now; team[1 - a.side].lostBallAt = now; assister = null; chance = Chance.OPEN_PLAY; chanceUntil = 0; }
+        if (turnover) { team[a.side].wonBallAt = now; team[a.side].wonBallX = fx(a.side, a.x); team[1 - a.side].lostBallAt = now; assister = null; chance = Chance.OPEN_PLAY; chanceUntil = 0; }
         own(a);
         if (turnover && !how.equals("claim")) emit(EventType.RECOVERY, Outcome.SUCCESS, a, null, a.x, a.y, how);
     }

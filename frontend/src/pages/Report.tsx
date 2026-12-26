@@ -10,7 +10,8 @@ import { Empty, Load, Panel, Segmented, Versus } from '@/components/ui-kit'
 import { Commentary, DefensiveMap, HeatMap, Momentum, PassNetwork, ShotMap } from '@/features/match/maps'
 import { useApi } from '@/lib/api'
 import { longDate, stageName, surname, words } from '@/lib/format'
-import type { Report as R } from '@/types/api'
+import { MOVES } from '@/features/match/moves'
+import type { Report as R, ScoutReview } from '@/types/api'
 
 export default function Report() {
   const { fixtureId } = useParams()
@@ -50,6 +51,7 @@ function View({ r }: { r: R }) {
       <div className="flex flex-wrap items-center justify-between gap-2"><Segmented label="Report section" value={tab} onChange={setTab} options={tabs.map(v => ({ value: v, label: v }))} />{tab !== 'Overview' && tab !== 'Commentary' && who2}</div>
       {tab === 'Overview' && <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(340px,1fr)]"><div className="flex flex-col gap-3">
         {r.insights && <Panel title={r.homeGoals === r.awayGoals ? 'Why the match ended level' : (r.homeGoals! > r.awayGoals!) === (r.mySide === 0) ? `Why ${c.club} won` : `Why ${c.club} lost`} flush>{r.insights.length ? <ul>{r.insights.map(i => { const Icon = i.tone === 'GOOD' ? TrendingUp : i.tone === 'BAD' ? TrendingDown : Minus; return <li key={i.title} className="flex gap-3 border-b border-line/60 px-3 py-2.5"><Icon aria-label={i.tone === 'GOOD' ? 'Helped' : i.tone === 'BAD' ? 'Hurt' : 'Neutral'} className={'mt-0.5 size-5 shrink-0 ' + (i.tone === 'GOOD' ? 'text-good' : i.tone === 'BAD' ? 'text-bad' : 'text-muted-foreground')} /><div><h3 className="text-[17px] font-semibold leading-snug">{i.title}</h3><p className="max-w-[80ch] text-sm text-[#c4cede]">{i.text}</p></div></li> })}</ul> : <Empty>No single factor stood out in this match.</Empty>}</Panel>}
+        {r.insights && (r.mySide ?? -1) >= 0 && <PlanReview id={r.id} />}
         {r.timeline && <Panel title="Expected goals over time"><Chart option={line} height={230} label={`Expected goals: ${r.home} ${h.xg.toFixed(2)}, ${r.away} ${a.xg.toFixed(2)}`} /></Panel>}
         {r.shots && <Panel title="Shots"><ShotMap shots={r.shots} name={name} /></Panel>}
         {r.momentum && <Panel title="Momentum"><Momentum values={r.momentum} home={r.home} away={r.away} /></Panel>}
@@ -72,4 +74,13 @@ function View({ r }: { r: R }) {
       {tab === 'Commentary' && r.commentary && <Panel flush title={<Segmented label="Detail" value={level} onChange={setLevel} options={[{ value: 'KEY', label: 'Key moments' }, { value: 'HIGHLIGHT', label: 'Highlights' }, { value: 'DETAIL', label: 'Everything' }]} />}><div className="max-h-[75dvh] overflow-y-auto"><Commentary lines={r.commentary} names={[r.home, r.away]} level={level} /></div></Panel>}
     </>}
   </div>
+}
+
+/** What the scouts and the match plan got right. Nothing is shown when there was neither. */
+function PlanReview({ id }: { id: number }) {
+  const c = useClub(), v = useApi<ScoutReview>(`/careers/${c.id}/scouting/${id}/review`).data?.review
+  if (!v || (!v.moves.length && !v.findings.length)) return null
+  return <Panel title="Did the preparation work?" flush><p className="border-b border-line px-3 py-2 text-sm">{v.summary}</p>
+    <ul>{v.moves.map(m => <li key={m.move} className="flex gap-3 border-b border-line/60 px-3 py-2 text-sm"><span className={'num w-20 shrink-0 text-base font-semibold ' + (m.helped === null ? 'text-muted-foreground' : m.helped ? 'text-good' : 'text-bad')}>{m.helped === null ? 'Unclear' : m.helped ? 'Helped' : 'No help'}</span><span><b className="font-medium">{MOVES[m.move]?.[0]}</b><span className="block text-xs text-muted-foreground">{m.result}</span></span></li>)}
+      {v.findings.map(x => <li key={x.finding.measure + String(x.finding.high)} className="flex gap-3 border-b border-line/60 px-3 py-2 text-sm"><span className={'num w-20 shrink-0 text-base font-semibold ' + (x.verdict === 'RIGHT' ? 'text-good' : x.verdict === 'WRONG' ? 'text-bad' : 'text-muted-foreground')}>{x.verdict === 'RIGHT' ? 'Right' : x.verdict === 'WRONG' ? 'Wrong' : 'Unclear'}</span><span>{x.finding.text}<span className="block text-xs text-muted-foreground">{x.actual}</span></span></li>)}</ul></Panel>
 }
