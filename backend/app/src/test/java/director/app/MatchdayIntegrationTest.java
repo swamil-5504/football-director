@@ -83,7 +83,8 @@ class MatchdayIntegrationTest {
         live.finish(career);
         var o = db.queryForMap("select occasion->>'referee' r, (occasion->>'attendance')::int att, (occasion->>'capacity')::int cap, jsonb_array_length(occasion->'decisions'->'addedMinutes') halves, (occasion->'decisions'->'yellows'->>0)::int + (occasion->'decisions'->'yellows'->>1)::int yellows, (select count(*) from match_event e where e.fixture_id = d.fixture_id and type = 'YELLOW_CARD') shown from match_detail d where fixture_id = ?", f);
         System.out.println("stored occasion " + o);
-        assertEquals(p.context(), app.getBean(MatchdayService.class).prepare(c(), List.of(fixture), true).getFirst().context(), "the occasion is the same after the result is known");
+        // Supporters react to the result, so only what was stored counts, not a new calculation.
+        assertEquals(p.context().environment(), app.getBean(Json.class).read(db.queryForObject("select (occasion->'conditions')::text from match_detail where fixture_id = ?", String.class, f), Environment.class), "the report shows the conditions the match was played in");
         assertEquals(p.context().officials().referee().name(), o.get("r"));
         assertTrue((int) o.get("att") <= (int) o.get("cap") && (int) o.get("halves") >= 2);
         assertEquals(((Number) o.get("shown")).intValue(), o.get("yellows"));

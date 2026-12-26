@@ -63,6 +63,18 @@ public class ScoutingService {
         return Scout.write(seen, norms(c, now), quality(c), reputation(c.clubId) > level + 2, now, c.seed * 17 + f.id());
     }
 
+    /** What a rival's staff can tell about the user's team before a match, with the quality of their own analysts. */
+    Scout.Report seenByRivals(Career c, FixtureRow f, long rival) {
+        long me = c.clubId;
+        double level = reputation(me);
+        Map<Long, Double> all = new HashMap<>();
+        db.query("select id, reputation from club", rs -> { all.put(rs.getLong(1), rs.getDouble(2)); });
+        LocalDate day = f.matchDate();
+        var seen = matches(c, day, "f.match_date > ? and (f.home_id = ? or f.away_id = ?)", day.minusDays(200), me, me).stream().map(m -> new Scout.Seen(m.date, m.of(me), all.get(m.home == me ? m.away : m.home) - level)).toList();
+        if (seen.size() < 4) return new Scout.Report(seen.size(), null, null, List.of(), List.of(), List.of());
+        return Scout.write(seen, norms(c, day), TrainingService.staff(reputation(rival)).getFirst().tactical(), reputation(rival) > level + 2, day, c.seed * 19 + f.id());
+    }
+
     // ------------------------------------------------------------------ before the match
 
     /** @param strengths and weaknesses come from this season's matches, compared with players in the same position */

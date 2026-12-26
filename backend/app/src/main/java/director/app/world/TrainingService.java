@@ -33,7 +33,6 @@ public class TrainingService {
     /** Knowledge of a player who has never worked on the tactic. */
     private static final double STRANGER = .3;
     /** Knowledge of a settled squad under a manager whose training is not simulated day by day. */
-    private static final double SETTLED = .8;
     private static final int HORIZON = 7;
 
     private final JdbcTemplate db;
@@ -160,7 +159,7 @@ public class TrainingService {
             var o = TrainingGround.day(m.trainee, sessions, minutes.getOrDefault(m.trainee.id(), 0), m.state.planned(), club, rng);
             bonding += o.bonding();
             Injuries hurt = o.injuredIn() == null || m.trainee.injured() ? null : Injuries.pick(rng, c.today);
-            if (hurt != null) news.add(c, "INJURY", m.name + " injured in training", hurt.name() + " during " + words(o.injuredIn()) + ". Expected back " + NewsService.day(hurt.until()) + ".", null);
+            if (hurt != null) news.add(c, "INJURY", m.name + " injured in training", hurt.name() + " during " + words(o.injuredIn()) + ". Expected back " + NewsService.day(hurt.until()) + ".", null, "player:" + m.trainee.id());
             rows.add(row(c, m, o.player(), hurt, o.player().workload().condition()));
             knowledge.add(new Object[]{t.id, m.trainee.id(), json.write(o.player().understanding().asMap())});
             log.add(new Object[]{c.id, day, m.trainee.id(), o.attended(), o.load(), o.player().workload().readiness(), hurt == null ? null : o.injuredIn().name()});
@@ -322,7 +321,8 @@ public class TrainingService {
     }
 
     /** Other clubs are judged by the same rules, so a demanding plan also costs an AI manager whose players cannot follow it. */
-    public Map<Long, Execution> rivalExecution(Tactic t, List<SquadPlayer> starters, List<SquadPlayer> bench) { return execution(Map.of(), SETTLED, Map.of(), t, starters, bench); }
+    /** @param known how well the squad understands its manager, .8 once settled */
+    public Map<Long, Execution> rivalExecution(Tactic t, List<SquadPlayer> starters, List<SquadPlayer> bench, double known) { return execution(Map.of(), known, Map.of(), t, starters, bench); }
 
     private static Map<Long, Execution> execution(Map<Long, Understanding> known, double otherwise, Map<Long, Mind> minds, Tactic t, List<SquadPlayer> starters, List<SquadPlayer> bench) {
         Long[] xi = starters.stream().map(SquadPlayer::id).toArray(Long[]::new);

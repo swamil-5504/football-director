@@ -1,0 +1,108 @@
+package director.app;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import director.app.match.*;
+import director.app.model.*;
+import director.app.web.TacticController;
+import director.app.world.*;
+import director.domain.*;
+
+import org.junit.jupiter.api.*;
+import org.springframework.boot.SpringApplication;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.time.LocalDate;
+import java.util.*;
+
+/** AI managers in a real autumn: who they are, how they prepare for the user, and how they lose and find jobs. */
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class ManagerIntegrationTest {
+    static ConfigurableApplicationContext app;
+    static JdbcTemplate db;
+    static ManagerService managers;
+    static long career;
+
+    @BeforeAll static void start() {
+        app = SpringApplication.run(DirectorApplication.class, "--spring.datasource.url=" + TestDb.fresh("football_test_managers"), "--server.port=0");
+        db = app.getBean(JdbcTemplate.class);
+        managers = app.getBean(ManagerService.class);
+        career = app.getBean(CareerService.class).create("Managers", "Test", "England", "BALANCED", db.queryForObject("select id from club where code = 'ARS'", Long.class), 5L).id;
+    }
+
+    @AfterAll static void stop() { if (app != null) app.close(); }
+
+    static Career c() { return app.getBean(CareerService.class).get(career); }
+    static Long next(WorldService.Step s) { return app.getBean(WorldService.class).advance(career, s).userFixture(); }
+
+    @Test @Order(1) void managersDifferAndShowIt() {
+        var all = managers.managers(c());
+        long employed = all.stream().filter(m -> m.clubId() != null).count();
+        assertEquals(db.queryForObject("select count(*) from club_state where career_id = ?", Integer.class, career) - 1, employed, "every club but the user's");
+        all.stream().limit(3).forEach(m -> System.out.println("manager " + m.name() + ", " + m.club() + ", " + m.reputation() + ": " + m.style()));
+        var ids = db.queryForList("select f.id from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.home_id <> ? and f.away_id <> ? order by f.match_date, f.id limit 38", Long.class, career, c().clubId, c().clubId);
+        var p = app.getBean(MatchdayService.class).prepare(c(), ids.stream().map(app.getBean(ResultService.class)::fixture).toList(), true);
+        Map<String, Integer> shapes = new TreeMap<>();
+        p.forEach(x -> { shapes.merge(x.home().tactic().formation(), 1, Integer::sum); shapes.merge(x.away().tactic().formation(), 1, Integer::sum); });
+        System.out.println("formations " + shapes);
+        assertTrue(shapes.size() >= 5);
+        assertEquals(p.getFirst().home().tactic(), app.getBean(MatchdayService.class).prepare(c(), List.of(p.getFirst().fixture()), true).getFirst().home().tactic());
+        System.out.println("own job " + managers.job(c()));
+    }
+
+    @Test @Order(2) void rivalsPrepareOnlyWithEvidence() {
+        // Attack down the right in every match and see who notices.
+        var api = app.getBean(TacticController.class);
+        var t = api.list(career).stream().filter(TacticController.View::active).findFirst().orElseThrow();
+        TeamInstructions i = t.tactic().instructions();
+        var right = t.tactic().with(i.finalThird(i.workBallIntoBox(), i.earlyCrosses(), i.overlap(), i.underlap(), TeamInstructions.Focus.RIGHT));
+        api.update(career, t.id(), new TacticController.Save(t.name(), right, Arrays.asList(t.starters()), Arrays.asList(t.bench())));
+        int changed = 0, played = 0;
+        for (Long f = next(WorldService.Step.NEXT_MATCH); c().today.isBefore(LocalDate.of(2026, 11, 25)); f = next(WorldService.Step.NEXT_MATCH)) {
+            long id = f;
+            assertThrows(ApiException.class, () -> managers.rivalPlan(c(), app.getBean(ResultService.class).fixture(id)), "secret before the match");
+            app.getBean(LiveMatchService.class).instant(career, f);
+            var plan = managers.rivalPlan(c(), app.getBean(ResultService.class).fixture(f));
+            if (played++ < 4) assertTrue(plan.changes().isEmpty(), "too early to know anything");
+            if (!plan.changes().isEmpty()) { changed++; System.out.println("rival plan after " + plan.matchesWatched() + " matches, " + plan.manager() + ": " + plan.changes()); }
+        }
+        System.out.println(played + " matches, " + changed + " rivals prepared something special");
+        assertTrue(changed >= 1 && changed < played - 3, "some managers adapt, others do not");
+    }
+
+    @Test @Order(3) void clubsReplaceManagersWithinReason() {
+        db.queryForList("select title, body from news where career_id = ? and kind in ('MANAGER', 'BOARD') order by id limit 14", career).forEach(x -> System.out.println("news " + x));
+        int gone = db.queryForObject("select count(*) from manager_history where career_id = ? and reason = 'DISMISSED'", Integer.class, career);
+        System.out.println("dismissals until late November: " + gone);
+        assertTrue(gone <= 16, "no wave of dismissals");
+        // The board of the weakest performer has seen enough.
+        db.update("update manager set pressure = 1, since = date '2025-07-01' where id = (select m.id from manager m join club_state s on s.career_id = m.career_id and s.club_id = m.club_id where m.career_id = ? order by m.pressure desc limit 1)", career);
+        Set<Long> before = new HashSet<>(db.queryForList("select id from manager where career_id = ? and pressure = 1", Long.class, career));
+        while (c().today.isBefore(LocalDate.of(2027, 1, 25))) { Long f = next(WorldService.Step.WEEK); if (f != null) app.getBean(LiveMatchService.class).instant(career, f); }
+        assertTrue(db.queryForObject("select count(*) from manager_history where career_id = ? and reason = 'DISMISSED'", Integer.class, career) >= 1);
+        System.out.println("under most pressure: " + before + ", history " + db.queryForList("select reason, count(*) from manager_history where career_id = ? group by 1", career));
+        assertEquals(0, db.queryForObject("select count(*) from club_state s where s.career_id = ? and s.club_id <> ? and not exists (select 1 from manager m where m.career_id = s.career_id and m.club_id = s.club_id) and not exists (select 1 from vacancy v where v.career_id = s.career_id and v.club_id = s.club_id)", Integer.class, career, c().clubId), "every club has a manager or is looking for one");
+        assertEquals(0, db.queryForObject("select count(*) from vacancy where career_id = ? and fill_on < ?", Integer.class, career, c().today), "vacancies are filled in time");
+        assertEquals(0, db.queryForObject("select count(*) from club_state s join manager m on m.career_id = s.career_id and m.club_id = s.club_id where s.career_id = ? and s.philosophy <> m.convictions->>'philosophy'", Integer.class, career), "clubs play their manager's football");
+    }
+
+    @Test @Order(4) void theUserCanChangeClubs() {
+        long old = c().clubId, wanted = db.queryForObject("select club_id from club_state s join club k on k.id = s.club_id where career_id = ? and club_id <> ? order by k.reputation desc limit 1", Long.class, career, old), modest = db.queryForObject("select k.id from club k join club_state s on s.club_id = k.id and s.career_id = ? where k.country = 'England' and k.id <> ? order by k.reputation limit 1", Long.class, career, old);
+        for (long k : List.of(wanted, modest)) { db.update("update manager set club_id = null where career_id = ? and club_id = ?", career, k); db.update("insert into vacancy (career_id, club_id, since, fill_on) values (?,?,?,?) on conflict do nothing", career, k, c().today, c().today.plusDays(10)); }
+        db.update("update career set manager_reputation = 66, board_pressure = 0.3 where id = ?", career);
+        assertFalse(managers.apply(c(), wanted).offered());
+        assertThrows(ApiException.class, () -> managers.accept(c(), wanted));
+        assertTrue(managers.apply(c(), modest).offered());
+        managers.accept(c(), modest);
+        assertEquals(modest, c().clubId);
+        assertEquals(1, db.queryForObject("select count(*) from vacancy where career_id = ? and club_id = ?", Integer.class, career, old), "the old club looks for a successor");
+        long f = next(WorldService.Step.NEXT_MATCH);
+        app.getBean(LiveMatchService.class).instant(career, f);
+        assertTrue(app.getBean(PeopleService.class).view(c()).players().size() >= 18);
+        assertTrue(app.getBean(MarketService.class).view(c()).wages() > 0);
+        while (c().today.isBefore(LocalDate.of(2027, 2, 24))) { Long g = next(WorldService.Step.WEEK); if (g != null) app.getBean(LiveMatchService.class).instant(career, g); }
+        assertEquals(1, db.queryForObject("select count(*) from manager where career_id = ? and club_id = ?", Integer.class, career, old));
+        System.out.println("new job " + managers.job(c()));
+    }
+}

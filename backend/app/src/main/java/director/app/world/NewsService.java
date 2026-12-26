@@ -17,7 +17,9 @@ public class NewsService {
 
     public NewsService(NewsItems items) { this.items = items; }
 
-    public void add(Career c, String kind, String title, String body, Long fixtureId) {
+    public void add(Career c, String kind, String title, String body, Long fixtureId) { add(c, kind, title, body, fixtureId, fixtureId == null ? "season:" + c.seasonYear : "fixture:" + fixtureId); }
+
+    public void add(Career c, String kind, String title, String body, Long fixtureId, String source) {
         News n = new News();
         n.careerId = c.id;
         n.newsDate = c.today;
@@ -25,6 +27,7 @@ public class NewsService {
         n.title = title;
         n.body = body;
         n.fixtureId = fixtureId;
+        n.source = source;
         items.save(n);
     }
 }

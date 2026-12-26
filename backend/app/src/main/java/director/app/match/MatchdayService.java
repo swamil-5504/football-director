@@ -33,10 +33,12 @@ public class MatchdayService {
     private final ScoutingService scouting;
     private final SetPieceService setPieces;
     private final OccasionService occasions;
+    private final ManagerService managers;
+    private final MediaService media;
     private final Json json;
 
-    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, TrainingService training, PeopleService people, ScoutingService scouting, SetPieceService setPieces, OccasionService occasions, Json json) {
-        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.training = training; this.people = people; this.scouting = scouting; this.setPieces = setPieces; this.occasions = occasions; this.json = json;
+    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, TrainingService training, PeopleService people, ScoutingService scouting, SetPieceService setPieces, OccasionService occasions, ManagerService managers, MediaService media, Json json) {
+        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.training = training; this.people = people; this.scouting = scouting; this.setPieces = setPieces; this.occasions = occasions; this.managers = managers; this.media = media; this.json = json;
     }
 
     /** Everything needed to play one match, independent of the database. */
@@ -51,40 +53,40 @@ public class MatchdayService {
         Map<Long, List<SquadPlayer>> all = squads.squads(c.id, ids, c.today);
         Map<Long, String> names = new HashMap<>();
         for (Club k : clubs.findAllById(ids)) names.put(k.id, k.name);
-        Map<Long, String> philosophies = new HashMap<>();
-        db.query("select club_id, philosophy from club_state where career_id = ?", rs -> { philosophies.put(rs.getLong(1), rs.getString(2)); }, c.id);
+        var bench = managers.bench(c, ids);
         Map<Long, Integer> tiers = new HashMap<>();
         List<Prepared> out = new ArrayList<>();
         for (FixtureRow f : fixtures) {
-            Side h = side(c, f.homeId(), all.get(f.homeId()), philosophies), a = side(c, f.awayId(), all.get(f.awayId()), philosophies);
-            out.add(new Prepared(f, sheet(c, f, f.homeId(), names, h, a, true, assistant), sheet(c, f, f.awayId(), names, a, h, false, assistant), context(c, f)));
+            var day = context(c, f);
+            Side h = side(c, f.homeId(), all.get(f.homeId()), bench, day.importance()), a = side(c, f.awayId(), all.get(f.awayId()), bench, day.importance());
+            out.add(new Prepared(f, sheet(c, f, f.homeId(), names, h, a, true, assistant, bench), sheet(c, f, f.awayId(), names, a, h, false, assistant, bench), day));
         }
         return out;
     }
 
     private record Side(Tactic tactic, List<SquadPlayer> xi, List<SquadPlayer> bench, List<SquadPlayer> squad, double strength, double familiarity, boolean user) {}
 
-    private Side side(Career c, long club, List<SquadPlayer> squad, Map<Long, String> philosophies) {
+    private Side side(Career c, long club, List<SquadPlayer> squad, ManagerService.Bench bench, double importance) {
         if (club == c.clubId) {
             var l = squads.lineup(c, squads.active(c.id));
             return new Side(l.tactic(), l.starters(), l.bench(), squad, ManagerBrain.strength(l.starters(), l.tactic()), l.familiarity(), true);
         }
-        Tactic t = ManagerBrain.baseTactic(ManagerBrain.Philosophy.valueOf(philosophies.get(club)), squad);
-        var s = SquadSelector.select(t, squad);
-        return new Side(t, s.starters(), s.bench(), squad, ManagerBrain.strength(s.starters(), t), .85, false);
+        Tactic t = bench.tactic(club, squad);
+        var s = bench.pick(club, t, squad, importance);
+        return new Side(t, s.starters(), s.bench(), squad, ManagerBrain.strength(s.starters(), t), bench.settled(club) + .05, false);
     }
 
-    private TeamSheet sheet(Career c, FixtureRow f, long club, Map<Long, String> names, Side me, Side them, boolean home, boolean assistant) {
-        Tactic t = me.user ? scouting.tactic(c, f.id(), me.tactic) : ManagerBrain.forOpponent(me.tactic, me.strength - them.strength, home);
+    private TeamSheet sheet(Career c, FixtureRow f, long club, Map<Long, String> names, Side me, Side them, boolean home, boolean assistant, ManagerService.Bench bench) {
+        Tactic t = me.user ? scouting.tactic(c, f.id(), me.tactic) : bench.prepare(f, club, ManagerBrain.forOpponent(me.tactic, me.strength - them.strength, home));
         TeamSheet s = SquadSelector.sheet(club, names.get(club), t, me.xi, me.bench, me.familiarity, !me.user || assistant);
         s = setPieces.ready(c, s, me.user);
-        return s.withExecution(me.user ? training.execution(c, t, me.xi, me.bench) : training.rivalExecution(t, me.xi, me.bench));
+        return s.withExecution(me.user ? training.execution(c, t, me.xi, me.bench) : training.rivalExecution(t, me.xi, me.bench, bench.settled(club)));
     }
 
     private MatchContext context(Career c, FixtureRow f) {
         long seed = c.seed * 1_000_003L + f.id() * 7919L;
         boolean league = f.stage().equals(SeasonService.LEAGUE);
-        double importance = !league ? .9 : f.round() > 30 ? .7 : .5;
+        double importance = Math.min(.95, (!league ? .9 : f.round() > 30 ? .7 : .5) + .15 * occasions.rivalry(c, f));
         var day = occasions.setting(c, f, importance);
         var weather = OccasionService.headline(day.environment());
         double strict = 1;
@@ -138,6 +140,8 @@ public class MatchdayService {
             consequences(c, p, effects);
         }
         db.batchUpdate("insert into match_detail (fixture_id, seed, home_stats, away_stats, home_sheet, away_sheet, tracks, commands, home_pattern, away_pattern, occasion) values (?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb)", details);
+        // Remember the price of the day: it decides the income.
+        db.update("update match_detail d set ticket = w.ticket from fixture f, club_state w where f.id = d.fixture_id and w.career_id = ? and w.club_id = f.home_id and d.fixture_id = any(?)", c.id, matches.stream().map(p -> p.match.fixture.id()).toArray(Long[]::new));
         db.batchUpdate("""
                 insert into player_match (fixture_id, season_id, player_id, club_id, started, minutes, rating, goals, assists, xg, xa, shots, shots_on_target, key_passes, passes, passes_completed, progressive_passes, progressive_carries,
                     dribbles, dribbles_completed, tackles, interceptions, clearances, aerials, aerials_won, yellows, reds, saves, conceded, goals_prevented, distance, recoveries, errors, threat, pressed_passes, pressed_completed) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", players);
@@ -156,6 +160,7 @@ public class MatchdayService {
                 update career_player set condition = ?, morale = least(1, greatest(0, morale + ?)), injury = coalesce(?, injury), injured_until = coalesce(?, injured_until),
                     suspended_matches = suspended_matches + ? + case when ? and (season_yellows + 1) % 5 = 0 then 1 else 0 end, season_yellows = season_yellows + case when ? then 1 else 0 end where career_id = ? and player_id = ?""", effects);
         for (Played p : matches) if (p.match.fixture.homeId() == c.clubId || p.match.fixture.awayId() == c.clubId) report(c, p);
+        media.afterMatches(c, matches.stream().map(p -> new MediaService.Finished(p.match.fixture, p.result.homeGoals(), p.result.awayGoals(), p.analysis.teams[0].xg(), p.analysis.teams[1].xg(), occasions.rivalry(c, p.match.fixture), p.match.context.importance())).toList());
         seasons.progress(c);
     }
 
