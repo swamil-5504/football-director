@@ -131,6 +131,8 @@ public class MediaService {
     @Transactional
     public SupportersView price(Career c, double level) {
         if (!(level >= .7 && level <= 1.5)) throw ApiException.invalid("Ticket prices can be between 70% and 150% of the usual level");
+        // The stored match must show the crowd it was played in front of.
+        if (db.queryForObject("select count(*) from live_match where career_id = ?", Integer.class, c.id) > 0) throw ApiException.conflict("Finish the match in progress first");
         db.update("update club_state set ticket = ? where career_id = ? and club_id = ?", level, c.id, c.clubId);
         return supporters(c);
     }
@@ -283,7 +285,7 @@ public class MediaService {
         String src = "fixture:" + f.id(), other = name(them);
         var rival = Rivalries.between(code(c.clubId), code(them)).filter(x -> x.strength() >= .5);
         LocalDate until = after ? f.matchDate().plusDays(1) : f.matchDate();
-        var recent = db.queryForList("select f.id, case when f.home_id = ? then r.home_goals - r.away_goals else r.away_goals - r.home_goals end margin from fixture f join match_result r on r.fixture_id = f.id join competition_season s on s.id = f.season_id where s.career_id = ? and (f.home_id = ? or f.away_id = ?) and f.match_date < ? order by f.match_date desc limit 8", c.clubId, c.id, c.clubId, c.clubId, until);
+        var recent = db.queryForList("select f.id, case when f.home_id = ? then r.home_goals - r.away_goals else r.away_goals - r.home_goals end margin from fixture f join match_result r on r.fixture_id = f.id join competition_season s on s.id = f.season_id where s.career_id = ? and (f.home_id = ? or f.away_id = ?) and f.match_date < ? and f.match_date > ? order by f.match_date desc limit 8", c.clubId, c.id, c.clubId, c.clubId, until, until.minusDays(60));
         if (after) {
             var r = db.queryForMap("select home_goals h, away_goals a from match_result where fixture_id = ?", f.id());
             int h = ((Number) r.get("h")).intValue(), a = ((Number) r.get("a")).intValue(), margin = f.homeId() == c.clubId ? h - a : a - h;
