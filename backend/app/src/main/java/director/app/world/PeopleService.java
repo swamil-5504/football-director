@@ -134,7 +134,7 @@ public class PeopleService {
 
     private void event(Career c, String kind, long player, Long other, String title, String body) {
         db.update("insert into dressing_event (career_id, day, kind, player_id, other_id, title, body) values (?,?,?,?,?,?,?)", c.id, c.today, kind, player, other, title, body);
-        news.add(c, "DRESSING_ROOM", title, body, null);
+        news.add(c, "DRESSING_ROOM", title, body, null, "player:" + player);
     }
 
     // ------------------------------------------------------------------ conversations
@@ -151,6 +151,19 @@ public class PeopleService {
         feel(c, List.<Object[]>of(new Object[]{json.write(r.mind()), r.morale(), c.id, player}));
         return new Answer(r.response(), r.reasons(), mood(r.mind()), trust(r.mind()));
     }
+
+    /** Something the manager said in public. @param player the one it was about, or null */
+    void heard(Career c, Long player, double trust, double squad) {
+        if (squad != 0) db.update("update career_player set morale = least(1, greatest(0, morale + ?)) where career_id = ? and club_id = ?", squad, c.id, c.clubId);
+        if (player == null || trust == 0) return;
+        room(c).members.stream().filter(m -> m.person.id() == player).findFirst().ifPresent(m -> {
+            Mind x = m.person.mind();
+            feel(c, List.<Object[]>of(new Object[]{json.write(new Mind(x.trust() + trust, x.frustration(), x.playing(), x.promise(), x.lastTalk())), trust * .5, c.id, player}));
+        });
+    }
+
+    /** For questions about them; null if the player is not in the squad. */
+    Personality character(Career c, long player) { return room(c).members.stream().filter(m -> m.person.id() == player).map(m -> m.person.personality()).findFirst().orElse(null); }
 
     // ------------------------------------------------------------------ what the user sees
 

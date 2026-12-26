@@ -28,8 +28,9 @@ public class ManagerService {
     private final NewsService news;
     private final ScoutingService scouting;
     private final Appointments appointments;
+    private final MediaDesk media;
 
-    public ManagerService(JdbcTemplate db, Json json, Sql sql, NewsService news, ScoutingService scouting, Appointments appointments) { this.db = db; this.json = json; this.sql = sql; this.news = news; this.scouting = scouting; this.appointments = appointments; }
+    public ManagerService(JdbcTemplate db, Json json, Sql sql, NewsService news, ScoutingService scouting, Appointments appointments, MediaDesk media) { this.db = db; this.json = json; this.sql = sql; this.news = news; this.scouting = scouting; this.appointments = appointments; this.media = media; }
 
     /** @param club null while without a job */
     public record Boss(long id, Long club, Manager who, LocalDate since, LocalDate until, double pressure) {}
@@ -125,7 +126,7 @@ public class ManagerService {
 
     // ------------------------------------------------------------------ boards
 
-    record Place(long club, String name, double rep, int position, int clubs, int played, double recent, boolean danger, Board.Identity id, int expected) {}
+    record Place(long club, String name, double rep, int position, int clubs, int played, double recent, boolean danger, Board.Identity id, int expected, double standing) {}
 
     List<Place> table(Career c) {
         Map<Integer, Map<Long, Double>> strength = new HashMap<>();
@@ -133,13 +134,13 @@ public class ManagerService {
                 rs -> { strength.computeIfAbsent(rs.getInt(1), k -> new HashMap<>()).put(rs.getLong(2), rs.getDouble(3)); }, c.id, c.id, c.seasonYear);
         Map<Long, Integer> rank = new HashMap<>();
         strength.values().forEach(m -> rank.putAll(Board.ranks(m)));
-        return db.query("select l.*, k.name, k.reputation, b.identity::text identity, count(*) over (partition by l.season_id) n, q.lower_id is not null and l.position > count(*) over (partition by l.season_id) - 3 danger from league_standing l join competition_season s on s.id = l.season_id join competition q on q.id = s.competition_id and q.type = 'LEAGUE' join club k on k.id = l.club_id join club_state b on b.career_id = s.career_id and b.club_id = k.id where s.career_id = ? and s.season_year = ? order by l.season_id, l.position", (rs, i) -> {
+        return db.query("select l.*, k.name, k.reputation, b.identity::text identity, b.manager_standing, count(*) over (partition by l.season_id) n, q.lower_id is not null and l.position > count(*) over (partition by l.season_id) - 3 danger from league_standing l join competition_season s on s.id = l.season_id join competition q on q.id = s.competition_id and q.type = 'LEAGUE' join club k on k.id = l.club_id join club_state b on b.career_id = s.career_id and b.club_id = k.id where s.career_id = ? and s.season_year = ? order by l.season_id, l.position", (rs, i) -> {
             String form = rs.getString("form");
             form = form.substring(Math.max(0, form.length() - 5));
             double recent = form.isEmpty() ? .42 : form.chars().mapToDouble(x -> x == 'W' ? 1 : x == 'D' ? 1 / 3.0 : 0).average().orElse(.42);
             var id = rs.getString("identity") == null ? new Board.Identity(.5, .5, .5, Board.Recruitment.VALUE, Board.Money.SOLID) : json.read(rs.getString("identity"), Board.Identity.class);
             int n = rs.getInt("n");
-            return new Place(rs.getLong("club_id"), rs.getString("name"), rs.getDouble("reputation"), rs.getInt("position"), n, rs.getInt("played"), recent, rs.getBoolean("danger"), id, Board.expected(rank.getOrDefault(rs.getLong("club_id"), n / 2), n, id.ambition()));
+            return new Place(rs.getLong("club_id"), rs.getString("name"), rs.getDouble("reputation"), rs.getInt("position"), n, rs.getInt("played"), recent, rs.getBoolean("danger"), id, Board.expected(rank.getOrDefault(rs.getLong("club_id"), n / 2), n, id.ambition()), rs.getDouble("manager_standing"));
         }, c.id, c.seasonYear);
     }
 
@@ -156,16 +157,17 @@ public class ManagerService {
             if (p.club % 4 != turn) continue;
             boolean danger = p.danger && p.expected < p.clubs - 3;
             if (p.club == c.clubId) {
-                double before = db.queryForObject("select board_pressure from career where id = ?", Double.class, c.id), now = Board.pressure(before, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger);
+                double before = db.queryForObject("select board_pressure from career where id = ?", Double.class, c.id), now = Math.clamp(Board.pressure(before, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger) + .12 * (.55 - p.standing), 0, 1);
                 db.update("update career set board_pressure = ? where id = ?", now, c.id);
-                if (now > .7 && before <= .7) news.add(c, "BOARD", "The board is losing patience", "They expected " + SeasonService.ordinal(p.expected) + " place. You are " + SeasonService.ordinal(p.position) + ".", null);
-                else if (now > .55 && before <= .55) news.add(c, "BOARD", "The board is concerned", "Results are below what they expect: around " + SeasonService.ordinal(p.expected) + " place.", null);
-                else if (now < .25 && before >= .25) news.add(c, "BOARD", "The board is delighted", "You are ahead of expectations.", null);
+                if (now > .7 && before <= .7) news.add(c, "BOARD", "The board is losing patience", "They expected " + SeasonService.ordinal(p.expected) + " place. You are " + SeasonService.ordinal(p.position) + ".", null, "board:" + c.today);
+                else if (now > .55 && before <= .55) news.add(c, "BOARD", "The board is concerned", "Results are below what they expect: around " + SeasonService.ordinal(p.expected) + " place.", null, "board:" + c.today);
+                else if (now < .25 && before >= .25) news.add(c, "BOARD", "The board is delighted", "You are ahead of expectations.", null, "board:" + c.today);
                 continue;
             }
             Boss b = all.get(p.club);
             if (b == null) continue;
-            double now = Board.pressure(b.pressure, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger);
+            double now = Math.clamp(Board.pressure(b.pressure, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger) + .12 * (.55 - p.standing), 0, 1);
+            if (now > .62 && b.pressure <= .62) media.tell(c, "SPECULATION", p.club, "manager:" + b.id + ":" + c.today, club(p.club) + " consider the future of " + b.who.name(), "They are " + SeasonService.ordinal(p.position) + ". The board expected around " + SeasonService.ordinal(p.expected) + " place.", null);
             db.update("update manager set pressure = ? where id = ?", now, b.id);
             if (c.today.getMonthValue() != 6 && r.nextDouble() < Board.dismissal(now, p.played, (int) ChronoUnit.WEEKS.between(b.since, c.today), p.id.patience())) leave(c, b, "DISMISSED", "They were " + SeasonService.ordinal(p.position) + "; the club expected around " + SeasonService.ordinal(p.expected) + " place.", r, 1.2);
         }
@@ -178,7 +180,7 @@ public class ManagerService {
         boolean retires = reason.equals("RETIRED");
         db.update("update manager set club_id = null, contract_until = null, since = ?, pressure = 0.35, retired = ?, convictions = ?::jsonb where id = ?", c.today, retires, json.write(b.who.with(b.who.philosophy(), b.who.reputation() - lost, b.who.tactical())), b.id);
         vacant(c, b.club, r);
-        news.add(c, "MANAGER", switch (reason) { case "DISMISSED" -> club(b.club) + " dismiss " + b.who.name(); case "RETIRED" -> b.who.name() + " retires"; case "MOVED" -> b.who.name() + " leaves " + club(b.club); default -> club(b.club) + " and " + b.who.name() + " part ways"; }, note, null);
+        news.add(c, "MANAGER", switch (reason) { case "DISMISSED" -> club(b.club) + " dismiss " + b.who.name(); case "RETIRED" -> b.who.name() + " retires"; case "MOVED" -> b.who.name() + " leaves " + club(b.club); default -> club(b.club) + " and " + b.who.name() + " part ways"; }, note, null, "manager:" + b.id);
     }
 
     private void vacant(Career c, long club, SplittableRandom r) { db.update("insert into vacancy (career_id, club_id, since, fill_on) values (?,?,?,?) on conflict do nothing", c.id, club, c.today, c.today.plusDays(8 + r.nextInt(12))); }
@@ -216,9 +218,9 @@ public class ManagerService {
         }
         if (best.club != null) leave(c, best, "MOVED", "The new club is " + club(club) + ".", r, 0);
         db.update("update manager set club_id = ?, since = ?, contract_until = ?, pressure = 0.35 where id = ?", club, c.today, LocalDate.of(c.today.getYear() + (c.today.getMonthValue() > 6 ? 2 : 1) + r.nextInt(2), 6, 30), best.id);
-        db.update("update club_state set philosophy = ? where career_id = ? and club_id = ?", best.who.philosophy().name(), c.id, club);
+        db.update("update club_state set philosophy = ?, manager_standing = 0.55 where career_id = ? and club_id = ?", best.who.philosophy().name(), c.id, club);
         db.update("delete from vacancy where career_id = ? and club_id = ?", c.id, club);
-        news.add(c, "MANAGER", club(club) + " appoint " + best.who.name(), String.join(". ", best.who.description().subList(0, 2)) + ".", null);
+        news.add(c, "MANAGER", club(club) + " appoint " + best.who.name(), String.join(". ", best.who.description().subList(0, 2)) + ".", null, "manager:" + best.id);
     }
 
     /** After the season's archive exists: reputations, trends, contracts and retirements. */
@@ -264,7 +266,7 @@ public class ManagerService {
                 else db.update("update manager set contract_until = ? where id = ?", c.today.plusYears(2 + r.nextInt(2)).minusDays(1), b.id);
             }
         }
-        to.entrySet().stream().max(Map.Entry.comparingByValue()).filter(e -> e.getValue() >= 3).ifPresent(e -> news.add(c, "TREND", e.getKey().label + " is spreading", e.getValue() + " more managers want to play this way after its success last season.", null));
+        to.entrySet().stream().max(Map.Entry.comparingByValue()).filter(e -> e.getValue() >= 3).ifPresent(e -> news.add(c, "TREND", e.getKey().label + " is spreading", e.getValue() + " more managers want to play this way after its success last season.", null, "trend:" + (c.seasonYear - 1)));
         db.update("update manager set pressure = 0.35 where career_id = ?", c.id);
         End mine = ends.get(c.clubId);
         if (mine != null) db.update("update career set manager_reputation = greatest(45, least(92, coalesce(manager_reputation, 65) + ?)), board_pressure = 0.35 where id = ?", Board.season(mine.position, Board.expected(rank.get(c.clubId), mine.clubs, identity(c, c.clubId).ambition()), mine.clubs, mine.trophy, mine.up, mine.down), c.id);
@@ -335,9 +337,9 @@ public class ManagerService {
         db.update("delete from vacancy where career_id = ? and club_id = ?", c.id, club);
         c.clubId = club;
         db.update("update career set club_id = ?, club_since = ?, board_pressure = 0.35, own_registration = false, upheaval = 0, bonding = 0, preparation = 0 where id = ?", club, c.today, c.id);
-        db.update("update club_state set philosophy = ? where career_id = ? and club_id = ?", c.style, c.id, club);
+        db.update("update club_state set philosophy = ?, manager_standing = 0.55 where career_id = ? and club_id = ?", c.style, c.id, club);
         vacant(c, old, new SplittableRandom(c.seed + c.today.toEpochDay()));
         Tactic t = appointments.install(c, .5);
-        news.add(c, "MANAGER", club(club) + " appoint " + c.managerName, "Your assistant suggests a " + t.formation() + ". The squad needs time to learn your ideas.", null);
+        news.add(c, "MANAGER", club(club) + " appoint " + c.managerName, "Your assistant suggests a " + t.formation() + ". The squad needs time to learn your ideas.", null, "club:" + club);
     }
 }

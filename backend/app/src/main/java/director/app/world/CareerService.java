@@ -30,11 +30,12 @@ public class CareerService {
     private final PeopleService people;
     private final MarketService market;
     private final ManagerService managers;
+    private final MediaService media;
     private final Appointments appointments;
     private final Json json;
 
-    public CareerService(JdbcTemplate db, Careers careers, Clubs clubs, SeasonService seasons, SquadService squads, Tactics tactics, NewsService news, TrainingService training, PeopleService people, MarketService market, ManagerService managers, Appointments appointments, Json json) {
-        this.db = db; this.careers = careers; this.clubs = clubs; this.seasons = seasons; this.squads = squads; this.tactics = tactics; this.news = news; this.training = training; this.people = people; this.market = market; this.managers = managers; this.appointments = appointments; this.json = json;
+    public CareerService(JdbcTemplate db, Careers careers, Clubs clubs, SeasonService seasons, SquadService squads, Tactics tactics, NewsService news, TrainingService training, PeopleService people, MarketService market, ManagerService managers, MediaService media, Appointments appointments, Json json) {
+        this.db = db; this.careers = careers; this.clubs = clubs; this.seasons = seasons; this.squads = squads; this.tactics = tactics; this.news = news; this.training = training; this.people = people; this.market = market; this.managers = managers; this.media = media; this.appointments = appointments; this.json = json;
     }
 
     public Career get(long id) { return careers.findById(id).orElseThrow(() -> ApiException.notFound("Career")); }
@@ -66,6 +67,7 @@ public class CareerService {
         seasons.startFirst(c);
         market.begin(c);
         managers.begin(c);
+        media.begin(c);
         Tactic t = appointments.install(c, .75);
         news.add(c, "CLUB", c.managerName + " takes charge of " + club.name, "Your assistant has suggested a " + t.formation() + " based on the squad and your preferred style. Review it before the first match.", null);
         return c;

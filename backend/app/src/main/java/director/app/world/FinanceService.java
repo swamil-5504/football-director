@@ -48,7 +48,7 @@ public class FinanceService {
                     select x.club_id club, x.wage * coalesce((l.terms->>'wageShare')::numeric, 1) w from career_player x left join loan l on l.career_id = x.career_id and l.player_id = x.player_id and l.ended is null where x.career_id = ? and x.club_id is not null
                     union all select l.parent, x.wage * (1 - (l.terms->>'wageShare')::numeric) from career_player x join loan l on l.career_id = x.career_id and l.player_id = x.player_id and l.ended is null where x.career_id = ?) q group by club""", c.id, c.today, weeks, c.id, c.id);
         db.update(put + """
-                select ?, f.home_id, ?, 'TICKETS', round(sum((d.occasion->>'attendance')::numeric * (6 + 0.7 * greatest(0, k.reputation - 60)))) from fixture f join match_detail d on d.fixture_id = f.id join competition_season s on s.id = f.season_id join club k on k.id = f.home_id
+                select ?, f.home_id, ?, 'TICKETS', round(sum((d.occasion->>'attendance')::numeric * (6 + 0.7 * greatest(0, k.reputation - 60)) * d.ticket)) from fixture f join match_detail d on d.fixture_id = f.id join competition_season s on s.id = f.season_id join club k on k.id = f.home_id
                 where s.career_id = ? and f.match_date >= ? and f.match_date < ? and not f.neutral and d.occasion is not null group by f.home_id""", c.id, c.today, c.id, from, c.today);
         db.update(put + """
                 select ?, m.club_id, ?, 'BONUSES', -sum((x.terms->>'appearance')::int + m.goals * (x.terms->>'goal')::int + m.assists * (x.terms->>'assist')::int + case when m.minutes >= 60 and case when f.home_id = m.club_id then r.away_goals else r.home_goals end = 0 then (x.terms->>'cleanSheet')::int else 0 end)

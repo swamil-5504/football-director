@@ -34,10 +34,11 @@ public class MatchdayService {
     private final SetPieceService setPieces;
     private final OccasionService occasions;
     private final ManagerService managers;
+    private final MediaService media;
     private final Json json;
 
-    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, TrainingService training, PeopleService people, ScoutingService scouting, SetPieceService setPieces, OccasionService occasions, ManagerService managers, Json json) {
-        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.training = training; this.people = people; this.scouting = scouting; this.setPieces = setPieces; this.occasions = occasions; this.managers = managers; this.json = json;
+    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, TrainingService training, PeopleService people, ScoutingService scouting, SetPieceService setPieces, OccasionService occasions, ManagerService managers, MediaService media, Json json) {
+        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.training = training; this.people = people; this.scouting = scouting; this.setPieces = setPieces; this.occasions = occasions; this.managers = managers; this.media = media; this.json = json;
     }
 
     /** Everything needed to play one match, independent of the database. */
@@ -85,7 +86,7 @@ public class MatchdayService {
     private MatchContext context(Career c, FixtureRow f) {
         long seed = c.seed * 1_000_003L + f.id() * 7919L;
         boolean league = f.stage().equals(SeasonService.LEAGUE);
-        double importance = !league ? .9 : f.round() > 30 ? .7 : .5;
+        double importance = Math.min(.95, (!league ? .9 : f.round() > 30 ? .7 : .5) + .15 * occasions.rivalry(c, f));
         var day = occasions.setting(c, f, importance);
         var weather = OccasionService.headline(day.environment());
         double strict = 1;
@@ -139,6 +140,8 @@ public class MatchdayService {
             consequences(c, p, effects);
         }
         db.batchUpdate("insert into match_detail (fixture_id, seed, home_stats, away_stats, home_sheet, away_sheet, tracks, commands, home_pattern, away_pattern, occasion) values (?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb)", details);
+        // Remember the price of the day: it decides the income.
+        db.update("update match_detail d set ticket = w.ticket from fixture f, club_state w where f.id = d.fixture_id and w.career_id = ? and w.club_id = f.home_id and d.fixture_id = any(?)", c.id, matches.stream().map(p -> p.match.fixture.id()).toArray(Long[]::new));
         db.batchUpdate("""
                 insert into player_match (fixture_id, season_id, player_id, club_id, started, minutes, rating, goals, assists, xg, xa, shots, shots_on_target, key_passes, passes, passes_completed, progressive_passes, progressive_carries,
                     dribbles, dribbles_completed, tackles, interceptions, clearances, aerials, aerials_won, yellows, reds, saves, conceded, goals_prevented, distance, recoveries, errors, threat, pressed_passes, pressed_completed) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", players);
@@ -157,6 +160,7 @@ public class MatchdayService {
                 update career_player set condition = ?, morale = least(1, greatest(0, morale + ?)), injury = coalesce(?, injury), injured_until = coalesce(?, injured_until),
                     suspended_matches = suspended_matches + ? + case when ? and (season_yellows + 1) % 5 = 0 then 1 else 0 end, season_yellows = season_yellows + case when ? then 1 else 0 end where career_id = ? and player_id = ?""", effects);
         for (Played p : matches) if (p.match.fixture.homeId() == c.clubId || p.match.fixture.awayId() == c.clubId) report(c, p);
+        media.afterMatches(c, matches.stream().map(p -> new MediaService.Finished(p.match.fixture, p.result.homeGoals(), p.result.awayGoals(), p.analysis.teams[0].xg(), p.analysis.teams[1].xg(), occasions.rivalry(c, p.match.fixture), p.match.context.importance())).toList());
         seasons.progress(c);
     }
 

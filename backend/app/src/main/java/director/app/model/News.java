@@ -10,4 +10,6 @@ public class News {
     public Long careerId, fixtureId;
     public LocalDate newsDate;
     public String kind, title, body = "";
+    /** What the story is based on, such as "fixture:12". */
+    public String source;
 }
