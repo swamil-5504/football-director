@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { AlertTriangle, Check, Plus, Save, Trash2, Wand2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { useClub } from '@/components/fixture'
@@ -68,7 +69,7 @@ function Editor({ view, all, squad, meta, choose }: { view: TacticView; all: Tac
   const toggleBench = (pid: number) => setD(x => (x.bench.includes(pid) ? { ...x, bench: x.bench.filter(b => b !== pid) } : x.bench.length < BENCH ? { ...x, bench: [...x.bench, pid] } : x))
   const formation = (name: string) => { const f = meta.formations.find(k => k.name === name)!; setTactic({ formation: name, slots: f.slots }); setPhase('BASE') }
 
-  const out = (p?: SquadPlayer) => (p?.injury ? 'Injured' : p && p.suspendedMatches > 0 ? 'Suspended' : undefined)
+  const out = (p?: SquadPlayer) => (p?.injury ? 'Injured' : p && p.suspendedMatches > 0 ? 'Suspended' : p && !p.registered ? 'Not registered' : undefined)
   const tokens: (Token | null)[] = d.starters.map((pid, i) => { const p = pid === null ? undefined : byId.get(pid); return p ? { name: surname(p.name), shirt: p.shirt, photo: photos?.[p.id], rating: preview.data?.ratings[i]?.find(r => r.player === p.id)?.rating, warn: out(p) } : null })
   const roleCode = (r: string) => meta.roles.find(x => x.id === r)?.code ?? ''
   const shape = phase === 'BASE' ? null : preview.data?.shapes[phase] ?? null
@@ -80,6 +81,7 @@ function Editor({ view, all, squad, meta, choose }: { view: TacticView; all: Tac
         <h1 className="mr-3 text-3xl font-bold">Tactics</h1>
         <Segmented label="Tactic" value={view.id} disabled={dirty} options={all.map(t => ({ value: t.id, label: <span className="inline-flex items-center gap-1.5">{t.active && <Check className="size-3.5" aria-label="In use" />}{t.name}</span> }))} onChange={choose} />
         <Button variant="secondary" disabled={copy.isPending || all.length >= 8} onClick={() => copy.mutate()}><Plus />Copy as new</Button>
+        <Link to={`/career/${c.id}/set-pieces`} className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">Set pieces</Link>
         <span className="ml-auto flex items-center gap-2">
           {dirty && <><span className="text-sm text-warn">Unsaved changes</span><Button variant="ghost" onClick={() => setD(draftOf(view))}>Undo all</Button></>}
           {!view.active && <><Button variant="secondary" disabled={dirty} onClick={() => use.mutate()}>Use in matches</Button><Button variant="ghost" size="icon" aria-label="Delete this tactic" onClick={() => del.mutate()}><Trash2 /></Button></>}

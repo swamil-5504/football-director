@@ -1,12 +1,16 @@
-import { useMemo } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { toast } from 'sonner'
 
 import { Chart, axis, HOME, tooltip } from '@/components/chart'
 import { useClub } from '@/components/fixture'
 import { ClubLink, Condition, Crest, Face, levelColor, morale, Pos, Rating } from '@/components/football'
 import { Pitch } from '@/components/pitch'
-import { Empty, Load, Panel } from '@/components/ui-kit'
-import { useApi, useMedia, useMeta } from '@/lib/api'
+import { Empty, Load, Panel, Segmented } from '@/components/ui-kit'
+import { Button } from '@/components/ui/button'
+import { Talks, Target } from '@/features/market/forms'
+import { call, useApi, useMedia, useMeta, worldChanged } from '@/lib/api'
 import { date, money, shortDate, words } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Credit, PlayerProfile } from '@/types/api'
@@ -34,14 +38,15 @@ function Profile({ p, today, base }: { p: PlayerProfile; today: string; base: st
   const injured = p.injuredUntil && p.injuredUntil > today
   return (
     <div className="flex flex-col gap-3">
-      <header className="flex flex-wrap gap-5 border border-line bg-card" style={{ borderTop: `4px solid ${p.primaryColor}` }}>
+      <header className="flex flex-wrap gap-5 border border-line bg-card" style={{ borderTop: `4px solid ${p.primaryColor ?? '#5b6d8c'}` }}>
         <Face id={p.id} name={p.name} size={148} className="rounded-none" />
         <div className="min-w-60 flex-1 py-3">
           <h1 className="text-[42px] font-bold leading-none">{p.shirt && <span className="mr-3 text-muted-foreground">{p.shirt}</span>}{p.name}</h1>
-          <p className="mt-2 flex items-center gap-2"><Crest id={p.clubId} code={p.code} primary={p.primaryColor} secondary={p.secondaryColor} /><ClubLink id={p.clubId} className="font-medium">{p.club}</ClubLink><span className="ml-2 flex gap-1">{p.positions.split(',').map(x => <Pos key={x} value={x} />)}</span><Tag s={p.positionsSource} /></p>
+          <p className="mt-2 flex items-center gap-2">{p.clubId ? <><Crest id={p.clubId} code={p.code!} primary={p.primaryColor!} secondary={p.secondaryColor!} /><ClubLink id={p.clubId} className="font-medium">{p.club}</ClubLink></> : <span className="font-medium text-good">Free agent</span>}<span className="ml-2 flex gap-1">{p.positions.split(',').map(x => <Pos key={x} value={x} />)}</span><Tag s={p.positionsSource} /></p>
           {(injured || p.suspendedMatches > 0) && <p className="mt-2 text-bad">{injured ? `${p.injury}, expected back ${date(p.injuredUntil!)}` : `Suspended for ${p.suspendedMatches} ${p.suspendedMatches === 1 ? 'match' : 'matches'}`}</p>}
           {p.source === 'GENERATED' && <p className="mt-2 text-sm text-warn">This player is invented to complete the squad.</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm"><Condition value={p.condition} /><span>Mood <b>{morale(p.morale)}</b></span><span>{p.seasonYellows} league {p.seasonYellows === 1 ? 'booking' : 'bookings'} this season</span></div>
+          <Desk p={p} />
           {credit && <p className="mt-3 text-xs text-muted-foreground">Photo: {credit.author}, <a className="underline" href={credit.page} target="_blank" rel="noreferrer">{credit.licence}</a></p>}
         </div>
         <dl className="grid grid-cols-2 content-center gap-x-6 gap-y-1.5 border-l border-line px-5 py-3 text-sm sm:grid-cols-[repeat(4,auto)] [&_dt]:text-muted-foreground">
@@ -69,4 +74,18 @@ function Profile({ p, today, base }: { p: PlayerProfile; today: string; base: st
       {p.seasons.length > 0 && <Panel title="Career record in this world" flush><table className="w-full text-[13px]"><thead className="text-xs text-muted-foreground"><tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:text-right [&>th]:font-medium"><th className="!text-left">Season</th><th className="!text-left">Competition</th><th className="!text-left">Club</th><th>Apps</th><th>Minutes</th><th>Goals</th><th>xG</th><th>Assists</th><th>Average</th></tr></thead><tbody>{p.seasons.map(s => <tr key={s.seasonYear + s.competition} className="border-t border-line/70 [&>td]:h-8 [&>td]:px-3 [&>td]:text-right"><td className="!text-left">{s.seasonYear}/{String(s.seasonYear + 1).slice(2)}</td><td className="!text-left">{s.competition}</td><td className="!text-left">{s.club}</td><td>{s.apps}</td><td>{s.minutes}</td><td>{s.goals}</td><td>{Number(s.xg).toFixed(1)}</td><td>{s.assists}</td><td><Rating value={s.rating} /></td></tr>)}</tbody></table></Panel>}
     </div>
   )
+}
+
+/** What the manager can do about this player's future. */
+function Desk({ p }: { p: PlayerProfile }) {
+  const c = useClub(), [open, setOpen] = useState(false), ours = (p.parentId ?? p.clubId) === c.clubId, borrowed = p.clubId === c.clubId && !ours
+  const list = useMutation({ mutationFn: (listed: string) => call('PUT', `/careers/${c.id}/market/listings/${p.id}`, { listed }), onSuccess: worldChanged, onError: e => toast.error(e.message) })
+  if (borrowed) return <p className="mt-3 text-sm text-muted-foreground">On loan at your club.</p>
+  return <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+    <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>{ours ? 'New contract' : 'Approach'}</Button>
+    {ours && !p.parentId && <Segmented label="Availability to other clubs" value={p.listed} disabled={list.isPending} onChange={v => list.mutate(v)} options={[{ value: 'NO', label: 'Not listed' }, { value: 'SALE', label: 'For sale' }, { value: 'LOAN', label: 'For loan' }]} />}
+    {ours && p.parentId && <span className="text-muted-foreground">Out on loan at {p.club}.</span>}
+    {p.clubId === c.clubId && !p.registered && <span className="text-warn">Not registered, so cannot play in the league or cup.</span>}
+    {open && (ours ? <Talks player={p} close={() => setOpen(false)} /> : <Target player={p.id} close={() => setOpen(false)} />)}
+  </div>
 }

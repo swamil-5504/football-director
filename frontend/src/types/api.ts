@@ -20,7 +20,7 @@ export interface Portal {
 }
 export interface SquadPlayer {
   id: Id; name: string; shirt: number | null; age: number; nationality: string; nationality2: string | null; positions: string; positionsSource: string; foot: string; height: number | null; source: string; ability: number; potential: number; condition: number; morale: number
-  injury: string | null; injuredUntil: string | null; suspendedMatches: number; contractUntil: string; wage: number; value: number; apps: number; goals: number; assists: number; minutes: number; rating: number | null
+  injury: string | null; injuredUntil: string | null; suspendedMatches: number; registered: boolean; listed: string; parentId: Id | null; contractUntil: string; wage: number; value: number; apps: number; goals: number; assists: number; minutes: number; rating: number | null
 }
 export interface Squad extends ClubLite { country: string; stadium: string | null; capacity: number | null; founded: number | null; reputation: number; players: SquadPlayer[] }
 export interface PlayerMatch {
@@ -29,7 +29,7 @@ export interface PlayerMatch {
 }
 export interface PlayerProfile {
   id: Id; externalId: string | null; name: string; dob: string; age: number; nationality: string; nationality2: string | null; height: number | null; weight: number | null; foot: string; footSource: string; positions: string; positionsSource: string; joined: string | null; caps: number; source: string; attributesSource: string
-  shirt: number | null; clubId: Id; club: string; code: string; primaryColor: string; secondaryColor: string; attributes: Record<string, number>; ability: number; potential: number; condition: number; morale: number; injury: string | null; injuredUntil: string | null; suspendedMatches: number; seasonYellows: number; contractUntil: string; wage: number; value: number
+  shirt: number | null; clubId: Id | null; club: string; code: string | null; primaryColor: string | null; secondaryColor: string | null; registered: boolean; listed: string; parentId: Id | null; attributes: Record<string, number>; ability: number; potential: number; condition: number; morale: number; injury: string | null; injuredUntil: string | null; suspendedMatches: number; seasonYellows: number; contractUntil: string; wage: number; value: number
   suitability: { position: string; rating: number; familiarity: number }[]; keyAttributes: string[]
   matches: (PlayerMatch & { matchDate: string; homeId: Id; home: string; homeCode: string; away: string; awayCode: string; homeGoals: number; awayGoals: number; competition: string })[]
   seasons: { seasonYear: number; competition: string; club: string; apps: number; minutes: number; goals: number; assists: number; xg: number; xa: number; rating: number }[]
@@ -64,6 +64,7 @@ export interface Track { player: Id; side: number; started: boolean; minutes: nu
 export interface Report extends Fixture {
   fullRecord: boolean; homeStats?: TeamStats; awayStats?: TeamStats; players?: (PlayerMatch & { name: string; shirt: number | null; positions: string })[]
   corrections: { oldHome: number | null; oldAway: number | null; newHome: number; newAway: number; reason: string; decided: string }[]
+  occasion?: { referee: string; attendance: number; var: boolean; conditions: { temperatureC: number; rain: number; snow: number; windMs: number } } | null
   mySide?: number; commentary?: Line[]; timeline?: { minute: number; home: number; away: number }[]; momentum?: number[]; shots?: Shot[]; networks?: { from: Id; to: Id; passes: number }[][]; tracks?: Track[]; tactics?: Tactic[]; shapes?: Record<string, string>[]
   defensive?: { side: number; x: number; y: number; type: string; player: Id }[]; insights?: { tone: 'GOOD' | 'BAD' | 'NEUTRAL'; title: string; text: string }[]
 }
@@ -100,3 +101,27 @@ export interface ScoutReview { plan: MatchPlan | null; review: { findings: { fin
 export interface TeamView { club: Id; season: number; profile: { matches: number; confidence: Confidence; metrics: { id: string; label: string; area: string; value: number; average: number; rank: number; teams: number }[]; advice: { title: string; text: string; evidence: string; weight: number }[] }; form: { fixture: Id; date: string; opponent: string; home: boolean; goals: number; conceded: number; xg: number; xga: number }[] }
 export interface MapPoint { x: number; y: number; kind: string; outcome: string; xg: number; player: Id; fixture: Id }
 export interface SeasonMaps { matches: number; heat: number[]; shots: MapPoint[]; defending: MapPoint[]; pressing: MapPoint[]; entries: MapPoint[]; average: { player: Id; name: string; x: number; y: number; minutes: number }[] }
+
+export interface Routine { name: string; play: string; swing: string; jobs: Record<string, string>; familiarity: number }
+export interface SetPiecePlan { corners: Routine[]; freeKicks: Routine[]; defence: { marking: string; onPosts: number; outlets: number }; takers: Id[]; penaltyTakers: Id[]; keeperHabit: string }
+
+export interface MarketPerson { id: Id; name: string; age: number; positions: string; nationality: string; clubId: Id | null; club: string; ability: number; potential: number; wage: number; value: number; contractUntil: string; listed: string }
+export interface Offer { fee: number; instalments: number; addOn: number; addOnMatches: number; sellOn: number }
+export interface LoanTerms { fee: number; wageShare: number; minShare: number; until: string; recall: boolean; option: number | null; obligation: boolean; objective: string }
+export interface Contract { wage: number; years: number; role: string; signingFee: number; appearance: number; goal: number; assist: number; cleanSheet: number; promotion: number; loyalty: number; rise: number; release: number | null }
+export interface Deal { id: Id; player: MarketPerson; buying: boolean; kind: string; stage: string; other: string | null; offer: Offer | null; loan: LoanTerms | null; asking: number | null; demand: Contract | null; terms: Contract | null; created: string; answerBy: string | null; reason: string | null }
+export interface Market {
+  windowOpen: boolean; windowDays: number; balance: number; transferBudget: number; wageBudget: number; wages: number; deals: Deal[]
+  loans: { playerId: Id; name: string; club: string; parent: string; since: string; until: string; terms: LoanTerms }[]; rumours: { day: string; stage: string; playerId: Id; title: string; body: string; certainty: number }[]
+}
+export interface Assessment {
+  player: MarketPerson; priceLow: number | null; priceHigh: number | null; agent: string; agentStyle: string; agentRelation: string; role: string; wageEstimate: number; thoughts: { text: string; value: number }[]; interest: string; obstacle: string | null
+  fit: { current: { score: number }; potential: { score: number }; contribution: number; styleMatch: number; gaps: { attribute: string; value: number; wanted: number; essential: boolean }[] } | null
+}
+export interface Answer { verdict: 'ACCEPT' | 'COUNTER' | 'REJECT'; counter: Contract | null; reason: string }
+export interface Renewal { demand: Contract; agent: string; offersLeft: number }
+export interface LedgerRow { day: string; kind: string; amount: number; playerId: Id | null; player: string | null; note: string }
+export interface Registration {
+  rules: { squad: number; exemptAge: number; otherMax: number; homegrown: number; nationals: number; loansIn: number }; own: boolean; windowDays: number; problems: string[]
+  players: { id: Id; name: string; age: number; homegrown: boolean; national: boolean; needsPlace: boolean; registered: boolean }[]
+}
