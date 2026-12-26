@@ -9,7 +9,8 @@ final class TestDb {
     /** Each checkout has its own databases, so two of them can run the tests at the same time. */
     private static String own(String name) {
         String dir = System.getProperty("user.dir").replace('\\', '/');
-        return dir.endsWith("/football-director/backend/app") ? name : name + "_" + Integer.toHexString(dir.hashCode());
+        // In the main checkout .git is a folder; in a worktree it is a file.
+        return java.nio.file.Files.isDirectory(java.nio.file.Path.of(dir, "../../.git")) ? name : name + "_" + Integer.toHexString(dir.hashCode());
     }
 
     static String fresh(String base0) {
