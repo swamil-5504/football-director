@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 
 import { Crest } from '@/components/football'
 import { shortDate, stageName, time } from '@/lib/format'
+import { useMedia } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import type { Career, Fixture } from '@/types/api'
 
@@ -40,4 +41,10 @@ export function ClubMatchRow({ f, club, base }: { f: Fixture; club: number; base
       {s ? <span className={cn('num min-w-14 rounded-[2px] px-1.5 text-center text-[16px] font-bold', r === 'W' ? 'bg-good/20 text-good' : r === 'L' ? 'bg-bad/15 text-bad' : 'bg-input/70')} title={r === 'W' ? 'Won' : r === 'L' ? 'Lost' : 'Drawn'}>{s}</span> : <span className="text-xs text-muted-foreground">{f.status === 'POSTPONED' ? 'Postponed' : time(f.matchTime)}</span>}
     </Link>
   )
+}
+
+/** The ground behind a match header, darkened with the colour of the competition so text stays readable. */
+export function Ground({ f }: { f: Fixture }) {
+  const img = useMedia().data?.stadiums[f.homeId]
+  return !img || f.neutral ? null : <><img src={img} alt="" className="absolute inset-0 size-full object-cover" /><div className="absolute inset-0 bg-background/80" /></>
 }

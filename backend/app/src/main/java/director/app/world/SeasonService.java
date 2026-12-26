@@ -82,8 +82,11 @@ public class SeasonService {
     private void drawPhase(Career c, Competition k, CompetitionSeason s, List<Long> entries, CompetitionRules rules) {
         Map<Long, String> country = new HashMap<>();
         for (Long id : entries) country.put(id, clubs.findById(id).orElseThrow().country);
+        // Seeded by reputation: four pots with two opponents from each, or six pots with one from each.
+        List<Long> seeded = entries.stream().sorted(Comparator.comparingDouble((Long id) -> -clubs.findById(id).orElseThrow().reputation.doubleValue()).thenComparing(Comparator.naturalOrder())).toList();
+        int pots = rules.phaseMatches() == 6 ? 6 : 4;
         int seq = 0;
-        for (var p : LeaguePhase.draw(entries, country, rules.phaseMatches(), c.seed * 13 + s.id)) {
+        for (var p : LeaguePhase.draw(seeded, country, rules.phaseMatches(), pots, c.seed * 13 + s.id)) {
             LocalDate d = freeDate(c.id, day(s, k.code, PHASE[p.round() - 1]).plusDays(k.code.equals("UCL") ? seq++ % 2 : 0), p.home(), p.away());
             db.update("insert into fixture (season_id, stage, round, home_id, away_id, match_date, match_time) values (?, 'LEAGUE', ?, ?, ?, ?, ?)", s.id, p.round(), p.home(), p.away(), d, EVENING);
         }

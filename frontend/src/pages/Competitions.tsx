@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { selectClass } from '@/features/tactics/SlotEditor'
 import { decide, useApi, worldChanged } from '@/lib/api'
 import { date, shortDate, signed, stageName, words } from '@/lib/format'
+import { nightOf, useNight } from '@/lib/night'
 import { cn } from '@/lib/utils'
 import type { CompetitionRow, Fixture, HistoryRow, Leader, LeagueTable, Race, SeasonInfo, TableRow } from '@/types/api'
 
@@ -34,6 +35,7 @@ function Chooser({ list, k }: { list: CompetitionRow[]; k: CompetitionRow }) {
 
 function Competition({ k }: { k: CompetitionRow }) {
   const c = useClub(), seasons = useApi<SeasonInfo[]>(`/competitions/${k.id}/seasons?careerId=${c.id}`), [chosen, setChosen] = useState<number | null>(null), season = chosen ?? k.seasonId, league = k.type === 'LEAGUE', europe = k.type === 'EUROPE'
+  useNight(nightOf({ competition: k.name, competitionType: k.type }))
   const tabs = league ? ['Table', 'Matches', 'Race', 'Leaders', 'Places', 'Archive'] : europe ? ['Table', 'Knockout rounds', 'Matches', 'Leaders', 'Winners'] : ['Knockout rounds', 'Matches', 'Leaders', 'Winners'], [tab, setTab] = useState(tabs[0]), info = seasons.data?.find(s => s.id === season)
   return <>
     <div className="flex flex-wrap items-center justify-between gap-3"><Segmented label="View" value={tab} onChange={setTab} options={tabs.map(v => ({ value: v, label: v }))} />

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
-import { useClub } from '@/components/fixture'
+import { Ground, useClub } from '@/components/fixture'
 import { Condition, Crest, Face, Rating } from '@/components/football'
 import { Pitch } from '@/components/pitch'
 import { Load, Panel, Segmented, Versus } from '@/components/ui-kit'
@@ -16,7 +16,8 @@ import { SlotEditor, settleRole, selectClass } from '@/features/tactics/SlotEdit
 import { TacticBoard } from '@/features/tactics/TacticBoard'
 import { usePreview } from '@/features/tactics/usePreview'
 import { get, post, queryClient, useApi, useMedia, useMeta, worldChanged } from '@/lib/api'
-import { ink, kits, minute, surname } from '@/lib/format'
+import { ink, kits, minute, stageName, surname } from '@/lib/format'
+import { nightOf, useNight } from '@/lib/night'
 import { cn } from '@/lib/utils'
 import type { Fixture, Live as LiveT, LiveSide, Tactic } from '@/types/api'
 
@@ -37,6 +38,7 @@ function Loaded({ id, fixtureId }: { id: number; fixtureId: number }) {
 }
 
 function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
+  useNight(nightOf(f))
   const fixtureId = f.id
   const [m, setM] = useState(first), [playing, setPlaying] = useState(false), [mode, setMode] = useState<Mode>('extended'), [dialog, setDialog] = useState<'tactics' | 'subs' | null>(null), [tab, setTab] = useState('Commentary')
   const nav = useNavigate(), busy = useRef(false), now = useRef(m)
@@ -81,12 +83,15 @@ function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
   return (
     <div className="flex flex-col gap-3">
       <section className="border border-line bg-card">
+        <div className="relative overflow-hidden"><Ground f={f} /><div className="relative">
+        <p className="pt-3 text-center text-sm text-muted-foreground">{f.competition}, {stageName(f)}{f.stadium && !f.neutral ? `. ${f.stadium}` : ''}</p>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-5 px-5 py-3">
           <h1 className="contents"><span className="flex items-center justify-end gap-3 text-right"><span className="num text-2xl font-bold leading-none">{f.home}</span><Crest id={f.homeId} code={f.homeCode} primary={f.homePrimary} secondary={f.homeSecondary} size={46} /></span>
             <span className="text-center"><span className="num block text-[54px] font-bold leading-[0.9]">{m.homeGoals}–{m.awayGoals}</span><span className="num mt-1 block text-lg text-primary">{m.finished ? 'Full time' : started ? minute(m.clock, m.period) + "'" : 'Kick-off'}<span className="ml-2 text-sm text-muted-foreground">{!m.finished && started && PERIOD[m.period - 1]}</span></span></span>
             <span className="flex items-center gap-3"><Crest id={f.awayId} code={f.awayCode} primary={f.awayPrimary} secondary={f.awaySecondary} size={46} /><span className="num text-2xl font-bold leading-none">{f.away}</span></span></h1>
         </div>
         <Scorers m={m} name={nameOf} />
+        </div></div>
         <div className="flex flex-wrap items-center gap-2 border-t border-line bg-raise px-3 py-2">
           {m.finished ? <Button onClick={() => finish.mutate()} disabled={finish.isPending}>{finish.isPending && <Loader2 className="animate-spin" />}Finish and see the report<ArrowRight /></Button>
             : follows ? <Button className="min-w-32" disabled={hold.isPending || !both!.running && !both!.stoppedByMe} onClick={() => hold.mutate(!both!.stoppedByMe)}>{both!.stoppedByMe ? <><Play />Resume</> : <><Pause />Pause</>}</Button>

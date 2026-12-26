@@ -4,13 +4,14 @@ import { useParams } from 'react-router'
 
 import { axis, Chart, DIM, INK, tooltip, HOME, AWAY } from '@/components/chart'
 import { DataTable, type Col } from '@/components/data-table'
-import { AwayCrest, extra, HomeCrest, useClub } from '@/components/fixture'
+import { AwayCrest, extra, Ground, HomeCrest, useClub } from '@/components/fixture'
 import { ClubLink, Face, PlayerLink, Pos, Rating } from '@/components/football'
 import { Empty, Load, Panel, Segmented, Versus } from '@/components/ui-kit'
 import { Commentary, DefensiveMap, HeatMap, Momentum, PassNetwork, ShotMap } from '@/features/match/maps'
 import { useApi } from '@/lib/api'
 import { longDate, stageName, surname, words } from '@/lib/format'
 import { MOVES } from '@/features/match/moves'
+import { nightOf, useNight } from '@/lib/night'
 import type { Report as R, RivalPlan, ScoutReview } from '@/types/api'
 
 export default function Report() {
@@ -28,6 +29,7 @@ const cols: Col<P>[] = [
 ]
 
 function View({ r }: { r: R }) {
+  useNight(nightOf(r))
   const c = useClub(), [tab, setTab] = useState('Overview'), [side, setSide] = useState(r.mySide ?? 0), [who, setWho] = useState<number | null>(null), [level, setLevel] = useState<'KEY' | 'HIGHLIGHT' | 'DETAIL'>('HIGHLIGHT')
   const h = r.homeStats, a = r.awayStats, players = useMemo(() => new Map(r.players?.map(p => [p.playerId, p])), [r.players]), name = (id: number) => players.get(id)?.name ?? 'Unknown player', int = (v: number) => String(Math.round(v))
   const goals = r.shots?.filter(s => s.outcome === 'GOAL') ?? [], club = [r.homeId, r.awayId][side], tracks = r.tracks?.filter(t => t.side === side) ?? [], heat = tracks.find(t => t.player === who) ?? tracks.filter(t => t.started)[1] ?? tracks[0]
@@ -42,12 +44,12 @@ function View({ r }: { r: R }) {
   const who2 = <Segmented label="Team" value={side} onChange={v => { setSide(v); setWho(null) }} options={[{ value: 0, label: r.home }, { value: 1, label: r.away }]} />
   const tabs = ['Overview', 'Players', ...(r.fullRecord ? ['Positions', 'Commentary'] : [])]
   return <div className="flex flex-col gap-3">
-    <header className="border border-line bg-card px-5 py-4 text-center"><p className="text-sm text-muted-foreground">{r.competition}, {stageName(r)}. {longDate(r.matchDate)}{r.stadium && !r.neutral ? `, ${r.stadium}` : ''}</p>
+    <header className="relative overflow-hidden border border-line bg-card text-center"><Ground f={r} /><div className="relative px-5 py-4"><p className="text-sm text-muted-foreground">{r.competition}, {stageName(r)}. {longDate(r.matchDate)}{r.stadium && !r.neutral ? `, ${r.stadium}` : ''}</p>
       <h1 className="my-2 grid grid-cols-[1fr_auto_1fr] items-center gap-5"><span className="flex items-center justify-end gap-4 text-right"><ClubLink id={r.homeId} className="text-3xl leading-none">{r.home}</ClubLink><HomeCrest f={r} size={62} /></span><span className="num text-6xl font-bold leading-none">{r.homeGoals}–{r.awayGoals}</span><span className="flex items-center gap-4 text-left"><AwayCrest f={r} size={62} /><ClubLink id={r.awayId} className="text-3xl leading-none">{r.away}</ClubLink></span></h1>
       {extra(r) && <p className="text-sm">{words(extra(r)!)}</p>}
       {goals.length > 0 && <div className="grid grid-cols-2 gap-40 text-sm text-muted-foreground">{[0, 1].map(s => <p key={s} className={s ? 'text-left' : 'text-right'}>{goals.filter(g => g.side === s).map(g => `${surname(name(g.player))} ${g.minute}'`).join(', ')}</p>)}</div>}
       {r.occasion && <p className="mt-2 text-xs text-muted-foreground">{[r.occasion.attendance > 0 && `${r.occasion.attendance.toLocaleString('en-GB')} spectators`, weather(r.occasion.conditions), `Referee ${r.occasion.referee} (invented)`].filter(Boolean).join('. ')}</p>}
-      {r.corrections.map((x, i) => <p key={i} className="mt-2 text-sm text-warn">Official correction: {x.oldHome}–{x.oldAway} became {x.newHome}–{x.newAway}. {x.reason}</p>)}</header>
+      {r.corrections.map((x, i) => <p key={i} className="mt-2 text-sm text-warn">Official correction: {x.oldHome}–{x.oldAway} became {x.newHome}–{x.newAway}. {x.reason}</p>)}</div></header>
     {!h || !a ? <Panel><Empty>This result was awarded officially, so there is no match record.</Empty></Panel> : <>
       <div className="flex flex-wrap items-center justify-between gap-2"><Segmented label="Report section" value={tab} onChange={setTab} options={tabs.map(v => ({ value: v, label: v }))} />{tab !== 'Overview' && tab !== 'Commentary' && who2}</div>
       {tab === 'Overview' && <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(340px,1fr)]"><div className="flex flex-col gap-3">

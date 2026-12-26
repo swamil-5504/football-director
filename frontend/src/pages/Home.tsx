@@ -1,12 +1,13 @@
 import { HeartPulse, Mic, Newspaper } from 'lucide-react'
 import { Link } from 'react-router'
 
-import { AwayCrest, ClubMatchRow, HomeCrest, useClub } from '@/components/fixture'
+import { AwayCrest, ClubMatchRow, Ground, HomeCrest, useClub } from '@/components/fixture'
 import { ClubLink, Condition, Crest, FormGuide, morale, PlayerLink, Pos, Rating, Face } from '@/components/football'
 import { Empty, Load, Panel } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
-import { useApi, useMedia } from '@/lib/api'
+import { useApi } from '@/lib/api'
 import { date, longDate, ordinal, shortDate, signed, stageName, time } from '@/lib/format'
+import { nightOf } from '@/lib/night'
 import { cn } from '@/lib/utils'
 import { usePress } from '@/lib/press'
 import type { Fixture, Portal } from '@/types/api'
@@ -40,10 +41,9 @@ export function Home() {
 }
 
 function Next({ f, base, due }: { f: Fixture; base: string; due: boolean }) {
-  const img = useMedia().data?.stadiums[f.homeId]
   return (
-    <section className="relative overflow-hidden border border-line bg-card">
-      {img && <><img src={img} alt="" className="absolute inset-0 size-full object-cover" /><div className="absolute inset-0 bg-[#0a111d]/75" /></>}
+    <section data-night={nightOf(f)} className="relative overflow-hidden border border-line bg-card text-foreground" style={{ backgroundImage: 'var(--sky)' }}>
+      <Ground f={f} />
       <div className="relative px-5 py-6">
         <p className="text-center text-sm">{f.competition}, {stageName(f)}</p>
         <div className="my-4 grid grid-cols-[1fr_auto_1fr] items-center gap-4">

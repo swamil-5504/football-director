@@ -7,6 +7,96 @@ public final class LeaguePhase {
     private LeaguePhase() {}
 
     /**
+     * A seeded draw. The clubs, strongest first, fill the pots from the top, and everyone meets equally many from each pot:
+     * with two per pot one at home and one away, with one per pot the same over each two neighbouring pots.
+     * Nobody meets a club of their own country, or more than two clubs of any other country.
+     */
+    public static List<FixtureGenerator.Pairing> draw(List<Long> strongestFirst, Map<Long, String> country, int matches, int pots, long seed) {
+        int n = strongestFirst.size(), each = matches / pots, size = n / pots;
+        if (n % pots != 0 || matches % pots != 0 || each > 2 || each == 1 && pots % 2 != 0) throw new IllegalArgumentException("These pots do not fit the league phase");
+        List<String> names = strongestFirst.stream().map(country::get).distinct().toList();
+        int[] pot = new int[n], from = new int[n];
+        for (int i = 0; i < n; i++) { pot[i] = i / size; from[i] = names.indexOf(country.get(strongestFirst.get(i))); }
+        var random = new Random(seed);
+        for (int attempt = 0; attempt < 60; attempt++) {
+            int[][] rival = settle(n, matches, pots, each, pot, from, names.size(), random);
+            if (rival == null) continue;
+            boolean[][] home = sides(rival, pot, each);
+            List<FixtureGenerator.Pairing> out = new ArrayList<>();
+            for (int r = 0; r < matches; r++) for (int a = 0; a < n; a++) if (home[r][a]) out.add(new FixtureGenerator.Pairing(r + 1, strongestFirst.get(a), strongestFirst.get(rival[r][a])));
+            return out;
+        }
+        return draw(strongestFirst, country, matches, seed); // No seeded draw keeps the countries apart, so that comes first.
+    }
+
+    /** Starts from random pairs in every round and exchanges opponents, at first also for the worse, until every condition holds. Null if it gets stuck. */
+    private static int[][] settle(int n, int rounds, int pots, int each, int[] pot, int[] from, int countries, Random random) {
+        int[][] rival = new int[rounds][n], met = new int[n][n], perPot = new int[n][pots], perCountry = new int[n][countries];
+        for (int r = 0; r < rounds; r++) {
+            List<Integer> order = new ArrayList<>();
+            for (int i = 0; i < n; i++) order.add(i);
+            Collections.shuffle(order, random);
+            for (int i = 0; i < n; i += 2) {
+                int a = order.get(i), b = order.get(i + 1);
+                rival[r][a] = b; rival[r][b] = a;
+                add(met, perPot, perCountry, pot, from, a, b, 1);
+            }
+        }
+        int now = 0;
+        for (int i = 0; i < n; i++) now += faults(i, met, perPot, perCountry, from, each);
+        int steps = 400_000;
+        for (int step = 0; step < steps && now > 0; step++) {
+            int r = random.nextInt(rounds), a = random.nextInt(n), c = random.nextInt(n), b = rival[r][a], d = rival[r][c];
+            if (a == c || b == c) continue;
+            int before = 0, after = 0;
+            for (int x : new int[]{a, b, c, d}) before += faults(x, met, perPot, perCountry, from, each);
+            add(met, perPot, perCountry, pot, from, a, b, -1); add(met, perPot, perCountry, pot, from, c, d, -1);
+            add(met, perPot, perCountry, pot, from, a, c, 1); add(met, perPot, perCountry, pot, from, b, d, 1);
+            for (int x : new int[]{a, b, c, d}) after += faults(x, met, perPot, perCountry, from, each);
+            double heat = 1.6 * (1 - step / (double) steps) + .12;
+            if (after <= before || random.nextDouble() < Math.exp((before - after) / heat)) {
+                rival[r][a] = c; rival[r][c] = a; rival[r][b] = d; rival[r][d] = b;
+                now += after - before;
+            } else {
+                add(met, perPot, perCountry, pot, from, a, c, -1); add(met, perPot, perCountry, pot, from, b, d, -1);
+                add(met, perPot, perCountry, pot, from, a, b, 1); add(met, perPot, perCountry, pot, from, c, d, 1);
+            }
+        }
+        return now == 0 ? rival : null;
+    }
+
+    private static void add(int[][] met, int[][] perPot, int[][] perCountry, int[] pot, int[] from, int a, int b, int by) {
+        met[a][b] += by; met[b][a] += by;
+        perPot[a][pot[b]] += by; perPot[b][pot[a]] += by;
+        perCountry[a][from[b]] += by; perCountry[b][from[a]] += by;
+    }
+
+    private static int faults(int x, int[][] met, int[][] perPot, int[][] perCountry, int[] from, int each) {
+        int k = 0;
+        for (int m : met[x]) if (m > 1) k += 2 * (m - 1);
+        for (int p : perPot[x]) k += Math.abs(p - each);
+        for (int c = 0; c < perCountry[x].length; c++) k += c == from[x] ? 3 * perCountry[x][c] : 2 * Math.max(0, perCountry[x][c] - 2);
+        return k;
+    }
+
+    /** Every club has exactly two matches against each pot or pair of pots. Going in by one and out by the other closes loops, and gives one at home and one away. */
+    private static boolean[][] sides(int[][] rival, int[] pot, int each) {
+        int rounds = rival.length, n = pot.length;
+        boolean[][] home = new boolean[rounds][n], done = new boolean[rounds][n];
+        for (int r = 0; r < rounds; r++) for (int s = 0; s < n; s++) {
+            int round = r, at = s;
+            while (!done[round][at]) {
+                int to = rival[round][at], group = pot[at] / (3 - each), next = -1;
+                home[round][at] = true;
+                done[round][at] = done[round][to] = true;
+                for (int q = 0; q < rounds; q++) if (q != round && pot[rival[q][to]] / (3 - each) == group) next = q;
+                at = to; round = next;
+            }
+        }
+        return home;
+    }
+
+    /**
      * @param country where each club comes from; clubs of one country are kept apart as far as the numbers allow
      * @param matches rounds, and matches per club; even, so that everyone has as many home as away matches
      */

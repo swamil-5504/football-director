@@ -54,7 +54,7 @@ function Frame({ c }: { c: Career }) {
   const together = c.places > 1, live = c.liveFixture !== null, onLive = loc.pathname.endsWith('/live')
   return (
     <div className="grid min-h-dvh grid-cols-[60px_minmax(0,1fr)] lg:grid-cols-[196px_minmax(0,1fr)]" style={{ '--club': c.primaryColor, '--club-ink': ink(c.primaryColor) } as React.CSSProperties}>
-      <aside className="sticky top-0 flex h-dvh flex-col border-r border-line bg-[#0c1523]">
+      <aside className="sticky top-0 flex h-dvh flex-col border-r border-line bg-[var(--chrome)]">
         <Link to={base} className="flex items-center gap-2.5 border-b border-line px-3 py-3" style={{ boxShadow: `inset 0 -3px 0 ${c.primaryColor}` }}>
           <Crest id={c.clubId} code={c.code} primary={c.primaryColor} secondary={c.secondaryColor} size={34} />
           <span className="hidden min-w-0 lg:block"><span className="num block truncate text-[18px] font-bold leading-tight">{c.club}</span><span className="block truncate text-xs text-muted-foreground">{c.managerName}</span></span>
@@ -66,7 +66,7 @@ function Frame({ c }: { c: Career }) {
         <Link to="/" title="Save and exit" className="mb-2 flex h-9 items-center gap-3 px-4 text-xs text-muted-foreground hover:text-foreground"><LogOut className="size-4 shrink-0" /><span className="hidden lg:inline">Save and exit</span></Link>
       </aside>
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex min-h-[54px] flex-wrap items-center justify-between gap-2 border-b border-line bg-[#0c1523] px-4 py-1.5">
+        <header className="sticky top-0 z-30 flex min-h-[54px] flex-wrap items-center justify-between gap-2 border-b border-line bg-[var(--chrome)] px-4 py-1.5">
           <div><p className="num text-[19px] font-semibold leading-tight">{longDate(c.today)}</p><p className="text-xs text-muted-foreground">Season {c.seasonLabel}</p></div>
           <div className="flex items-center gap-px">
             {c.dismissed ? null : live ? !onLive && <Button onClick={() => void nav(`${base}/live`)}><Play />Return to match</Button>
