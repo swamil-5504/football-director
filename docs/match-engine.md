@@ -13,4 +13,10 @@ No rule says "tactic A beats tactic B". `TacticsMatterTest` checks that, for exa
 
 ## Calibration
 
-`Realism` in `sim-lab` prints averages per team beside typical top-division values. Run it after every engine change. Known differences: more dribbles and sprints than in reality, and fewer crosses and clearances.
+`Realism` in `sim-lab` prints averages per team beside typical top-division values. Run it after every engine change. Lab squads are not enough: real squads, weather and referees add about 10% to shots, so measure careers too:
+
+```powershell
+$env:GOALS_PROBE = 1; .\gradlew.bat :app:test --tests "*CareerGoalsProbe" -i; Remove-Item Env:GOALS_PROBE
+```
+
+It replays the same career matches with one ingredient removed at a time. Known differences: more dribbles and sprints than in reality, and fewer crosses and clearances.

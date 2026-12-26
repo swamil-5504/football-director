@@ -345,7 +345,7 @@ public final class MatchSimulation {
             }
             if (a.slot != 0) {
                 if (now > a.nextWander) {
-                    double loose = (1 - role.discipline()) * 7 + 1.2 + (a.execution == null ? 3 * (1 - t.familiarity) : .6 + 9 * a.lapse(ph == Phase.BUILD_UP || bx < 45 ? Execution::buildUp : Execution::attack));
+                    double loose = (1 - role.discipline()) * 7 + 1.2 + (a.execution == null ? 3 * (1 - t.familiarity) : 3 * (1 - .8) + 9 * a.lapse(ph == Phase.BUILD_UP || bx < 45 ? Execution::buildUp : Execution::attack));
                     a.wanderX = gauss(loose * .7);
                     a.wanderY = gauss(loose);
                     a.nextWander = now + 4 + rnd() * 4;
@@ -826,7 +826,7 @@ public final class MatchSimulation {
                     default -> 0;
                 };
                 if (k == Kind.THROUGH) u += -.0064 + .003 * role.risk() + (ti.passIntoSpace() ? .0018 : 0);
-                if (k == Kind.CROSS) u += .017 + .005 * role.cross() + (ti.earlyCrosses() ? .007 : 0) - (ti.workBallIntoBox() ? .008 : 0);
+                if (k == Kind.CROSS) u += .023 + .005 * role.cross() + (ti.earlyCrosses() ? .007 : 0) - (ti.workBallIntoBox() ? .008 : 0);
                 if (k == Kind.LOFTED) {
                     u += .0035 * t.plan.role(m.slot).target() - .0012;
                     if (ti.playOutFromBack() && ax < 35) u -= .006;
@@ -851,6 +851,8 @@ public final class MatchSimulation {
                 double p = sigmoid(2.9 - 4.3 * trouble + .55 * (.6 * a.z(DRIBBLING) + .2 * a.z(AGILITY) + .2 * a.z(ACCELERATION)));
                 double u = p * (valueAt(s, gx, gy, clear * .8) + KEEP) - (1 - p) * lossCost(s, gx, gy) * lossWeight;
                 u += .0018 * role.dribble() - .0070 + (counter ? .0012 : 0) + (clear + mid < .05 && ax < 62 && i == 0 ? .0050 : 0);
+                // Running at an opponent is a specialist's choice; most players look for a pass first.
+                u -= .0240 * trouble * Math.exp(-.35 * a.z(DRIBBLING) - .5 * role.dribble());
                 u += gauss(noise) - temp * Math.log(-Math.log(rnd() + 1e-12)) * .55;
                 if (u > best) { best = u; bestType = 2; bestX = gx; bestY = gy; }
             }
@@ -861,7 +863,7 @@ public final class MatchSimulation {
         if (dGoal < 34 && !forcedShort) {
             double xg = shotXg(a, false, pr);
             double skill = dGoal > 19 ? a.z(LONG_SHOTS) : a.z(FINISHING);
-            double u = xg * (1.02 + .06 * skill) + .024 + .0065 * role.shoot() - (dGoal > 18 ? ti.workBallIntoBox() ? .013 : 0 : 0) - Math.max(0, dGoal - 24) * .0018;
+            double u = xg * (1.02 + .06 * skill) + .019 + .0050 * role.shoot() - (dGoal > 18 ? ti.workBallIntoBox() ? .013 : 0 : 0) - Math.max(0, dGoal - 24) * .0018;
             u += gauss(noise) - temp * Math.log(-Math.log(rnd() + 1e-12)) * .55;
             if (u > best) { best = u; bestType = 3; }
         }
@@ -1782,8 +1784,7 @@ public final class MatchSimulation {
         off.offPitch = true;
         t.bench.remove(in);
         Agent a = t.add(in, off.slot, false);
-        a.x = off.x;
-        a.y = off.y;
+        place(a, off.x, off.y); // the player leaving may have run off the pitch
         a.refresh(t.boost());
         t.subs++;
         t.lastSubMinute = (int) (clock / 60);
