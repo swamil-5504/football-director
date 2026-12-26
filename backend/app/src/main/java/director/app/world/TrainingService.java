@@ -1,0 +1,336 @@
+package director.app.world;
+
+import director.app.ApiException;
+import director.app.Json;
+import director.app.model.*;
+import director.app.model.Repositories.Tactics;
+import director.domain.*;
+import director.tactics.understanding.*;
+import director.world.squad.*;
+import director.world.training.*;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import tools.jackson.core.type.TypeReference;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.Period;
+import java.util.*;
+
+/**
+ * Connects the training rules to a career. The user's club trains day by day; other clubs develop by the same rules in
+ * monthly blocks, so nobody grows or ages differently.
+ */
+@Service
+public class TrainingService {
+    private static final TypeReference<List<Session>> SESSIONS = new TypeReference<>() {};
+    private static final TypeReference<Map<Area, Double>> LEVELS = new TypeReference<>() {};
+    /** Knowledge of a player who has never worked on the tactic. */
+    private static final double STRANGER = .3;
+    /** Knowledge of a settled squad under a manager whose training is not simulated day by day. */
+    private static final double SETTLED = .8;
+    private static final int HORIZON = 7;
+
+    private final JdbcTemplate db;
+    private final Json json;
+    private final SquadService squads;
+    private final Tactics tactics;
+    private final NewsService news;
+
+    public TrainingService(JdbcTemplate db, Json json, SquadService squads, Tactics tactics, NewsService news) { this.db = db; this.json = json; this.squads = squads; this.tactics = tactics; this.news = news; }
+
+    /** The stored document. Null fields mean the default. */
+    public record State(Double acute, Double chronic, Integer sinceInjury, Integer pastInjuries, Map<Attr, Double> progress, Map<Position, Double> positions, DevelopmentPlan plan) {
+        Workload workload(double condition) {
+            Workload d = Workload.settled();
+            return new Workload(acute == null ? d.acute() : acute, chronic == null ? d.chronic() : chronic, condition, sinceInjury == null ? d.daysSinceInjury() : sinceInjury, pastInjuries == null ? 0 : pastInjuries);
+        }
+
+        DevelopmentPlan planned() { return plan == null ? DevelopmentPlan.NONE : plan; }
+
+        static State of(Trainee t, DevelopmentPlan plan) {
+            var w = t.workload();
+            return new State(w.acute(), w.chronic(), w.daysSinceInjury(), w.pastInjuries(), t.progress(), t.positionWork(), plan);
+        }
+    }
+
+    private record Member(Trainee trainee, State state, long club, String name, List<Position> positions, double morale) {}
+
+    /** A learned position counts as natural from here on. */
+    static final double LEARNED = .92;
+
+    // ------------------------------------------------------------------ reading
+
+    private List<Member> members(Career c, String where, Map<Long, Understanding> known) {
+        return db.query("select cp.*, p.name, p.positions, p.dob from career_player cp join player p on p.id = cp.player_id where cp.career_id = ? and " + where + " order by cp.player_id", (rs, i) -> {
+            State s = json.read(rs.getString("training"), State.class);
+            Attributes a = json.read(rs.getString("attributes"), Attributes.class);
+            var until = rs.getDate("injured_until");
+            boolean hurt = until != null && until.toLocalDate().isAfter(c.today.minusDays(1));
+            long id = rs.getLong("player_id");
+            Workload w = s.workload(rs.getDouble("condition"));
+            // An injury from a match is noticed here; the count of days back in training starts after it heals.
+            if (hurt && w.daysSinceInjury() > 0) w = w.injured();
+            var positions = SquadService.positions(rs.getString("positions"));
+            var t = new Trainee(id, Period.between(rs.getDate("dob").toLocalDate(), c.today).getYears(), positions.getFirst(), a, rs.getDouble("potential"), Learner.of(a).application(), w,
+                    known.getOrDefault(id, Understanding.uniform(STRANGER)), s.progress() == null ? Map.of() : s.progress(), s.positions() == null ? Map.of() : s.positions(), 0, 0, hurt);
+            return new Member(t, s, rs.getLong("club_id"), rs.getString("name"), positions, rs.getDouble("morale"));
+        }, c.id, c.clubId);
+    }
+
+    private List<Member> mine(Career c, UserTactic t) { return members(c, "cp.club_id = ?", understanding(t.id)); }
+
+    public Map<Long, Understanding> understanding(long tacticId) {
+        Map<Long, Understanding> m = new HashMap<>();
+        db.query("select player_id, levels from tactic_understanding where tactic_id = ?", rs -> { m.put(rs.getLong(1), Understanding.of(json.read(rs.getString(2), LEVELS))); }, tacticId);
+        return m;
+    }
+
+    /** Staff are not modelled as people yet. Their level follows the club's standing. */
+    static List<Coach> staff(double reputation) {
+        double q = Math.clamp((reputation - 50) / 38, .1, .95);
+        return List.of(new Coach(1, "Coaching team", q, q, q, q, q, q));
+    }
+
+    private Map<Long, Double> reputations() {
+        Map<Long, Double> m = new HashMap<>();
+        db.query("select id, reputation from club", rs -> { m.put(rs.getLong(1), rs.getDouble(2)); });
+        return m;
+    }
+
+    /** 0-1: how often the chosen eleven have started for the club in the last four months. */
+    private double settled(Career c, UserTactic t) {
+        if (t.starters.length != 11) return .6;
+        Double d = db.queryForObject("select coalesce(sum(least(n, 10)), 0) / 110.0 from (select count(*) n from player_match m join fixture f on f.id = m.fixture_id join competition_season s on s.id = m.season_id where s.career_id = ? and m.club_id = ? and m.started and f.match_date > ? and m.player_id = any(?) group by m.player_id) x",
+                Double.class, c.id, c.clubId, c.today.minusDays(120), t.starters);
+        return .6 + .4 * d;
+    }
+
+    // ------------------------------------------------------------------ the plan
+
+    /** @param chosen whether the manager replaced the coaches' plan */
+    public record Planned(LocalDate date, boolean match, List<Session> sessions, String note, boolean chosen, double load) {}
+
+    private List<Planned> plan(Career c, LocalDate from, int days, List<Member> squad) {
+        List<Microcycle.Fixture> next = db.query("select match_date from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date between ? and ? and f.status <> 'CANCELLED' and (f.home_id = ? or f.away_id = ?) order by 1",
+                (rs, i) -> new Microcycle.Fixture(rs.getDate(1).toLocalDate(), 0), c.id, from, from.plusDays(days + 14L), c.clubId, c.clubId);
+        LocalDate last = db.queryForObject("select max(match_date) from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date < ? and f.status = 'COMPLETED' and (f.home_id = ? or f.away_id = ?)", LocalDate.class, c.id, from, c.clubId, c.clubId);
+        double condition = squad.stream().filter(m -> !m.trainee.injured()).mapToDouble(m -> m.trainee.workload().condition()).average().orElse(1);
+        List<Area> weakest = new ArrayList<>(List.of(Area.values()));
+        weakest.remove(Area.SET_PIECES); // practised the day before every match
+        Map<Area, Double> know = levels(squad);
+        weakest.sort(Comparator.comparingDouble(know::get));
+        Map<LocalDate, List<Session>> chosen = new HashMap<>();
+        db.query("select day, sessions from training_choice where career_id = ? and day between ? and ?", rs -> { chosen.put(rs.getDate(1).toLocalDate(), json.read(rs.getString(2), SESSIONS)); }, c.id, from, from.plusDays(days));
+        return Microcycle.plan(from, days, last, next, condition, weakest, EnumSet.allOf(Microcycle.Facility.class)).stream().map(d -> {
+            var own = d.match() ? null : chosen.get(d.date());
+            return own == null ? new Planned(d.date(), d.match(), d.sessions(), d.note(), false, d.load())
+                    : new Planned(d.date(), false, own, "Your plan", true, own.stream().mapToDouble(Session::load).sum());
+        }).toList();
+    }
+
+    private static Map<Area, Double> levels(List<Member> squad) {
+        Map<Area, Double> m = new EnumMap<>(Area.class);
+        for (Area a : Area.values()) m.put(a, squad.stream().mapToDouble(p -> p.trainee.understanding().level(a)).average().orElse(0));
+        return m;
+    }
+
+    // ------------------------------------------------------------------ time passing
+
+    /** Trains or recovers on the day that has just ended. Call after {@code c.today} has moved on. */
+    void dayEnded(Career c) {
+        LocalDate day = c.today.minusDays(1);
+        UserTactic t = squads.active(c.id);
+        List<Member> squad = mine(c, t);
+        var sessions = plan(c, day, 1, squad).getFirst().sessions();
+        Map<Long, Integer> minutes = new HashMap<>();
+        db.query("select m.player_id, m.minutes from player_match m join fixture f on f.id = m.fixture_id join competition_season s on s.id = m.season_id where s.career_id = ? and m.club_id = ? and f.match_date = ?", rs -> { minutes.put(rs.getLong(1), rs.getInt(2)); }, c.id, c.clubId, day);
+        var club = new TrainingGround.Club(staff(reputations().get(c.clubId)), Complexity.of(squads.read(t), 0), settled(c, t));
+        List<Object[]> rows = new ArrayList<>(), knowledge = new ArrayList<>(), log = new ArrayList<>();
+        for (Member m : squad) {
+            var rng = random(c, m.trainee.id());
+            var o = TrainingGround.day(m.trainee, sessions, minutes.getOrDefault(m.trainee.id(), 0), m.state.planned(), club, rng);
+            Injuries hurt = o.injuredIn() == null || m.trainee.injured() ? null : Injuries.pick(rng, c.today);
+            if (hurt != null) news.add(c, "INJURY", m.name + " injured in training", hurt.name() + " during " + words(o.injuredIn()) + ". Expected back " + hurt.until() + ".", null);
+            rows.add(row(c, m, o.player(), hurt, o.player().workload().condition()));
+            knowledge.add(new Object[]{t.id, m.trainee.id(), json.write(o.player().understanding().asMap())});
+            log.add(new Object[]{c.id, day, m.trainee.id(), o.attended(), o.load(), o.player().workload().readiness(), hurt == null ? null : o.injuredIn().name()});
+        }
+        save(rows);
+        know(knowledge);
+        db.batchUpdate("insert into training_log values (?,?,?,?,?,?,?) on conflict do nothing", log);
+        db.update("delete from training_choice where career_id = ? and day <= ?", c.id, day);
+        refreshFamiliarity(t.id, t.starters);
+    }
+
+    /** Four weeks of training, matches and ageing for every other club, on the first of the month. */
+    void monthEnded(Career c) {
+        Map<Long, Double> reputation = reputations();
+        Map<Long, Integer> minutes = new HashMap<>();
+        db.query("select m.player_id, sum(m.minutes) from player_match m join fixture f on f.id = m.fixture_id join competition_season s on s.id = m.season_id where s.career_id = ? and f.match_date >= ? and f.match_date < ? group by 1", rs -> { minutes.put(rs.getLong(1), rs.getInt(2)); }, c.id, c.today.minusMonths(1), c.today);
+        int days = (int) (c.today.toEpochDay() - c.today.minusMonths(1).toEpochDay());
+        List<Microcycle.Fixture> weekly = new ArrayList<>();
+        for (int i = 6; i < days + 8; i += 7) weekly.add(new Microcycle.Fixture(c.today.plusDays(i), 0));
+        var plan = Microcycle.plan(c.today, days, c.today.minusDays(1), weekly, .95, List.of(), EnumSet.allOf(Microcycle.Facility.class));
+        long matches = plan.stream().filter(Microcycle.Day::match).count();
+        Tactic any = Formations.tactic("4-3-3", TeamInstructions.balanced());
+        Complexity complexity = Complexity.of(any, 0);
+        save(members(c, "cp.club_id <> ?", Map.of()).parallelStream().map(m -> {
+            var club = new TrainingGround.Club(staff(reputation.get(m.club)), complexity, .8);
+            var rng = random(c, m.trainee.id());
+            int each = (int) Math.min(90, minutes.getOrDefault(m.trainee.id(), 0) / matches);
+            Trainee t = m.trainee;
+            Injuries hurt = null;
+            for (var d : plan) {
+                var o = TrainingGround.day(t, d.sessions(), d.match() ? each : 0, DevelopmentPlan.NONE, club, rng);
+                t = o.player();
+                if (o.injuredIn() != null && hurt == null && !m.trainee.injured()) hurt = Injuries.pick(rng, c.today);
+            }
+            return row(c, m, t, hurt, m.trainee.workload().condition());
+        }).toList());
+    }
+
+    private static SplittableRandom random(Career c, long player) { return new SplittableRandom(c.seed * 31 + c.today.toEpochDay() * 1_000_003L + player * 7919L); }
+
+    private Object[] row(Career c, Member m, Trainee t, Injuries hurt, double condition) {
+        // While injured, the days back in training have not started.
+        State s = State.of(t, m.state.plan());
+        if (m.trainee.injured()) s = new State(s.acute(), s.chronic(), 0, s.pastInjuries(), s.progress(), s.positions(), s.plan());
+        return new Object[]{json.write(t.attributes()), t.attributes().equals(m.trainee.attributes()) ? null : Ability.in(t.attributes(), t.position()) - Ability.in(m.trainee.attributes(), t.position()), Math.clamp(condition, 0, 1), json.write(s),
+                hurt == null ? null : hurt.name(), hurt == null ? null : hurt.until(), c.id, t.id()};
+    }
+
+    private void save(List<Object[]> rows) {
+        db.batchUpdate("update career_player set attributes = ?::jsonb, ability = least(99, greatest(1, ability + coalesce(?::numeric, 0))), condition = ?, training = ?::jsonb, injury = coalesce(?, injury), injured_until = coalesce(?::date, injured_until) where career_id = ? and player_id = ?", rows);
+    }
+
+    private void know(List<Object[]> rows) { db.batchUpdate("insert into tactic_understanding values (?,?,?::jsonb) on conflict (tactic_id, player_id) do update set levels = excluded.levels", rows); }
+
+    // ------------------------------------------------------------------ tactics
+
+    /** A new career: the squad knows the suggested tactic moderately well. */
+    void begin(Career c, UserTactic t, double level) {
+        String l = json.write(Understanding.uniform(level).asMap());
+        know(squads.squad(c.id, c.clubId, c.today).stream().map(p -> new Object[]{t.id, p.id(), l}).toList());
+    }
+
+    /**
+     * Carries knowledge from one tactic to another. Only what changed is lost, player by player.
+     *
+     * @param from the tactic the knowledge comes from; the same one when it is being edited
+     */
+    public void changed(Career c, long from, Tactic old, Long[] oldStarters, UserTactic to) {
+        Tactic now = squads.read(to);
+        Map<Long, Understanding> known = understanding(from);
+        List<Object[]> rows = new ArrayList<>();
+        for (SquadPlayer p : squads.squad(c.id, c.clubId, c.today)) {
+            Understanding u = known.getOrDefault(p.id(), Understanding.uniform(STRANGER)).after(old, slot(p, old, oldStarters), now, slot(p, now, to.starters));
+            rows.add(new Object[]{to.id, p.id(), json.write(u.asMap())});
+        }
+        know(rows);
+        to.familiarity = familiarity(to.id, to.starters);
+    }
+
+    /** The place a player trains for: their own if selected, otherwise the one that suits them best. */
+    static int slot(SquadPlayer p, Tactic t, Long[] starters) {
+        for (int i = 0; i < starters.length; i++) if (Objects.equals(starters[i], p.id())) return i;
+        int best = 0;
+        double top = -1;
+        for (int i = 0; i < 11; i++) { double f = Ability.familiarity(p.positions(), t.slots().get(i).position()); if (f > top) { top = f; best = i; } }
+        return best;
+    }
+
+    private BigDecimal familiarity(long tacticId, Long[] starters) {
+        var known = understanding(tacticId);
+        var those = Arrays.stream(starters).filter(Objects::nonNull).map(id -> known.getOrDefault(id, Understanding.uniform(STRANGER))).toList();
+        return BigDecimal.valueOf((those.isEmpty() ? known.values() : those).stream().mapToDouble(Understanding::average).average().orElse(STRANGER)).setScale(4, RoundingMode.HALF_UP);
+    }
+
+    private void refreshFamiliarity(long tacticId, Long[] starters) { db.update("update user_tactic set familiarity = ? where id = ?", familiarity(tacticId, starters), tacticId); }
+
+    /** How each player will carry out the plan on the pitch: the input of the match engine. */
+    public Map<Long, Execution> execution(Career c, Tactic t, List<SquadPlayer> starters, List<SquadPlayer> bench) { return execution(understanding(squads.active(c.id).id), STRANGER, t, starters, bench); }
+
+    /** Other clubs are judged by the same rules, so a demanding plan also costs an AI manager whose players cannot follow it. */
+    public Map<Long, Execution> rivalExecution(Tactic t, List<SquadPlayer> starters, List<SquadPlayer> bench) { return execution(Map.of(), SETTLED, t, starters, bench); }
+
+    private static Map<Long, Execution> execution(Map<Long, Understanding> known, double otherwise, Tactic t, List<SquadPlayer> starters, List<SquadPlayer> bench) {
+        Long[] xi = starters.stream().map(SquadPlayer::id).toArray(Long[]::new);
+        Complexity complexity = Complexity.of(t, 0);
+        int standard = standard(starters);
+        Map<Long, Execution> out = new HashMap<>();
+        for (List<SquadPlayer> l : List.of(starters, bench)) for (SquadPlayer p : l)
+            out.put(p.id(), Execution.of(known.getOrDefault(p.id(), Understanding.uniform(otherwise)), Learner.of(p.attributes()), buyIn(p.attributes(), p.positions(), p.morale(), t.slots().get(slot(p, t, xi)), standard), complexity));
+        return out;
+    }
+
+    private static int standard(List<SquadPlayer> l) { return (int) Math.round(l.stream().mapToDouble(p -> Ability.in(p.attributes(), p.mainPosition())).average().orElse(65)); }
+
+    private static BuyIn buyIn(Attributes a, List<Position> positions, double morale, TacticSlot slot, int standard) {
+        var n = BuyIn.Factors.neutral();
+        Position natural = positions.stream().max(Comparator.comparingDouble(p -> p.familiarityWith(slot.position()))).orElseThrow();
+        return BuyIn.of(new BuyIn.Factors(n.managerReputation(), n.trust(), n.playingTime(), RoleSuitability.of(a, natural, slot, standard).score(), n.recentResults(), n.styleMatch(), morale, n.adaptability(), Learner.of(a).application()));
+    }
+
+    // ------------------------------------------------------------------ screens
+
+    public record PlayerView(long id, String name, int age, double condition, double readiness, double workload, double weeklyLoad, String risk, boolean injured, double attendance, double understanding, Map<Position, Double> learning, Map<Attr, Double> progress, DevelopmentPlan plan) {}
+
+    public record Choice(SessionType id, SessionType.Category category, double load, double tactical, double technical, double risk, List<Attr> attributes, List<Area> areas) {}
+
+    public record View(List<Planned> week, List<PlayerView> players, Map<Area, Double> understanding, Effectiveness effectiveness, double attendance, double readiness, List<Choice> choices) {}
+
+    public View view(Career c) {
+        UserTactic ut = squads.active(c.id);
+        List<Member> squad = mine(c, ut);
+        Map<Long, Double> attended = new HashMap<>(), load = new HashMap<>();
+        db.query("select player_id, avg(attended), sum(load) from training_log where career_id = ? and day >= ? group by 1", rs -> { attended.put(rs.getLong(1), rs.getDouble(2)); load.put(rs.getLong(1), rs.getDouble(3)); }, c.id, c.today.minusDays(7));
+        List<PlayerView> players = squad.stream().map(m -> {
+            Trainee t = m.trainee;
+            Workload w = t.workload();
+            // An hour of ordinary work, compared with what the same player would risk when settled.
+            double k = w.injuryRisk(.5, t.attributes(), t.age()) / Workload.settled().injuryRisk(.5, t.attributes(), 25);
+            return new PlayerView(t.id(), m.name, t.age(), w.condition(), w.readiness(), w.ratio(), load.getOrDefault(t.id(), 0.0), k > 2.2 ? "HIGH" : k > 1.4 ? "RAISED" : "NORMAL", t.injured(), attended.getOrDefault(t.id(), 1.0), t.understanding().average(), t.positionWork(), t.progress(), m.state.planned());
+        }).toList();
+        var line = squads.lineup(c, ut);
+        var known = understanding(ut.id);
+        int standard = standard(line.starters());
+        List<Effectiveness.Selected> xi = new ArrayList<>();
+        for (int i = 0; i < 11; i++) {
+            SquadPlayer p = line.starters().get(i);
+            TacticSlot s = line.tactic().slots().get(i);
+            xi.add(new Effectiveness.Selected(p.id(), p.attributes(), p.positionFor(s.position()), known.getOrDefault(p.id(), Understanding.uniform(STRANGER)), buyIn(p.attributes(), p.positions(), p.morale(), s, standard)));
+        }
+        return new View(plan(c, c.today, HORIZON, squad), players, levels(squad), Effectiveness.of(line.tactic(), xi, 0, standard, OptionalDouble.empty()),
+                players.stream().mapToDouble(PlayerView::attendance).average().orElse(1), players.stream().filter(p -> !p.injured).mapToDouble(PlayerView::readiness).average().orElse(1),
+                Arrays.stream(SessionType.values()).map(s -> new Choice(s, s.category, s.load, s.tacticalValue(), s.technicalValue(), s.risk, s.attributes, s.areas)).toList());
+    }
+
+    @Transactional
+    public void choose(Career c, LocalDate day, List<Session> sessions) {
+        if (day.isBefore(c.today) || day.isAfter(c.today.plusDays(HORIZON - 1))) throw ApiException.invalid("You can plan the next " + HORIZON + " days");
+        if (sessions == null) { db.update("delete from training_choice where career_id = ? and day = ?", c.id, day); return; }
+        if (sessions.size() > 4 || sessions.stream().mapToInt(Session::minutes).sum() > 240) throw ApiException.invalid("A day holds up to four sessions and four hours");
+        if (plan(c, day, 1, List.of()).getFirst().match()) throw ApiException.conflict("There is a match that day");
+        db.update("insert into training_choice values (?,?,?::jsonb) on conflict (career_id, day) do update set sessions = excluded.sessions", c.id, day, json.write(sessions));
+    }
+
+    @Transactional
+    public void develop(Career c, long player, DevelopmentPlan plan) {
+        List<Member> squad = mine(c, squads.active(c.id));
+        Member m = squad.stream().filter(x -> x.trainee.id() == player).findFirst().orElseThrow(() -> ApiException.notFound("Player"));
+        // The match engine does not use these yet, so training them would achieve nothing.
+        if (plan.weakFoot() || plan.trait() != null) throw ApiException.invalid("Weak foot and trait training are not available yet");
+        if ((plan.newPosition() == Position.GK) != (m.trainee.position() == Position.GK) && plan.newPosition() != null) throw ApiException.invalid("Goalkeepers and outfield players cannot swap");
+        if (plan.mentor() && (m.trainee.age() > 23 || squad.stream().noneMatch(x -> x.trainee.age() >= 28 && x.trainee.professionalism() >= .6 && (x.trainee.position() == Position.GK) == (m.trainee.position() == Position.GK))))
+            throw ApiException.invalid("Mentoring needs a player under 24 and an experienced, professional teammate");
+        State s = m.state;
+        db.update("update career_player set training = ?::jsonb where career_id = ? and player_id = ?", json.write(new State(s.acute(), s.chronic(), s.sinceInjury(), s.pastInjuries(), s.progress(), s.positions(), plan)), c.id, player);
+    }
+
+    private static String words(SessionType t) { return t.name().toLowerCase(Locale.ROOT).replace('_', ' '); }
+}

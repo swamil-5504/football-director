@@ -62,7 +62,7 @@ public final class TrainingGround {
             if (hurt == null && rng.nextDouble() < w.injuryRisk(s.load() * s.type().risk, t.attributes(), t.age())) hurt = s.type();
         }
 
-        Understanding u = t.understanding();
+        Understanding u = t.understanding().faded(1);
         Learner who = Learner.of(t.attributes());
         for (Session s : done) {
             if (s.type().areas.isEmpty()) continue;

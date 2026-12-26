@@ -23,10 +23,11 @@ public class WorldService {
     private final Careers careers;
     private final MatchdayService matchday;
     private final SeasonService seasons;
+    private final TrainingService training;
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
 
-    public WorldService(Careers careers, MatchdayService matchday, SeasonService seasons, JdbcTemplate db, TransactionTemplate tx) { this.careers = careers; this.matchday = matchday; this.seasons = seasons; this.db = db; this.tx = tx; }
+    public WorldService(Careers careers, MatchdayService matchday, SeasonService seasons, TrainingService training, JdbcTemplate db, TransactionTemplate tx) { this.careers = careers; this.matchday = matchday; this.seasons = seasons; this.training = training; this.db = db; this.tx = tx; }
 
     private record Day(int matches, Long userFixture, boolean newSeason, LocalDate today, boolean moved) {}
 
@@ -84,10 +85,11 @@ public class WorldService {
         return now.size();
     }
 
-    /** Recovery is fastest when most tired and depends on natural fitness; morale drifts back to normal. */
+    /** The user's club trains and recovers in detail. Others recover by {@link director.world.training.Workload#rivalRecovery}; morale drifts back to normal. */
     private void overnight(Career c) {
-        db.update("update career_player set condition = least(1, condition + (1 - condition) * (0.20 + (attributes->>'NATURAL_FITNESS')::numeric * 0.002)), morale = morale + (0.7 - morale) * 0.02 where career_id = ? and (condition < 0.999 or abs(morale - 0.7) > 0.005)", c.id);
+        db.update("update career_player set condition = case when club_id = ? then condition else condition + (0.935 - condition) * (0.42 + (attributes->>'NATURAL_FITNESS')::numeric * 0.0025) end, morale = morale + (0.7 - morale) * 0.02 where career_id = ? and (club_id <> ? and abs(condition - 0.935) > 0.001 or abs(morale - 0.7) > 0.005)", c.clubId, c.id, c.clubId);
+        training.dayEnded(c);
+        if (c.today.getDayOfMonth() == 1) training.monthEnded(c);
         db.update("update career_player set injury = null, injured_until = null where career_id = ? and injured_until <= ?", c.id, c.today);
-        db.update("update user_tactic set familiarity = least(0.95, familiarity + 0.002) where career_id = ? and active", c.id);
     }
 }

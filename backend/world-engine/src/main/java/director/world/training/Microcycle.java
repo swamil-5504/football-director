@@ -36,7 +36,6 @@ public final class Microcycle {
     public static List<Day> plan(LocalDate from, int days, LocalDate last, List<Fixture> fixtures, double condition, List<Area> weakest, Set<Facility> facilities) {
         var out = new ArrayList<Day>();
         double ease = condition >= .90 ? 1 : condition >= .80 ? .85 : .65;
-        int tactical = 0;
         for (int i = 0; i < days; i++) {
             LocalDate d = from.plusDays(i);
             LocalDate before = last;
@@ -49,7 +48,9 @@ public final class Microcycle {
                 if (f.date().isAfter(d) && next == null) next = f;
             }
             if (match) { out.add(new Day(d, true, List.of(), "Matchday")); continue; }
-            long since = before == null ? 99 : ChronoUnit.DAYS.between(before, d), until = next == null ? 99 : ChronoUnit.DAYS.between(d, next.date());
+            // Rotation follows the date, so a plan made today and one made last week agree about tomorrow.
+            int turn = (int) Math.floorMod(d.toEpochDay(), 420L);
+            long since = before == null ? 28 + turn % 21 : ChronoUnit.DAYS.between(before, d), until = next == null ? 99 : ChronoUnit.DAYS.between(d, next.date());
             long gap = since + until;
             var s = new ArrayList<Session>();
             String note;
@@ -77,12 +78,12 @@ public final class Microcycle {
                 note = "Day off";
             } else if (until == 3 || until > 7 && since % 3 == 0) {
                 s.add(new Session(facilities.contains(Facility.GYM) ? CONDITIONING : ENDURANCE, 40, .8 * ease));
-                s.add(new Session(out.size() % 2 == 0 ? BALL_RETENTION : SHOOTING, 45, .75 * ease));
+                s.add(new Session(turn % 2 == 0 ? BALL_RETENTION : SHOOTING, 45, .75 * ease));
                 s.add(new Session(INDIVIDUAL_WORK, 25, .6));
                 note = "High intensity: physical and technical";
             } else {
-                s.add(new Session(tactical(weakest, tactical++), 65, .7 * ease));
-                s.add(new Session(tactical(weakest, tactical++), 35, .55 * ease));
+                s.add(new Session(tactical(weakest, 2 * turn), 65, .7 * ease));
+                s.add(new Session(tactical(weakest, 2 * turn + 1), 35, .55 * ease));
                 s.add(new Session(INDIVIDUAL_WORK, 20, .5));
                 note = "Tactical work" + (weakest.isEmpty() ? "" : " on what the squad knows least");
             }

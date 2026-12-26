@@ -86,6 +86,16 @@ class TrainingTest {
         assertEquals(SessionType.HIGH_PRESS, Microcycle.tactical(List.of(Area.PRESSING_TRIGGERS), 0));
     }
 
+    @Test void thePlanIsTheSameHoweverFarAheadItIsMadeAndPreseasonIsVaried() {
+        var next = List.of(new Fixture(SUNDAY.plusDays(13), 0), new Fixture(SUNDAY.plusDays(17), 0));
+        for (LocalDate last : new LocalDate[]{null, SUNDAY.minusDays(1)}) {
+            var ahead = Microcycle.plan(SUNDAY, 13, last, next, .95, List.of(), ALL);
+            for (int i = 0; i < 13; i++) assertEquals(ahead.get(i), Microcycle.plan(SUNDAY.plusDays(i), 1, last, next, .95, List.of(), ALL).getFirst());
+            assertTrue(ahead.stream().flatMap(d -> d.sessions().stream()).map(Session::type).filter(t -> t.category == SessionType.Category.TACTICAL).distinct().count() >= 3, "varied tactical work");
+            assertTrue(ahead.stream().anyMatch(d -> d.load() == 0), "a day off");
+        }
+    }
+
     static double load(List<Day> days) { return days.stream().mapToDouble(Day::load).sum(); }
 
     @Test void tacticalTrainingImprovesExecution() {
@@ -150,6 +160,24 @@ class TrainingTest {
         assertTrue(lazy < .8 * kid && badly < .8 * kid && benched < .85 * kid && finished < .4 * kid);
         assertTrue(prime >= 0 && prime < 2, "prime " + prime);
         assertTrue(old < 0 && old > -4, "veteran " + old);
+    }
+
+    /** Rival clubs recover by a simple daily rule in the database; a normal schedule must leave the user's team neither behind nor ahead. */
+    @Test void aSensibleScheduleKeepsPaceWithOtherClubs() {
+        var gaps = new ArrayList<Double>();
+        for (int every : new int[]{3, 4, 7}) {
+            double mine = 0;
+            for (int i = 0; i < 30; i++) mine += train(player(26, 70, 72, .7), 84, every, 90, DevelopmentPlan.NONE, GOOD, null, i).matchdayCondition() / 30;
+            double c = .97, rival = 0;
+            int n = 0;
+            for (int d = 0; d < 84; d++) {
+                if (d % every == every - 1) { rival += c; n++; c = Math.max(.2, c - .28); }
+                c = Workload.rivalRecovery(c, 70);
+            }
+            System.out.printf("match every %d days: matchday condition %.3f, rivals %.3f%n", every, mine, rival / n);
+            gaps.add(Math.abs(mine - rival / n));
+        }
+        assertTrue(gaps.stream().allMatch(g -> g < .035), gaps.toString());
     }
 
     static double gain(Trainee t, List<Coach> staff, int minutes) { return ability(train(t, 330, 7, minutes, DevelopmentPlan.NONE, staff, null, 5).player()) - ability(t); }

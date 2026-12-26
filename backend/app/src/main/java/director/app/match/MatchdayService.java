@@ -27,11 +27,11 @@ public class MatchdayService {
     private final ResultService results;
     private final SeasonService seasons;
     private final NewsService news;
-    private final Tactics tactics;
+    private final TrainingService training;
     private final Json json;
 
-    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, Tactics tactics, Json json) {
-        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.tactics = tactics; this.json = json;
+    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, TrainingService training, Json json) {
+        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.training = training; this.json = json;
     }
 
     /** Everything needed to play one match, independent of the database. */
@@ -71,7 +71,8 @@ public class MatchdayService {
 
     private TeamSheet sheet(Career c, long club, Map<Long, String> names, Side me, Side them, boolean home, boolean assistant) {
         Tactic t = me.user ? me.tactic : ManagerBrain.forOpponent(me.tactic, me.strength - them.strength, home);
-        return SquadSelector.sheet(club, names.get(club), t, me.xi, me.bench, me.familiarity, !me.user || assistant);
+        TeamSheet s = SquadSelector.sheet(club, names.get(club), t, me.xi, me.bench, me.familiarity, !me.user || assistant);
+        return s.withExecution(me.user ? training.execution(c, t, me.xi, me.bench) : training.rivalExecution(t, me.xi, me.bench));
     }
 
     private MatchContext context(Career c, FixtureRow f) {
@@ -153,8 +154,6 @@ public class MatchdayService {
         return new Result.Discipline(y - 2 * second, second, red);
     }
 
-    private static final String[][] INJURIES = {{"Knock", "2", "6"}, {"Bruised foot", "4", "10"}, {"Calf strain", "10", "24"}, {"Hamstring strain", "14", "38"}, {"Ankle sprain", "10", "35"}, {"Groin strain", "9", "28"}, {"Knee ligament damage", "45", "150"}, {"Broken metatarsal", "50", "90"}};
-
     private void consequences(Career c, Played p, List<Object[]> effects) {
         MatchResult r = p.result;
         var rnd = new SplittableRandom(p.match.context.seed() ^ 0x1F2E3DL);
@@ -165,10 +164,9 @@ public class MatchdayService {
             String injury = null;
             LocalDate until = null;
             if (t.injured()) {
-                double x = rnd.nextDouble();
-                String[] kind = INJURIES[x < .3 ? 0 : x < .45 ? 1 : x < .6 ? 2 : x < .73 ? 3 : x < .85 ? 4 : x < .94 ? 5 : x < .97 ? 6 : 7];
-                injury = kind[0];
-                until = c.today.plusDays(rnd.nextInt(Integer.parseInt(kind[1]), Integer.parseInt(kind[2]) + 1));
+                Injuries i = Injuries.pick(rnd, c.today);
+                injury = i.name();
+                until = i.until();
             }
             boolean yellow = false;
             int ban = 0;
@@ -190,8 +188,5 @@ public class MatchdayService {
         MatchResult r = p.result;
         String so = r.shootoutHome() >= 0 ? " (" + r.shootoutHome() + "-" + r.shootoutAway() + " on penalties)" : "";
         news.add(c, "RESULT", p.match.home.name() + " " + r.homeGoals() + "-" + r.awayGoals() + " " + p.match.away.name() + so, String.format(Locale.ROOT, "xG %.2f-%.2f. Read the report for the reasons behind the result.", p.analysis.teams[0].xg(), p.analysis.teams[1].xg()), p.match.fixture.id());
-        UserTactic t = squads.active(c.id);
-        t.familiarity = t.familiarity.add(new java.math.BigDecimal("0.015")).min(new java.math.BigDecimal("0.95"));
-        tactics.save(t);
     }
 }

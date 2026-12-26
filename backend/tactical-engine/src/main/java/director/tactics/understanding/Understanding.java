@@ -140,6 +140,13 @@ public final class Understanding {
         return n;
     }
 
+    /** Without repetition even a settled team slowly forgets, so knowledge levels off instead of becoming perfect. */
+    public Understanding faded(double days) {
+        double[] l = level.clone();
+        for (int i = 0; i < l.length; i++) l[i] *= Math.pow(1 - .0035, days);
+        return new Understanding(l);
+    }
+
     /** Automatic movements depend on knowing each other, so turnover hurts those most. {@code share} is the part of the usual eleven that left. */
     public Understanding afterTeammatesLeft(double share) {
         double s = Math.clamp(share, 0, 1);

@@ -57,5 +57,8 @@ public record Workload(double acute, double chronic, double condition, int daysS
         return Math.min(.25, r * (1.3 - .6 * unit(a.get(Attr.NATURAL_FITNESS))));
     }
 
+    /** One night for a club whose training is not simulated day by day. The game applies the same formula in SQL. */
+    public static double rivalRecovery(double condition, int naturalFitness) { return condition + (.935 - condition) * (.42 + .0025 * naturalFitness); }
+
     public Workload injured() { return new Workload(acute, chronic, condition, 0, pastInjuries + 1); }
 }

@@ -28,9 +28,10 @@ public class TacticController {
     private final Tactics tactics;
     private final CareerService careers;
     private final SquadService squads;
+    private final TrainingService training;
     private final Json json;
 
-    public TacticController(Tactics tactics, CareerService careers, SquadService squads, Json json) { this.tactics = tactics; this.careers = careers; this.squads = squads; this.json = json; }
+    public TacticController(Tactics tactics, CareerService careers, SquadService squads, TrainingService training, Json json) { this.tactics = tactics; this.careers = careers; this.squads = squads; this.training = training; this.json = json; }
 
     public record View(long id, String name, boolean active, double familiarity, Tactic tactic, Long[] starters, Long[] bench) {}
 
@@ -59,6 +60,10 @@ public class TacticController {
         t.careerId = careerId;
         t.familiarity = new BigDecimal("0.6");
         apply(c, t, s);
+        tactics.saveAndFlush(t);
+        // The squad starts from what it already knows of the current tactic.
+        UserTactic now = squads.active(careerId);
+        training.changed(c, now.id, squads.read(now), now.starters, t);
         return view(tactics.save(t));
     }
 
@@ -67,20 +72,12 @@ public class TacticController {
     public View update(@PathVariable long careerId, @PathVariable long id, @Valid @RequestBody Save s) {
         UserTactic t = owned(careerId, id);
         // Learning is lost in proportion to how much of the system changes.
-        double lost = distance(squads.read(t), s.tactic);
-        t.familiarity = BigDecimal.valueOf(Math.max(.4, t.familiarity.doubleValue() - lost)).setScale(4, java.math.RoundingMode.HALF_UP);
-        apply(careers.get(careerId), t, s);
+        Tactic old = squads.read(t);
+        Long[] before = t.starters;
+        Career c = careers.get(careerId);
+        apply(c, t, s);
+        training.changed(c, t.id, old, before, t);
         return view(tactics.save(t));
-    }
-
-    static double distance(Tactic a, Tactic b) {
-        double d = 0;
-        for (int i = 0; i < 11; i++) {
-            var x = a.slots().get(i);
-            var y = b.slots().get(i);
-            d += Math.min(1, Math.hypot(x.x() - y.x(), x.y() - y.y()) / 25) * .025 + (x.role() == y.role() ? 0 : .01) + (x.duty() == y.duty() ? 0 : .004);
-        }
-        return d + (a.instructions().equals(b.instructions()) ? 0 : .01);
     }
 
     private void apply(Career c, UserTactic t, Save s) {
