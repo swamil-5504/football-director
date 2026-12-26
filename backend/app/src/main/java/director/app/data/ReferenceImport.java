@@ -97,7 +97,7 @@ public class ReferenceImport implements ApplicationRunner {
             long clubSeed = e.getKey().hashCode();
             // Public signals exaggerate the distance between famous and lesser-known squads, so clubs move part of the way to their league's average.
             double typical = leagueLevel.get(club.get("league")), here = level(squad);
-            for (P p : squad) p.ability += (typical - here) * .42;
+            for (P p : squad) p.ability += (typical - here) * .20;
             resolvePositions(squad);
             squad.sort(Comparator.comparingDouble(p -> -p.ability));
             real += squad.size();

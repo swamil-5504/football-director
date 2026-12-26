@@ -10,7 +10,7 @@ import { Load } from '@/components/ui-kit'
 import { Instructions } from '@/features/tactics/Instructions'
 import { rolesFor, settleRole } from '@/features/tactics/SlotEditor'
 import { call, decide } from '@/lib/api'
-import { ink, minute, money, ordinal, signed, stageName, words } from '@/lib/format'
+import { ink, kits, minute, money, ordinal, signed, stageName, words } from '@/lib/format'
 import type { MediaIndex, Meta, TeamInstructions } from '@/types/api'
 
 const media: MediaIndex = { players: { 7: '/media/player/Q1.jpg' }, badges: {}, stadiums: {} }
@@ -30,6 +30,11 @@ describe('formatting', () => {
     expect(stageName({ stage: 'PLAYOFF_SEMI', round: 1, leg: 2 })).toBe('Play-off semi-final, leg 2')
   })
   it('keeps text readable on light and dark club colours', () => { expect(ink('#ffffff')).toBe('#0a111d'); expect(ink('#132257')).toBe('#ffffff') })
+})
+
+it('gives the away team a change kit only when the colours clash', () => {
+  const kit = (homePrimary: string, awayPrimary: string, awaySecondary: string) => kits({ homePrimary, awayPrimary, awaySecondary })
+  expect(kit('#C8102E', '#EF0107', '#ffffff')).toEqual(['#C8102E', '#ffffff']); expect(kit('#ffffff', '#fefefe', '#eeeeee')[1]).toBe('#17213a'); expect(kit('#034694', '#EF0107', '#ffffff')[1]).toBe('#EF0107')
 })
 
 describe('pictures', () => {

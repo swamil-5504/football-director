@@ -67,7 +67,6 @@ export interface Report extends Fixture {
   mySide?: number; commentary?: Line[]; timeline?: { minute: number; home: number; away: number }[]; momentum?: number[]; shots?: Shot[]; networks?: { from: Id; to: Id; passes: number }[][]; tracks?: Track[]; tactics?: Tactic[]; shapes?: Record<string, string>[]
   defensive?: { side: number; x: number; y: number; type: string; player: Id }[]; insights?: { tone: 'GOOD' | 'BAD' | 'NEUTRAL'; title: string; text: string }[]
 }
-export interface Opposition { clubId: Id; club: string; philosophy: string; formation: string; attackShape: string; defendShape: string; instructions: TeamInstructions; players: { id: Id; name: string; shirt: number; role: string; x: number; y: number; rating: number }[]; matchups: { area: string; ours: number; theirs: number }[]; notes: string[] }
 
 export interface CompetitionRow { id: number; code: string; name: string; country: string; type: string; tier: number | null; seasonId: Id; status: string; currentMatchday: number; winner: string | null; matchdays: number | null; mine: boolean }
 export interface FormInfo { lastFive: string[]; pointsLastFive: number; pointsLastTen: number; winPercent: number; drawPercent: number; lossPercent: number; winningStreak: number; unbeatenStreak: number; losingStreak: number }
@@ -91,3 +90,13 @@ export interface TrainingDay { date: string; match: boolean; sessions: Session[]
 export interface Training { week: TrainingDay[]; players: TrainingPlayer[]; understanding: Record<string, number>; attendance: number; readiness: number; choices: SessionChoice[] }
 export interface RoomPlayer { id: Id; name: string; age: number; rank: string; expects: string; expectedShare: number; actualShare: number; mood: string; trust: string; morale: number; assessment: string[]; promisedBy: string | null; promisedShare: number | null }
 export interface DressingRoom { players: RoomPlayer[]; bonds: { a: Id; nameA: string; b: Id; nameB: string; kind: string }[]; events: { id: Id; day: string; kind: string; playerId: Id; title: string; body: string }[]; cohesion: { value: number; together: number; relations: number; knowledge: number; mood: number; reasons: string[] } }
+
+export type Confidence = 'LOW' | 'MEDIUM' | 'HIGH'
+export interface Finding { topic: string; text: string; confidence: Confidence; evidence: string; measure: string; high: boolean; matches: number }
+export interface ScoutReport { matches: number; latest: string | null; formation: string | null; findings: Finding[]; suggestions: { move: string; title: string; why: string; confidence: Confidence }[]; missing: string[] }
+export interface MatchPlan { moves: string[]; markPlayer: Id | null }
+export interface Scouting { fixture: Id; club: Id; name: string; report: ScoutReport; players: { id: Id; name: string; positions: string; minutes: number; rating: number | null; strengths: string[]; weaknesses: string[]; key: boolean }[]; form: string[]; plan: MatchPlan | null; preparation: number }
+export interface ScoutReview { plan: MatchPlan | null; review: { findings: { finding: Finding; verdict: 'RIGHT' | 'WRONG' | 'UNCLEAR'; actual: string }[]; moves: { move: string; result: string; helped: boolean | null }[]; summary: string } | null }
+export interface TeamView { club: Id; season: number; profile: { matches: number; confidence: Confidence; metrics: { id: string; label: string; area: string; value: number; average: number; rank: number; teams: number }[]; advice: { title: string; text: string; evidence: string; weight: number }[] }; form: { fixture: Id; date: string; opponent: string; home: boolean; goals: number; conceded: number; xg: number; xga: number }[] }
+export interface MapPoint { x: number; y: number; kind: string; outcome: string; xg: number; player: Id; fixture: Id }
+export interface SeasonMaps { matches: number; heat: number[]; shots: MapPoint[]; defending: MapPoint[]; pressing: MapPoint[]; entries: MapPoint[]; average: { player: Id; name: string; x: number; y: number; minutes: number }[] }

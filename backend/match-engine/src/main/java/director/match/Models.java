@@ -68,7 +68,7 @@ public final class Models {
      */
     public static double xg(double x, double y, boolean header, double pressure, double blockers, double keeperOut, Chance chance) {
         if (chance == Chance.PENALTY) return .77;
-        double l = .11 + .727 * goalAngle(x, y) - .154 * goalDistance(x, y);
+        double l = .02 + .727 * goalAngle(x, y) - .154 * goalDistance(x, y);
         if (header) l -= .95;
         l -= .55 * pressure + .30 * Math.min(4, blockers);
         l += .9 * keeperOut;

@@ -16,7 +16,7 @@ import { SlotEditor, settleRole, selectClass } from '@/features/tactics/SlotEdit
 import { TacticBoard } from '@/features/tactics/TacticBoard'
 import { usePreview } from '@/features/tactics/usePreview'
 import { post, queryClient, useApi, useMedia, useMeta, worldChanged } from '@/lib/api'
-import { minute, surname } from '@/lib/format'
+import { ink, kits, minute, surname } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Fixture, Live as LiveT, LiveSide, Tactic } from '@/types/api'
 
@@ -117,9 +117,9 @@ function Scorers({ m, name }: { m: LiveT; name: (id: number) => string }) {
 
 /** The engine gives every position in that team's own attacking direction; the home team is drawn attacking right. */
 function LivePitch({ m, f }: { m: LiveT; f: Fixture }) {
-  const fill = [f.homePrimary, f.awayPrimary], clash = f.homePrimary.toLowerCase() === f.awayPrimary.toLowerCase()
+  const fill = kits(f)
   return <Pitch label={`Positions of all players. The ball is with ${m.possessionSide === 0 ? f.home : f.away}.`}>
-    {m.sides.flatMap((s, side) => s.players.map(p => <g key={p.id} style={{ transform: `translate(${side ? 105 - p.x : p.x}px, ${side ? 68 - p.y : p.y}px)`, transition: 'transform 700ms linear' }}><circle r="1.75" fill={side === 1 && clash ? f.awaySecondary : fill[side]} stroke={side === m.mySide ? '#fff' : '#0a111d'} strokeWidth=".38" /><text y=".8" textAnchor="middle" fontSize="2.1" fontWeight="700" fontFamily="Barlow Condensed" fill="#fff" stroke="#0a111d" strokeWidth=".45" paintOrder="stroke">{p.shirt}</text><text y="4.1" textAnchor="middle" fontSize="1.8" fill="#e6f1ec" stroke="#0f2a24" strokeWidth=".4" paintOrder="stroke">{surname(p.name)}</text></g>))}
+    {m.sides.flatMap((s, side) => s.players.map(p => <g key={p.id} style={{ transform: `translate(${side ? 105 - p.x : p.x}px, ${side ? 68 - p.y : p.y}px)`, transition: 'transform 700ms linear' }}><circle r="1.75" fill={fill[side]} stroke={side === m.mySide ? '#fff' : '#0a111d'} strokeWidth=".38" /><text y=".8" textAnchor="middle" fontSize="2.1" fontWeight="700" fontFamily="Barlow Condensed" fill={ink(fill[side])}>{p.shirt}</text><text y="4.1" textAnchor="middle" fontSize="1.8" fill="#e6f1ec" stroke="#0f2a24" strokeWidth=".4" paintOrder="stroke">{surname(p.name)}</text></g>))}
     <circle r=".85" fill="#fff" stroke="#0a111d" strokeWidth=".25" style={{ transform: `translate(${m.possessionSide ? 105 - m.ballX : m.ballX}px, ${m.possessionSide ? 68 - m.ballY : m.ballY}px)`, transition: 'transform 500ms linear' }} />
   </Pitch>
 }
