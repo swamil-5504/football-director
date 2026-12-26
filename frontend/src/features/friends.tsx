@@ -17,7 +17,7 @@ export function useFriends(c: Career) {
   return q
 }
 
-export const doing = (f: Friend) => f.away ? 'Assistant in charge' : f.matchToday ? 'Has a match to play' : f.ready ? 'Ready' : 'Preparing'
+export const doing = (f: Friend) => f.away ? 'Assistant in charge' : f.wants === 'SEASON_END' ? 'Wants to simulate the season' : f.matchToday ? 'Has a match to play' : f.wants === 'NEW_SEASON' ? 'Ready for the new season' : f.ready ? 'Ready' : 'Preparing'
 
 export function useAway(c: Career) {
   return useMutation({ mutationFn: (v: { clubId: number; away: boolean }) => call<FriendsTable>('PUT', `/careers/${c.id}/friends/away`, v), onSuccess: t => queryClient.setQueryData([`/careers/${c.id}/friends`], t), onError: e => toast.error(e.message) })

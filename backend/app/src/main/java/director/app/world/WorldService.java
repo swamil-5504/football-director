@@ -16,9 +16,14 @@ import java.util.List;
 /** The game clock. Each day is one transaction, so an interruption can never leave a day half done. */
 @Service
 public class WorldService {
-    public enum Step { DAY, WEEK, NEXT_MATCH, SEASON_END }
+    /** Only NEW_SEASON leaves a finished season behind; every other step stops there. */
+    public enum Step { DAY, WEEK, NEXT_MATCH, SEASON_END, NEW_SEASON }
 
-    public record Advanced(LocalDate today, int days, int matchesPlayed, Long userFixture, boolean newSeason, List<String> waitingFor) {}
+    /**
+     * @param seasonOver every competition is decided and the new season has not been started
+     * @param more       a long simulation was handed back early; asking again continues it
+     */
+    public record Advanced(LocalDate today, int days, int matchesPlayed, Long userFixture, boolean newSeason, boolean seasonOver, boolean more, List<String> waitingFor) {}
 
     private final Careers careers;
     private final Seats seats;
@@ -44,35 +49,52 @@ public class WorldService {
      * Moves time on. Stops early on a day when the user's club plays, unless the assistant takes the matches
      * (which is what simulating to the end of the season does).
      */
-    public Advanced advance(long careerId, Step step) {
+    public Advanced advance(long careerId, Step step) { return advance(careerId, step, Long.MAX_VALUE); }
+
+    /** @param millis after which simulating to the end of the season pauses between two days, so that a screen can follow and stop it */
+    public Advanced advance(long careerId, Step step, long millis) {
         Career c = seats.get(careerId);
         placeAbsent(careerId);
         if (betweenClubs(careerId)) throw ApiException.conflict(db.queryForObject("select dismissed is not null from seat where id = ?", Boolean.class, c.seat) ? "Choose your next club first" : "A friend has to choose a new club first");
-        if (!c.shared()) return move(c, step);
+        boolean over = over(c);
+        if (step == Step.NEW_SEASON && !over) throw ApiException.conflict("The season is not over yet");
+        if (over && (step == Step.NEXT_MATCH || step == Step.SEASON_END || step != Step.NEW_SEASON && lastDay(c))) return new Advanced(c.today, 0, 0, null, false, true, false, List.of());
+        if (!c.shared()) return move(c, step, millis);
         Step agreed = tx.execute(t -> agree(careerId, step));
         if (agreed == null) {
             Career now = seats.get(careerId);
-            return new Advanced(now.today, 0, 0, mine(now), false, now.seats.stream().filter(s -> s.ready() == null && !s.away()).map(Career.Seat::managerName).toList());
+            return new Advanced(now.today, 0, 0, mine(now), false, over, false, now.seats.stream().filter(s -> s.ready() == null && !s.away()).map(Career.Seat::managerName).toList());
         }
-        return move(c, agreed);
+        Advanced a = move(c, agreed, millis);
+        // Everyone's agreement holds until the season has been played.
+        if (agreed == Step.SEASON_END && !a.more) db.update("update seat set ready = null where career_id = ?", careerId);
+        return a;
     }
 
     /** Time is everyone's. @return the shortest step anybody asked for once all are ready, or null while someone is not */
     private Step agree(long careerId, Step step) {
         Career c = seats.lock(careerId);
-        if (step == Step.SEASON_END) throw ApiException.conflict("A career with friends moves from match to match");
         if (c.seats.size() < c.places) throw ApiException.conflict("Still waiting for friends to join with the code " + c.joinCode);
         // Someone's unplayed match has to be finished first.
-        if (mine(c) != null) return null;
+        if (mine(c) != null && step != Step.SEASON_END) return null;
         db.update("update seat set ready = ? where id = ?", step.name(), c.seat);
         seats.look(c);
         if (c.seats.stream().anyMatch(s -> s.ready() == null && !s.away())) return null;
-        db.update("update seat set ready = null where career_id = ?", careerId);
-        return c.seats.stream().filter(s -> s.ready() != null).map(s -> Step.valueOf(s.ready())).min(java.util.Comparator.naturalOrder()).orElse(step);
+        if (db.queryForObject("select count(*) from live_match where career_id = ?", Integer.class, careerId) > 0) return null;
+        Step agreed = c.seats.stream().filter(s -> s.ready() != null).map(s -> Step.valueOf(s.ready())).min(java.util.Comparator.naturalOrder()).orElse(step);
+        if (agreed != Step.SEASON_END) db.update("update seat set ready = null where career_id = ?", careerId);
+        return agreed;
     }
 
-    private Advanced move(Career c, Step step) {
-        long careerId = c.id;
+    /** Every competition of the season is decided, and the next season has not begun. */
+    public boolean over(Career c) { return c.today.getYear() > c.seasonYear && c.today.getMonthValue() >= 5 && seasons.finished(c); }
+
+    /** The day before the next season. */
+    private static boolean lastDay(Career c) { return !c.today.isBefore(LocalDate.of(c.seasonYear + 1, 6, 30)); }
+
+    private Advanced move(Career c, Step step, long millis) {
+        long careerId = c.id, began = System.currentTimeMillis();
+        boolean over = over(c);
         LocalDate from = c.today;
         int limit = switch (step) { case DAY -> 1; case WEEK -> 7; default -> 366; };
         boolean assistant = step == Step.SEASON_END;
@@ -83,11 +105,17 @@ public class WorldService {
             played += d.matches;
             today = d.today;
             int days = (int) (today.toEpochDay() - from.toEpochDay());
-            if (d.userFixture != null) return new Advanced(today, days, played, mine(seats.get(careerId)), false, List.of());
-            if (betweenClubs(careerId)) return new Advanced(today, days, played, null, d.newSeason, List.of());
-            if (d.newSeason) return new Advanced(today, days, played, null, true, List.of());
+            if (d.userFixture != null) return new Advanced(today, days, played, mine(seats.get(careerId)), false, false, false, List.of());
+            if (betweenClubs(careerId)) return new Advanced(today, days, played, null, d.newSeason, false, false, List.of());
+            if (d.newSeason) return new Advanced(today, days, played, null, true, false, false, List.of());
+            if (step != Step.NEW_SEASON) {
+                Career now = seats.get(careerId);
+                // Stop when the last trophy has been won, and again before the first day of the next season.
+                if (over(now) && (!over || lastDay(now))) return new Advanced(today, days, played, null, false, true, false, List.of());
+            }
+            if (assistant && System.currentTimeMillis() - began > millis) return new Advanced(today, days, played, null, false, false, true, List.of());
         }
-        return new Advanced(today, (int) (today.toEpochDay() - from.toEpochDay()), played, null, false, List.of());
+        return new Advanced(today, (int) (today.toEpochDay() - from.toEpochDay()), played, null, false, over, false, List.of());
     }
 
     private Day day(long careerId, boolean assistant) {
