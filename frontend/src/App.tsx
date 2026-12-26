@@ -13,6 +13,7 @@ import { Join } from '@/pages/Join'
 import { NewCareer } from '@/pages/NewCareer'
 import { Player } from '@/pages/Player'
 import { Preview } from '@/pages/Preview'
+import { Season } from '@/pages/Season'
 import { Squad } from '@/pages/Squad'
 import { Start } from '@/pages/Start'
 import { Training } from '@/pages/Training'
@@ -61,6 +62,7 @@ export function App() {
           <Route path="data" element={<DataHub />} />
           <Route path="club/:clubId" element={<ClubPage />} />
           <Route path="player/:playerId" element={<Player />} />
+          <Route path="season" element={<Season />} />
           <Route path="friends" element={<Friends />} />
           <Route path="credits" element={<Credits />} />
         </Route>

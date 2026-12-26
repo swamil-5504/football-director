@@ -90,8 +90,23 @@ class SeasonTest {
         long t = System.nanoTime();
         var out = world.advance(career.id, WorldService.Step.SEASON_END);
         System.out.printf("SEASON: %d matches over %d days in %.1f s%n", out.matchesPlayed(), out.days(), (System.nanoTime() - t) / 1e9);
-        assertTrue(out.newSeason());
+        // The season stops where it ends; the next one starts only when asked for.
+        assertTrue(out.seasonOver() && !out.newSeason());
+        assertTrue(out.today().isAfter(LocalDate.of(2027, 5, 20)) && out.today().isBefore(LocalDate.of(2027, 7, 1)), "over on " + out.today());
+        assertEquals(0, n("select count(*) from competition_season where career_id = ? and season_year = 2027", career.id));
+        assertEquals(0, world.advance(career.id, WorldService.Step.NEXT_MATCH).days());
+        var review = app.getBean(director.app.web.CareerController.class).review(career.id);
+        var league = (Map<?, ?>) review.get("league");
+        assertEquals(38, league.get("played"));
+        assertEquals(n("select official_points from league_standing where season_id = ? and club_id = ?", season("ENG1", 2026).id, app.getBean(Seats.class).get(career.id).clubId), league.get("points"));
+        assertTrue(((List<?>) review.get("honours")).stream().allMatch(h -> ((Map<?, ?>) h).get("winner") != null), "every competition has a winner");
+        assertFalse(((List<?>) review.get("players")).isEmpty());
+        for (int i = 0; i < 8; i++) world.advance(career.id, WorldService.Step.WEEK);
+        assertEquals(LocalDate.of(2027, 6, 30), app.getBean(Seats.class).get(career.id).today, "weeks do not run into the next season");
+        out = world.advance(career.id, WorldService.Step.NEW_SEASON);
+        assertTrue(out.newSeason() && !out.seasonOver());
         assertEquals(LocalDate.of(2027, 7, 1), out.today());
+        assertThrows(ApiException.class, () -> world.advance(career.id, WorldService.Step.NEW_SEASON), "the new season has to be played first");
         int[] sizes = {20, 24, 18, 18, 20, 22, 20, 20, 18, 18, 18, 18, 18, 18, 16, 14, 12, 12, 16, 18, 12, 12, 16, 10};
         String[] codes = {"ENG1", "ENG2", "GER1", "GER2", "ESP1", "ESP2", "ITA1", "ITA2", "FRA1", "FRA2", "NED1", "POR1", "BEL1", "TUR1", "CZE1", "GRE1", "SCO1", "AUT1", "NOR1", "POL1", "DEN1", "SUI1", "SWE1", "CRO1"};
         Map<String, Integer> times = Map.of("SCO1", 3, "AUT1", 3, "DEN1", 3, "SUI1", 3, "CRO1", 4);

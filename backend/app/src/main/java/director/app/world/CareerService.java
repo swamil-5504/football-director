@@ -141,7 +141,7 @@ public class CareerService {
     }
 
     /** @param waiting people who still have to press Continue, or a match of theirs that is not finished */
-    public record Friend(long clubId, String club, String code, String manager, boolean host, boolean you, boolean ready, boolean away, boolean matchToday) {}
+    public record Friend(long clubId, String club, String code, String manager, boolean host, boolean you, boolean ready, String wants, boolean away, boolean matchToday) {}
 
     @org.springframework.beans.factory.annotation.Value("#{'${server.address:127.0.0.1}' != '127.0.0.1'}") private boolean open;
     @org.springframework.beans.factory.annotation.Value("${server.port:8080}") private int port;
@@ -161,7 +161,7 @@ public class CareerService {
         return new Table(c.places, c.joinCode, c.league, c.today, c.seats.stream().map(s -> {
             Club k = clubs.findById(s.clubId()).orElseThrow();
             boolean match = db.queryForObject("select count(*) from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date <= ? and f.status in ('SCHEDULED', 'POSTPONED') and (f.home_id = ? or f.away_id = ?)", Integer.class, c.id, c.today, k.id, k.id) > 0;
-            return new Friend(k.id, k.name, k.code, s.managerName(), s.host(), Objects.equals(s.id(), c.seat), s.ready() != null, s.away(), match);
+            return new Friend(k.id, k.name, k.code, s.managerName(), s.host(), Objects.equals(s.id(), c.seat), s.ready() != null, s.ready(), s.away(), match);
         }).toList(), addresses());
     }
 
