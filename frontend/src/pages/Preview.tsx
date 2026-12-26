@@ -11,9 +11,9 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { selectClass } from '@/features/tactics/SlotEditor'
 import { call, post, queryClient, useApi, worldChanged } from '@/lib/api'
 import { longDate, pct, stageName, surname, time } from '@/lib/format'
-import { MOVES, SURE } from '@/features/match/moves'
+import { MOVES, opposite } from '@/features/match/moves'
 import { cn } from '@/lib/utils'
-import type { Fixture, Live, Scouting, Squad } from '@/types/api'
+import type { Finding as Seen, Fixture, Live, ScoutAnswer, Scouting, Squad } from '@/types/api'
 
 interface Lineup { starters: number[]; bench: number[]; notes: string[] }
 
@@ -47,14 +47,28 @@ function Opponent({ s }: { s: Scouting }) {
   const c = useClub(), r = s.report, [moves, setMoves] = useState(s.plan?.moves ?? []), [mark, setMark] = useState(s.plan?.markPlayer ?? null)
   const save = useMutation({ mutationFn: () => call('PUT', `/careers/${c.id}/scouting/${s.fixture}/plan`, { moves, markPlayer: mark }), onSuccess: async () => { toast.success('Match plan saved'); await queryClient.invalidateQueries({ predicate: q => String(q.queryKey[0]).includes('/scouting/') }) }, onError: (e: Error) => toast.error(e.message) })
   const changed = mark !== (s.plan?.markPlayer ?? null) || [...moves].sort().join() !== [...(s.plan?.moves ?? [])].sort().join(), advised = new Map(r.suggestions.map(x => [x.move, x])), order = Object.keys(MOVES).sort((a, b) => Number(advised.has(b)) - Number(advised.has(a)))
+  const toggle = (m: string) => setMoves(x => (x.includes(m) ? x.filter(y => y !== m) : [...x, m]))
   return <div className="flex min-w-0 flex-col gap-3">
     <Panel title={`Scouting report: ${s.name}`} flush action={<span className="text-sm text-muted-foreground">{r.matches ? `From ${r.matches} ${r.matches === 1 ? 'match' : 'matches'}` : 'No matches seen yet'}{r.formation && <b className="num ml-3 text-xl text-foreground">{r.formation}</b>}</span>}>
-      {r.findings.length ? <ul className="grid md:grid-cols-2">{r.findings.map(x => <li key={x.measure + String(x.high)} className="border-b border-line/60 px-3 py-2 md:odd:border-r"><p className="flex justify-between gap-2 text-xs text-muted-foreground"><span>{x.topic}</span><span className={SURE[x.confidence][1]}>{SURE[x.confidence][0]}</span></p><p className="num text-[17px] font-semibold leading-snug">{x.text}</p><p className="text-xs text-muted-foreground">{x.evidence}</p></li>)}</ul> : <Empty>Your analysts have seen nothing unusual yet. Reports fill up as they watch this club play.</Empty>}
+      {r.findings.length ? <ul className="grid md:grid-cols-2">{r.findings.map((x, i) => <Finding key={x.text} x={x} a={s.answers[i]} moves={moves} toggle={toggle} />)}</ul> : <Empty>Your analysts have seen nothing unusual yet. Reports fill up as they watch this club play.</Empty>}
       {r.missing.length > 0 && <ul className="px-3 py-2 text-sm text-warn">{r.missing.map(m => <li key={m}>{m}</li>)}</ul>}
       {s.form.length > 0 && <p className="border-t border-line px-3 py-2 text-sm text-muted-foreground"><span className="font-medium text-foreground">Latest results:</span> {s.form.join(', ')}</p>}</Panel>
     <Panel title="Your plan for this match" flush action={<Button size="sm" disabled={!changed || save.isPending} onClick={() => save.mutate()}>{save.isPending && <Loader2 className="animate-spin" />}Save plan</Button>}>
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3">{order.map(m => { const on = moves.includes(m), tip = advised.get(m); return <button key={m} type="button" aria-pressed={on} disabled={!on && moves.length >= 4} onClick={() => setMoves(x => (on ? x.filter(y => y !== m) : [...x, m]))} className={cn('flex gap-2.5 border-b border-r border-line/60 px-3 py-2 text-left hover:bg-accent/50 disabled:opacity-45', on && 'bg-primary/10')}><span className={cn('mt-0.5 grid size-4.5 shrink-0 place-items-center border border-input', on && 'border-primary bg-primary text-primary-foreground')}>{on && <Check className="size-3.5" />}</span><span className="min-w-0"><span className="block text-sm font-medium">{MOVES[m][0]}{tip && <span className="ml-2 text-xs text-primary">Suggested</span>}</span><span className="block text-xs text-muted-foreground">{tip?.why ?? MOVES[m][1]}</span></span></button> })}</div>
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3">{order.map(m => { const on = moves.includes(m), tip = advised.get(m); return <button key={m} type="button" aria-pressed={on} disabled={!on && (moves.length >= 4 || !!opposite(m, moves))} onClick={() => toggle(m)} className={cn('flex gap-2.5 border-b border-r border-line/60 px-3 py-2 text-left hover:bg-accent/50 disabled:opacity-45', on && 'bg-primary/10')}><span className={cn('mt-0.5 grid size-4.5 shrink-0 place-items-center border border-input', on && 'border-primary bg-primary text-primary-foreground')}>{on && <Check className="size-3.5" />}</span><span className="min-w-0"><span className="block text-sm font-medium">{MOVES[m][0]}{tip && <span className="ml-2 text-xs text-primary">Suggested</span>}</span><span className="block text-xs text-muted-foreground">{tip?.why ?? MOVES[m][1]}</span></span></button> })}</div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-3 py-2.5 text-sm"><label className="flex items-center gap-2">Mark tightly<select className={cn(selectClass, 'w-52')} value={mark ?? ''} onChange={e => setMark(e.target.value ? Number(e.target.value) : null)}><option value="">Nobody</option>{s.players.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><span className="text-muted-foreground">Opponent preparation in training: <b className="num text-base text-foreground">{pct(s.preparation)}</b></span><span className="text-xs text-muted-foreground">Up to four changes, for this match only.</span></div></Panel>
     <Panel title="Players to know" flush>{s.players.length ? <ul className="grid md:grid-cols-2">{s.players.slice(0, 12).map(p => <li key={p.id} className="flex items-center gap-2.5 border-b border-line/60 px-3 py-1.5 md:odd:border-r"><Face id={p.id} name={p.name} size={38} /><div className="min-w-0 flex-1"><p className="flex items-baseline gap-2"><PlayerLink id={p.id} className="text-sm font-medium">{p.name}</PlayerLink><span className="text-xs text-muted-foreground">{p.positions.replaceAll(',', ', ')}</span>{p.key && <span className="ml-auto text-xs text-warn">Key player</span>}</p><p className="truncate text-xs text-muted-foreground" title={[...p.strengths, ...p.weaknesses].join(', ')}>{p.strengths.length > 0 && <span className="text-good">{p.strengths.join(', ')}</span>}{p.strengths.length > 0 && p.weaknesses.length > 0 && ' / '}{p.weaknesses.length > 0 && <span className="text-bad">{p.weaknesses.join(', ')}</span>}</p></div></li>)}</ul> : <Empty>No player reports yet.</Empty>}</Panel>
   </div>
+}
+
+/** One habit of the opponent, how to deal with it, and whether the user's team does. */
+function Finding({ x, a, moves, toggle }: { x: Seen; a: ScoutAnswer; moves: string[]; toggle: (move: string) => void }) {
+  const c = useClub(), planned = a.move !== null && moves.includes(a.move), clash = a.move ? opposite(a.move, moves) : undefined, doing = a.doing && !clash
+  return <li className="flex flex-col border-b border-line/60 px-3 py-2 md:odd:border-r">
+    <p className="text-xs text-muted-foreground">{x.topic}</p>
+    <p className="num text-[17px] font-semibold leading-snug">{x.text}</p>
+    <p className="text-xs text-muted-foreground">{x.evidence}{x.confidence === 'LOW' && '. This may not be a habit'}</p>
+    <p className="mt-1.5 text-sm"><span className="font-medium text-primary">How to tackle it: </span>{a.advice}</p>
+    {a.doing !== null && <div className="mt-1 flex items-end justify-between gap-2"><p className="text-xs text-muted-foreground"><span className={cn('block text-sm font-medium', planned || doing ? 'text-good' : 'text-warn')}>{planned ? 'In your plan for this match' : doing ? 'Your team already does this' : 'Your team is not doing this'}</span>{clash ? `Your plan has the opposite: ${MOVES[clash][0].toLowerCase()}` : a.now}</p>
+      {planned ? <Button size="sm" variant="secondary" onClick={() => toggle(a.move!)}>Remove</Button> : !doing && (a.move ? <Button size="sm" variant="secondary" disabled={!!clash || moves.length >= 4} onClick={() => toggle(a.move!)}>Add to plan</Button> : <Link to={`/career/${c.id}/tactics`} className={buttonVariants({ size: 'sm', variant: 'secondary' })}>Change tactic</Link>)}</div>}
+  </li>
 }

@@ -30,6 +30,21 @@ public enum Move {
         });
     }
 
+    /** Whether these instructions already ask for it, without any match plan. */
+    public boolean doneBy(TeamInstructions i) {
+        return switch (this) {
+            case ATTACK_LEFT -> i.focus() == Focus.LEFT;
+            case ATTACK_RIGHT -> i.focus() == Focus.RIGHT;
+            case RUN_BEHIND -> i.passIntoSpace();
+            case PRESS_BUILD_UP -> i.block() != Block.LOW && i.pressing() >= 4 && i.preventShortGk();
+            case GO_LONGER -> i.passing() == Passing.DIRECT && !i.playOutFromBack();
+            case GUARD_COUNTERS -> i.onLoss() == OnLoss.REGROUP && i.line() != DefensiveLine.HIGH;
+            case STAY_NARROW -> i.defensiveWidth() <= 2;
+            case DEFEND_WIDE -> i.defensiveWidth() >= 4;
+            case CROSS_EARLY -> i.earlyCrosses() && !i.workBallIntoBox();
+        };
+    }
+
     private static TeamInstructions defend(TeamInstructions i, Block b, DefensiveLine l, int pressing, int width, boolean shortGk) { return i.outOfPossession(b, l, pressing, width, i.triggerPress(), shortGk, i.trap(), i.marking(), i.lineBehaviour()); }
 
     /** Two moves that ask for opposite things. */

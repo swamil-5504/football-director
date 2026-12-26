@@ -24,7 +24,7 @@ function Ranks({ t }: { t: TeamView }) {
 }
 
 function Advice({ t }: { t: TeamView }) {
-  return <Panel title="What your analysts see" flush action={<span className="text-xs text-muted-foreground">{words(t.profile.confidence)} confidence</span>}>{t.profile.advice.length ? <ul>{t.profile.advice.map(a => <li key={a.title} className="border-b border-line/60 px-3 py-2.5"><h3 className="text-[17px] font-semibold leading-snug">{a.title}</h3><p className="text-sm text-[#c4cede]">{a.text}</p><p className="mt-0.5 text-xs text-muted-foreground">{a.evidence}</p></li>)}</ul> : <Empty>Nothing stands out against the rest of the league.</Empty>}</Panel>
+  return <Panel title="What your analysts see" flush action={<span className="text-xs text-muted-foreground">From {t.profile.matches} {t.profile.matches === 1 ? 'match' : 'matches'}</span>}>{t.profile.advice.length ? <ul>{t.profile.advice.map(a => <li key={a.title} className="border-b border-line/60 px-3 py-2.5"><h3 className="text-[17px] font-semibold leading-snug">{a.title}</h3><p className="text-sm text-[#c4cede]">{a.text}</p><p className="mt-0.5 text-xs text-muted-foreground">{a.evidence}</p></li>)}</ul> : <Empty>Nothing stands out against the rest of the league.</Empty>}</Panel>
 }
 
 function Trend({ t }: { t: TeamView }) {

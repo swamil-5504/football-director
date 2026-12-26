@@ -81,7 +81,8 @@ public class ScoutingService {
     /** @param strengths and weaknesses come from this season's matches, compared with players in the same position */
     public record Man(long id, String name, String positions, int minutes, double rating, List<String> strengths, List<String> weaknesses, boolean key) {}
 
-    public record View(long fixture, long club, String name, Scout.Report report, List<Man> players, List<String> form, Plan plan, double preparation) {}
+    /** @param answers how to deal with each finding of the report, in the same order */
+    public record View(long fixture, long club, String name, Scout.Report report, List<Answer> answers, List<Man> players, List<String> form, Plan plan, double preparation) {}
 
     public record Plan(List<Move> moves, Long markPlayer) {}
 
@@ -113,7 +114,8 @@ public class ScoutingService {
         var saved = db.query("select report::text from match_plan where seat_id = ? and fixture_id = ?", (rs, i) -> json.read(rs.getString(1), Scout.Report.class), c.seat, fixture);
         List<String> form = db.query("select f.home_id, r.home_goals, r.away_goals, h.name hn, a.name an from match_result r join fixture f on f.id = r.fixture_id join competition_season s on s.id = f.season_id join club h on h.id = f.home_id join club a on a.id = f.away_id where s.career_id = ? and (f.home_id = ? or f.away_id = ?) and f.match_date < ? order by f.match_date desc limit 5",
                 (rs, i) -> rs.getString("hn") + " " + rs.getInt(2) + "-" + rs.getInt(3) + " " + rs.getString("an"), c.id, them, them, f.matchDate());
-        return new View(fixture, them, db.queryForObject("select name from club where id = ?", String.class, them), saved.isEmpty() || f.status().equals("SCHEDULED") ? write(c, f) : saved.getFirst(), men(c, them), form, plan(c, fixture).orElse(null), preparation(c));
+        Scout.Report r = saved.isEmpty() || f.status().equals("SCHEDULED") ? write(c, f) : saved.getFirst();
+        return new View(fixture, them, db.queryForObject("select name from club where id = ?", String.class, them), r, Answer.to(r, squads.read(squads.active(c))), men(c, them), form, plan(c, fixture).orElse(null), preparation(c));
     }
 
     private double preparation(Career c) { return db.queryForObject("select preparation from seat where id = ?", Double.class, c.seat); }

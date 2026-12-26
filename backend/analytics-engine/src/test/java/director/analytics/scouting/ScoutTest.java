@@ -68,6 +68,7 @@ class ScoutTest {
             var r = Scout.write(season(i, 10, HABIT), norms(), 1, false, DAY, i);
             if (i == 0) r.suggestions().forEach(s -> System.out.println("suggestion: " + s));
             for (var a : r.suggestions()) for (var b : r.suggestions()) assertFalse(a.move().clashes(b.move()));
+            for (var a : r.suggestions()) for (var b : Answer.to(r, Formations.tactic("4-3-3", TeamInstructions.balanced()))) assertFalse(b.move() != null && a.move().clashes(b.move()));
             assertTrue(r.suggestions().stream().noneMatch(s -> s.move() == Move.ATTACK_RIGHT) || i > 0);
         }
         assertEquals(Move.ATTACK_LEFT, Scout.write(season(0, 10, Map.of("concededRight", 12.0)), norms(), 1, false, DAY, 0).suggestions().getFirst().move(), "their right is our left");
@@ -77,6 +78,24 @@ class ScoutTest {
         Tactic t = Formations.tactic("4-3-3", TeamInstructions.balanced());
         for (Move m : Move.values()) assertNotEquals(t.instructions(), m.apply(t).instructions(), m.name());
         assertEquals(TeamInstructions.Focus.LEFT, Move.ATTACK_LEFT.apply(t).instructions().focus());
+    }
+
+    @Test void answersSayWhetherTheTacticAlreadyDoesIt() {
+        Tactic t = Formations.tactic("4-4-2", TeamInstructions.balanced());
+        var r = new Report(6, DAY, "4-3-3", List.of(
+                new Finding("Formation", "They normally line up in a 4-3-3", Confidence.HIGH, "", null, true, 6),
+                new Finding("Weaknesses", "", Confidence.HIGH, "", "concededRight", true, 6),
+                new Finding("Attacking channels", "", Confidence.HIGH, "", "attackLeft", true, 6),
+                new Finding("Attacking style", "", Confidence.HIGH, "", "crosses", false, 6)), List.of(), List.of());
+        var before = Answer.to(r, t);
+        assertEquals(false, before.get(0).doing(), "two midfielders against three");
+        assertEquals(Move.ATTACK_LEFT, before.get(1).move(), "their right is our left");
+        assertEquals(false, before.get(1).doing());
+        assertTrue(before.get(2).now().startsWith("Your right-back"), "their left attacks our right");
+        assertNull(before.get(3).doing());
+        assertEquals(true, Answer.to(r, Formations.tactic("4-3-3", Move.ATTACK_LEFT.apply(t).instructions())).get(1).doing());
+        assertEquals(true, Answer.to(r, Formations.tactic("4-3-3", t.instructions())).get(0).doing());
+        for (Move m : Move.values()) assertFalse(m.doneBy(t.instructions()), m.name());
     }
 
     @Test void theReviewAdmitsMistakes() {

@@ -47,7 +47,8 @@ function Editor({ view, all, squad, meta, choose }: { view: TacticView; all: Tac
     setD(x => { const slots = x.tactic.slots.map((s, i) => settleRole(meta, s, preview.data.slotPositions[i])); return slots.some((s, i) => s !== x.tactic.slots[i]) ? { ...x, tactic: { ...x.tactic, slots } } : x })
   }, [preview.data, preview.isPlaceholderData, meta])
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: [path] })
+  // Scouting reports say whether the active tactic answers the opponent, so they change with it.
+  const refresh = () => queryClient.invalidateQueries({ predicate: q => q.queryKey[0] === path || String(q.queryKey[0]).includes('/scouting/') })
   const fail = (e: Error) => { toast.error(e.message) }
   const body = () => ({ name: d.name, tactic: { ...d.tactic, name: d.name }, starters: d.starters, bench: d.bench })
   const save = useMutation({ mutationFn: () => call<TacticView>('PUT', `${path}/${view.id}`, body()), onSuccess: async v => { setD(draftOf(v)); await refresh(); toast.success('Tactic saved') }, onError: fail })
