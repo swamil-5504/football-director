@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.*;
 
 @RestController
@@ -26,9 +27,10 @@ public class MarketController {
     public MarketService.View view(@PathVariable long careerId) { return market.view(careers.get(careerId)); }
 
     @GetMapping("/market/players")
-    public List<MarketService.Person> search(@PathVariable long careerId, @RequestParam(required = false) String name, @RequestParam(required = false) Position position, @RequestParam(required = false) Integer minAge, @RequestParam(required = false) Integer maxAge,
-                                             @RequestParam(required = false) Double minAbility, @RequestParam(required = false) Double minPotential, @RequestParam(required = false) Long maxValue, @RequestParam(defaultValue = "false") boolean listed, @RequestParam(defaultValue = "false") boolean free) {
-        return market.search(careers.get(careerId), new MarketService.Search(name, position, minAge, maxAge, minAbility, minPotential, maxValue, listed, free));
+    public List<MarketService.Person> search(@PathVariable long careerId, @RequestParam(required = false) String text, @RequestParam(required = false) Set<Position> position, @RequestParam(required = false) Integer minAge, @RequestParam(required = false) Integer maxAge,
+                                             @RequestParam(required = false) Double minAbility, @RequestParam(required = false) Double minPotential, @RequestParam(required = false) Long maxValue, @RequestParam(required = false) Integer maxWage, @RequestParam(required = false) LocalDate contractBefore,
+                                             @RequestParam(defaultValue = "false") boolean listed, @RequestParam(required = false) String on, @RequestParam(defaultValue = "false") boolean free, @RequestParam(defaultValue = "ABILITY") MarketService.Order order) {
+        return market.search(careers.get(careerId), new MarketService.Search(text, position == null ? Set.of() : position, minAge, maxAge, minAbility, minPotential, maxValue, maxWage, contractBefore, listed, on, free, order));
     }
 
     @GetMapping("/market/players/{playerId}")

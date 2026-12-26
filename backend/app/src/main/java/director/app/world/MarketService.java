@@ -18,6 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -667,16 +668,40 @@ public class MarketService {
 
     public List<Map<String, Object>> ledger(Career c) { return sql.rows("select l.day, l.kind, l.amount, l.player_id, p.name player, l.note from ledger l left join player p on p.id = l.player_id where l.career_id = ? and l.club_id = ? order by l.id desc limit 200", c.id, c.clubId); }
 
-    public record Search(String name, Position position, Integer minAge, Integer maxAge, Double minAbility, Double minPotential, Long maxValue, boolean listed, boolean free) {}
+    /** What to put first. It decides who is among the 100 that are given, not only their order. */
+    public enum Order {
+        ABILITY(Comparator.comparingDouble(Person::ability).reversed()), POTENTIAL(Comparator.comparingDouble(Person::potential).reversed()), CHEAPEST(Comparator.comparingLong(Person::value)), DEAREST(Comparator.comparingLong(Person::value).reversed()),
+        YOUNGEST(Comparator.comparingInt(Person::age)), WAGE(Comparator.comparingInt(Person::wage)), CONTRACT(Comparator.comparing(Person::contractUntil, Comparator.nullsLast(Comparator.naturalOrder())));
+        final Comparator<Person> by;
+        Order(Comparator<Person> by) { this.by = by.thenComparing(Comparator.comparingDouble(Person::ability).reversed()).thenComparing(Person::id); }
+    }
 
-    /** The best 100 matches, best first by what our scouts believe; the transfer list is given in full. */
+    /**
+     * Every condition is optional.
+     *
+     * @param text      part of the name, club or nationality; accents do not matter
+     * @param positions any of these is enough
+     * @param listed    everyone on a list, for sale or for loan
+     * @param on        only this list, SALE or LOAN
+     */
+    public record Search(String text, Set<Position> positions, Integer minAge, Integer maxAge, Double minAbility, Double minPotential, Long maxValue, Integer maxWage, LocalDate contractBefore, boolean listed, String on, boolean free, Order order) {
+        public Search(String text, Position position, Integer minAge, Integer maxAge, Double minAbility, Double minPotential, Long maxValue, boolean listed, boolean free) { this(text, position == null ? Set.of() : Set.of(position), minAge, maxAge, minAbility, minPotential, maxValue, null, null, listed, null, free, Order.ABILITY); }
+    }
+
+    private static String plain(String s) { return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).replace('ø', 'o').replace('ł', 'l').replace('đ', 'd').replace('ı', 'i').replace("ß", "ss").replace("æ", "ae"); }
+
+    /** The first 100 matches by what our scouts believe; the transfer list is given in full. */
     public List<Person> search(Career c, Search s) {
         Book b = new Book(c);
         var j = staff.judge(c);
+        String text = s.text == null ? "" : plain(s.text.strip());
         return b.players.values().stream().filter(p -> !Objects.equals(p.owner(), c.clubId)
-                && (s.name == null || p.name.toLowerCase(Locale.ROOT).contains(s.name.toLowerCase(Locale.ROOT))) && (s.position == null || p.positions.contains(s.position)) && (s.minAge == null || p.age >= s.minAge) && (s.maxAge == null || p.age <= s.maxAge)
-                && (s.minAbility == null || judged(p, j).ability().middle() >= s.minAbility) && (s.minPotential == null || judged(p, j).potential().middle() >= s.minPotential) && (s.maxValue == null || p.value <= s.maxValue) && (!s.listed || !p.listed.equals("NO")) && (!s.free || p.club == null))
-                .map(p -> person(b, p, j)).sorted(Comparator.comparingDouble(Person::ability).reversed().thenComparing(Person::id)).limit(s.listed ? Long.MAX_VALUE : 100).toList();
+                && (s.positions.isEmpty() || p.positions.stream().anyMatch(s.positions::contains)) && (s.minAge == null || p.age >= s.minAge) && (s.maxAge == null || p.age <= s.maxAge)
+                && (s.maxValue == null || p.value <= s.maxValue) && (s.maxWage == null || p.wage <= s.maxWage) && (s.contractBefore == null || p.club != null && p.until != null && p.until.isBefore(s.contractBefore))
+                && (!s.listed || !p.listed.equals("NO")) && (s.on == null || p.listed.equals(s.on)) && (!s.free || p.club == null)
+                && (text.isEmpty() || plain(p.name).contains(text) || plain(p.nat).contains(text) || p.club != null && plain(b.clubs.get(p.club).name).contains(text)))
+                .map(p -> person(b, p, j)).filter(p -> (s.minAbility == null || p.ability >= s.minAbility) && (s.minPotential == null || p.potential >= s.minPotential))
+                .sorted(s.order.by).limit(s.listed ? Long.MAX_VALUE : 100).toList();
     }
 
     /**

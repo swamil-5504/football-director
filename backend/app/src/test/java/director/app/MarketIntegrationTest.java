@@ -130,6 +130,25 @@ class MarketIntegrationTest {
         for (int i = 1; i < listed.size(); i++) assertTrue(listed.get(i - 1).ability() >= listed.get(i).ability());
     }
 
+    static List<MarketService.Person> find(String text, Set<director.domain.Position> positions, Integer maxWage, LocalDate contractBefore, String on, MarketService.Order order) {
+        return market.search(c(), new MarketService.Search(text, positions, null, null, null, null, null, maxWage, contractBefore, false, on, false, order));
+    }
+
+    @Test @Order(6) void searchFiltersAndOrdersEverybodyNotOnlyTheBest() {
+        long id = market.search(c(), new MarketService.Search(null, null, null, null, null, null, null, false, false)).getFirst().id();
+        db.update("update player set name = 'Žéno Testø' where id = ?", id);
+        assertEquals(List.of(id), find(" zeno testo", Set.of(), null, null, null, MarketService.Order.ABILITY).stream().map(MarketService.Person::id).toList(), "accents do not matter");
+        var club = find("chelsea", Set.of(), null, null, null, MarketService.Order.ABILITY);
+        assertTrue(club.size() > 15 && club.stream().anyMatch(p -> p.club().equals("Chelsea")));
+        var wide = find(null, Set.of(director.domain.Position.LB, director.domain.Position.RB), null, null, null, MarketService.Order.ABILITY);
+        assertTrue(!wide.isEmpty() && wide.stream().allMatch(p -> List.of(p.positions().split(",")).contains("LB") || List.of(p.positions().split(",")).contains("RB")));
+        var cheap = find(null, Set.of(), null, null, null, MarketService.Order.CHEAPEST);
+        assertEquals(db.queryForObject("select min(value) from career_player where career_id = ? and coalesce(parent_id, club_id, 0) <> ?", Long.class, career, c().clubId), cheap.getFirst().value(), "the cheapest of all players");
+        LocalDate soon = c().today.plusYears(1);
+        assertTrue(find(null, Set.of(), 5000, soon, null, MarketService.Order.CONTRACT).stream().allMatch(p -> p.wage() <= 5000 && p.clubId() != null && p.contractUntil().isBefore(soon)));
+        assertTrue(find(null, Set.of(), null, null, "LOAN", MarketService.Order.YOUNGEST).stream().allMatch(p -> p.listed().equals("LOAN")));
+    }
+
     @Test @Order(3) void otherClubsDoSensibleBusiness() {
         while (!c().today.isAfter(LocalDate.of(2026, 9, 3))) day();
         db.queryForList("select kind, stage, count(*) n, round(avg((offer->>'fee')::numeric)/1e6, 2) avg_fee, round(max((offer->>'fee')::numeric)/1e6, 1) max_fee from deal where career_id = ? group by 1, 2 order by 1, 2", career).forEach(x -> System.out.println("deals " + x));

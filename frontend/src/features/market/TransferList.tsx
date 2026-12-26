@@ -9,6 +9,7 @@ import { Empty, Load, Panel, Segmented } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Target } from '@/features/market/forms'
+import { UNIT } from '@/features/market/units'
 import { selectClass } from '@/features/tactics/SlotEditor'
 import { call, useApi, useMeta, worldChanged } from '@/lib/api'
 import { between, money } from '@/lib/format'
@@ -16,7 +17,6 @@ import { cn } from '@/lib/utils'
 import type { ClubChoice, Market, MarketPerson, Squad } from '@/types/api'
 
 const PAGE = 24
-const UNIT: Record<string, string> = { GK: 'Goalkeepers', CENTRE_DEF: 'Defenders', WIDE_DEF: 'Defenders', MIDFIELD: 'Midfielders', ATTACK_MID: 'Attackers', WIDE_ATT: 'Attackers', STRIKER: 'Attackers' }
 const UNITS = ['All', 'Goalkeepers', 'Defenders', 'Midfielders', 'Attackers']
 const SORTS: Record<string, [string, (a: MarketPerson, b: MarketPerson) => number]> = {
   ability: ['Best first', (a, b) => b.ability - a.ability],

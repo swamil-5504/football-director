@@ -1,17 +1,17 @@
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { DataTable, type Col } from '@/components/data-table'
 import { useClub } from '@/components/fixture'
-import { ClubLink, Face, levelColor, PlayerLink, Pos, Range } from '@/components/football'
+import { Face, levelColor, PlayerLink, Pos } from '@/components/football'
 import { Empty, Load, Panel, Segmented } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { FindPlayers } from '@/features/market/FindPlayers'
 import { Money, Talks, Target } from '@/features/market/forms'
 import { TransferList } from '@/features/market/TransferList'
-import { selectClass } from '@/features/tactics/SlotEditor'
-import { call, post, queryClient, useApi, useMeta, worldChanged } from '@/lib/api'
+import { call, post, queryClient, useApi, worldChanged } from '@/lib/api'
 import { date, money, pct, shortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Deal, Market, MarketPerson, Registration, Squad } from '@/types/api'
@@ -21,12 +21,13 @@ const STAGE: Record<string, string> = { OFFER: 'Offer made', COUNTERED: 'Club wa
 const closed = (d: Deal) => d.stage === 'COMPLETED' || d.stage === 'COLLAPSED'
 
 export default function Transfers() {
-  const c = useClub(), [tab, setTab] = useState('Deals')
+  const c = useClub(), [params, setParams] = useSearchParams(), tab = TABS.find(t => t === params.get('tab')) ?? 'Deals'
+  const setTab = (t: string) => setParams(p => { p.set('tab', t); return p }, { replace: true })
   return <Load q={useApi<Market>(`/careers/${c.id}/market`)}>{m => <div className="flex flex-col gap-3">
     <div className="flex flex-wrap items-end gap-x-8 gap-y-2"><h1 className="mr-2 text-3xl font-bold">Transfers</h1><Segmented label="View" value={tab} onChange={setTab} options={TABS.map(v => ({ value: v, label: v }))} />
       <dl className="ml-auto flex flex-wrap gap-x-7 [&_dd]:text-xl [&_dd]:font-bold [&_dt]:text-xs [&_dt]:text-muted-foreground"><div><dt>Transfer window</dt><dd className={cn('num', m.windowOpen ? 'text-good' : 'text-muted-foreground')}>{m.windowOpen ? `Open, ${m.windowDays} ${m.windowDays === 1 ? 'day' : 'days'} left` : 'Closed'}</dd></div><div><dt>Transfer budget</dt><dd className="num">{money(m.transferBudget)}</dd></div>
         <div><dt>Weekly wages</dt><dd className={cn('num', m.wages > m.wageBudget && 'text-bad')}>{money(m.wages)} of {money(m.wageBudget)}</dd></div></dl></div>
-    {tab === 'Deals' && <Deals m={m} seeAll={() => setTab('Transfer list')} />}{tab === 'Transfer list' && <TransferList m={m} />}{tab === 'Find players' && <Find m={m} />}{tab === 'Registration' && <Register />}
+    {tab === 'Deals' && <Deals m={m} seeAll={() => setTab('Transfer list')} />}{tab === 'Transfer list' && <TransferList m={m} />}{tab === 'Find players' && <FindPlayers m={m} />}{tab === 'Registration' && <Register />}
     {tab === 'Rumours' && <Panel flush>{m.rumours.length ? <ul>{m.rumours.map((r, i) => <li key={i} className="flex gap-3 border-b border-line/60 px-3 py-2.5 last:border-0"><Face id={r.playerId} name={r.title} size={38} /><div className="min-w-0 flex-1"><PlayerLink id={r.playerId} className="font-semibold">{r.title}</PlayerLink><p className="text-sm text-muted-foreground">{r.body}</p></div><span className="shrink-0 text-right text-xs text-muted-foreground">{shortDate(r.day)}<span className="num block text-base text-foreground">{pct(r.certainty)} likely</span></span></li>)}</ul> : <Empty>No rumours yet. The papers start writing when clubs start talking.</Empty>}</Panel>}
   </div>}</Load>
 }
@@ -64,37 +65,6 @@ function Listed({ seeAll }: { seeAll: () => void }) {
   const c = useClub(), [who, setWho] = useState<number | null>(null)
   return <Panel flush title="Listed by other clubs" action={<Button size="sm" variant="ghost" onClick={seeAll}>See all</Button>}><Load q={useApi<MarketPerson[]>(`/careers/${c.id}/market/players?listed=true`)}>{l => l.length ? <ul className="max-h-[420px] overflow-y-auto">{[...l].sort((a, b) => b.ability - a.ability).slice(0, 30).map(p => <li key={p.id} className="flex items-center gap-3 border-b border-line/60 px-3 py-1.5 text-sm last:border-0"><Face id={p.id} name={p.name} size={30} /><span className="min-w-0 flex-1 truncate"><PlayerLink id={p.id} className="font-semibold">{p.name}</PlayerLink><span className="text-muted-foreground"> {p.club}</span></span><Pos value={p.positions.split(',')[0]} /><span className="num text-[17px] font-semibold" style={{ color: levelColor(p.ability) }}>{Math.round(p.ability)}</span><span className="w-20 text-right">{p.listed === 'LOAN' ? 'For loan' : money(p.value)}</span><Button size="sm" variant="secondary" onClick={() => setWho(p.id)}>Approach</Button></li>)}</ul> : <Empty>No club has listed a player yet.</Empty>}</Load>
     {who && <Target player={who} close={() => setWho(null)} />}</Panel>
-}
-
-const cols: Col<MarketPerson>[] = [
-  { id: 'name', head: 'Player', value: p => p.name, ascending: true, cell: p => <span className="flex items-center gap-2.5"><Face id={p.id} name={p.name} size={27} /><span className="leading-tight"><PlayerLink id={p.id} className="font-semibold">{p.name}</PlayerLink><span className="block text-xs text-muted-foreground">{p.nationality}</span></span></span> },
-  { id: 'club', head: 'Club', value: p => p.club, ascending: true, cell: p => p.clubId ? <ClubLink id={p.clubId}>{p.club}</ClubLink> : <span className="text-good">Free agent</span> },
-  { id: 'pos', head: 'Pos', title: 'Position', value: p => p.positions, ascending: true, cell: p => <span className="flex gap-1">{p.positions.split(',').slice(0, 3).map(x => <Pos key={x} value={x} />)}</span> },
-  { id: 'age', head: 'Age', value: p => p.age, align: 'right', ascending: true },
-  { id: 'ability', head: 'Ability', title: 'As your scouts see it', value: p => p.ability, cell: p => <Range low={p.abilityRange.low} high={p.abilityRange.high} /> },
-  { id: 'potential', head: 'Potential', title: 'What your scouts think is possible', value: p => p.potential, cell: p => <Range low={p.potentialRange.low} high={p.potentialRange.high} /> },
-  { id: 'value', head: 'Value', title: 'Market value (estimated)', value: p => p.value, align: 'right', cell: p => money(p.value) },
-  { id: 'wage', head: 'Wage', title: 'Weekly wage (estimated)', value: p => p.wage, align: 'right', cell: p => money(p.wage) },
-  { id: 'contract', head: 'Contract', value: p => Number(p.contractUntil.replace(/-/g, '')), align: 'right', ascending: true, cell: p => date(p.contractUntil) },
-  { id: 'listed', head: 'Available', value: p => p.listed, cell: p => p.listed === 'SALE' ? <span className="text-good">For sale</span> : p.listed === 'LOAN' ? <span className="text-good">For loan</span> : <span className="text-muted-foreground">On request</span> },
-]
-
-function Find({ m }: { m: Market }) {
-  const c = useClub(), positions = Object.keys(useMeta().data?.positionLines ?? {}), [f, setF] = useState<Record<string, string>>({}), [asked, setAsked] = useState<Record<string, string>>({}), [target, setTarget] = useState<number | null>(null)
-  const query = new URLSearchParams(Object.entries(asked).filter(([, v]) => v)).toString(), q = useApi<MarketPerson[]>(`/careers/${c.id}/market/players${query ? `?${query}` : ''}`)
-  const field = (k: string, label: string, scale = 1) => <label className="text-xs text-muted-foreground">{label}<Input type="number" min={0} className="mt-1 h-8 w-24 text-foreground" value={f[k] ? String(Number(f[k]) / scale) : ''} onChange={e => setF({ ...f, [k]: e.target.value && String(Number(e.target.value) * scale) })} /></label>
-  const table = useMemo<Col<MarketPerson>[]>(() => [...cols, { id: 'go', head: '', value: () => null, align: 'right', cell: p => <Button size="sm" variant="secondary" onClick={() => setTarget(p.id)}>Approach</Button> }], [])
-  return <Panel flush>
-    <form className="flex flex-wrap items-end gap-3 border-b border-line px-3 py-2.5" onSubmit={e => { e.preventDefault(); setAsked(f) }}>
-      <label className="text-xs text-muted-foreground">Name<Input className="mt-1 h-8 w-44 text-foreground" value={f.name ?? ''} onChange={e => setF({ ...f, name: e.target.value })} /></label>
-      <label className="text-xs text-muted-foreground">Position<select className={cn(selectClass, 'mt-1 w-24 text-foreground')} value={f.position ?? ''} onChange={e => setF({ ...f, position: e.target.value })}><option value="">Any</option>{positions.map(p => <option key={p}>{p}</option>)}</select></label>
-      {field('minAge', 'Age from')}{field('maxAge', 'Age to')}{field('minAbility', 'Ability from')}{field('minPotential', 'Potential from')}{field('maxValue', 'Value up to (€m)', 1e6)}
-      {([['listed', 'Listed only'], ['free', 'Free agents']] as const).map(([k, l]) => <label key={k} className="flex h-8 items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={f[k] === 'true'} onChange={e => setF({ ...f, [k]: e.target.checked ? 'true' : '' })} />{l}</label>)}
-      <Button type="submit">Search</Button><Button type="button" variant="ghost" onClick={() => { setF({}); setAsked({}) }}>Clear</Button></form>
-    {!m.windowOpen && <p className="border-b border-line px-3 py-2 text-sm text-warn">The window is closed. Free agents may still be possible; the staff will say so when you approach a player.</p>}
-    <Load q={q}>{l => l.length ? <><DataTable key={query} rows={l.slice(0, 100)} cols={table} rowKey={p => p.id} sort={{ id: 'ability', desc: true }} caption="Players of other clubs" />{l.length >= 100 && <p className="px-3 py-2 text-xs text-muted-foreground">The best 100 matches are shown. Narrow the search to see others.</p>}</> : <Empty>Nobody fits. Widen the search.</Empty>}</Load>
-    {target && <Target player={target} close={() => setTarget(null)} />}
-  </Panel>
 }
 
 function Register() {
