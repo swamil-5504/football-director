@@ -81,7 +81,7 @@ class ConditionsTest {
         Tally calm = play(60, true, null, MILD), gale = play(60, true, null, MILD.weather(12, 0, 0, 17)), bog = play(60, true, null, MILD.weather(8, 1, 0, 2).pitch(.25, Surface.GRASS, 105, 68)),
                 oven = play(60, true, null, MILD.weather(37, 0, 0, 2));
         // Players respond to wind by attempting fewer long balls, so count the ones that come off.
-        assertTrue(gale.longBalls < .85 * calm.longBalls, "wind spoils long balls and crosses");
+        assertTrue(gale.longBalls < .85 * calm.longBalls, "wind spoils long balls and crosses: " + gale.longBalls + " v " + calm.longBalls);
         assertTrue(calm.groundAccuracy - gale.groundAccuracy < .02, "but hardly touches passes along the ground");
         assertTrue(bog.groundAccuracy < calm.groundAccuracy - .03, "a bad wet pitch spoils passing");
         assertTrue(bog.groundAccuracy > calm.groundAccuracy - .11, "but football is still possible");

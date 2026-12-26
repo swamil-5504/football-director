@@ -14,7 +14,7 @@ class TacticsMatterTest {
     private final Tactic base = Formations.tactic("4-3-3", BASE);
 
     @Test void footballIsStatisticallyPlausible() {
-        Batch b = run(squad(100, "H", base, 72, true), squad(300, "A", base, 72, true), 300, 7, false);
+        Batch b = run(squad(100, "H", base, 72, true), squad(300, "A", base, 72, true), 1000, 7, false);
         for (int s = 0; s < 2; s++) {
             // Two identical neutral teams cancel each other out; goalsMatchRealFootball checks the matches the game really plays.
             range(b.avg(s, TeamStats::goals), .75, 2.0, "goals");
@@ -24,8 +24,9 @@ class TacticsMatterTest {
             range(b.avg(s, TeamStats::fouls), 8, 15, "fouls");
             range(b.avg(s, TeamStats::corners), 2, 7, "corners");
             range(b.avg(s, TeamStats::distanceKm), 100, 145, "distance");
-            range(b.avg(s, TeamStats::goals) / b.avg(s, TeamStats::xg), .88, 1.12, "goals per xG");
         }
+        // Both sides together: one side alone scores too few goals to tell 5% from chance.
+        range((b.avg(0, TeamStats::goals) + b.avg(1, TeamStats::goals)) / (b.avg(0, TeamStats::xg) + b.avg(1, TeamStats::xg)), .90, 1.10, "goals per xG");
         range(b.draws, 15, 40, "draws");
         assertTrue(b.homeWins > b.awayWins, "home advantage exists");
         assertTrue(b.homeWins < 60, "but does not decide matches");

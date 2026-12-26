@@ -98,6 +98,9 @@ public class ReferenceImport implements ApplicationRunner {
             // Public signals exaggerate the distance between famous and lesser-known squads, so clubs move part of the way to their league's average.
             double typical = leagueLevel.get(club.get("league")), here = level(squad);
             for (P p : squad) p.ability += (typical - here) * .20;
+            // Nobody plays far below their level for long: an outlier is mostly fame, not ability.
+            double top = level(squad) + 4;
+            for (P p : squad) if (p.ability > top) p.ability = top + (p.ability - top) * .55;
             resolvePositions(squad);
             squad.sort(Comparator.comparingDouble(p -> -p.ability));
             real += squad.size();

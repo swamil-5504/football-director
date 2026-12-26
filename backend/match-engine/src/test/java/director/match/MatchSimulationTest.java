@@ -53,13 +53,14 @@ class MatchSimulationTest {
 
     @Test void substitutionsFollowTheLaws() {
         var m = new MatchSimulation(team(100, "4-3-3", 70, false, 7), team(200, "4-3-3", 70, false, 7), MatchContext.league(3));
-        m.advance(600);
+        m.advance(60); // before an injury can force a change
         m.apply(new Command.Substitute(0, 105, 123));
         assertTrue(m.onPitch(0).stream().anyMatch(p -> p.id() == 123) && m.onPitch(0).stream().noneMatch(p -> p.id() == 105));
         assertThrows(IllegalArgumentException.class, () -> m.apply(new Command.Substitute(0, 106, 105)), "a player who left cannot return");
         assertThrows(IllegalArgumentException.class, () -> m.apply(new Command.Substitute(0, 999, 122)));
-        long[] on = {121, 122, 124, 125, 126};
         int used = m.substitutionsUsed(0);
+        // An injury may already have brought somebody on.
+        long[] on = java.util.stream.LongStream.of(121, 122, 124, 125, 126).filter(x -> m.onPitch(0).stream().noneMatch(p -> p.id() == x)).toArray();
         for (int i = 0; used + i < 5; i++) m.apply(new Command.Substitute(0, m.onPitch(0).stream().filter(p -> p.id() < 120 && p.slot() > 0).findFirst().orElseThrow().id(), on[i]));
         assertThrows(IllegalArgumentException.class, () -> m.apply(new Command.Substitute(0, 100, 126)));
     }
