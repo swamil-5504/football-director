@@ -459,7 +459,7 @@ public class MarketService {
         registration.submit(c, d.seller == null ? List.of(d.buyer) : List.of(d.buyer, d.seller));
         if (Boolean.TRUE.equals(db.queryForObject("select bool_or(own_registration) from seat where career_id = ? and club_id = ?", Boolean.class, c.id, d.buyer))) news.to(c, d.buyer, "TRANSFER", p.name + " is not registered yet", "You manage the squad list yourself. Add the player before the window closes.", null, "player:" + p.id);
         news.to(c, d.buyer, "TRANSFER", p.name + " joins your club", d.kind.equals("LOAN") ? "On loan until " + NewsService.day(d.loan.until()) + "." : (d.offer == null ? "The player arrives without a fee" : "The fee is " + euros(d.offer.fee())) + ". The contract runs for " + t.years() + (t.years() == 1 ? " year." : " years."), null, "deal:" + d.id);
-        news.to(c, d.seller, "TRANSFER", p.name + " joins " + to.name, d.kind.equals("LOAN") ? "On loan until " + NewsService.day(d.loan.until()) + "." : "The fee is " + euros(d.offer.fee()) + ".", null, "deal:" + d.id);
+        news.to(c, d.seller, "TRANSFER", p.name + " joins " + to.name, d.kind.equals("LOAN") ? "On loan until " + NewsService.day(d.loan.until()) + "." : d.offer == null ? "The contract was ending, so there is no fee." : "The fee is " + euros(d.offer.fee()) + ".", null, "deal:" + d.id);
     }
 
     private void transferMoney(Book b, P p, Long seller, long buyer, Sale.Offer o, Contract t) {
