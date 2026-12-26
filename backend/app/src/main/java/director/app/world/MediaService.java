@@ -91,7 +91,9 @@ public class MediaService {
         }
         save(c, changed);
         Supporters before = all.get(c.clubId).s, now = changed.get(c.clubId);
-        if (now != null && !before.words().equals(now.words())) desk.tell(c, "SUPPORTERS", c.clubId, "supporters:" + c.today, "Supporters are " + now.words().toLowerCase(), now.onManager() + ". " + reasons(c, now).stream().findFirst().map(x -> x + ".").orElse(""), null);
+        // Only a change since the last story is news.
+        String title = now == null ? null : "Supporters are " + now.words().toLowerCase(), told = db.queryForList("select title from news where career_id = ? and kind = 'SUPPORTERS' and club_id = ? order by id desc limit 1", String.class, c.id, c.clubId).stream().findFirst().orElse(null);
+        if (now != null && !title.equals(told) && (told != null || !before.words().equals(now.words()))) desk.tell(c, "SUPPORTERS", c.clubId, "supporters:" + c.today, title, now.onManager() + ". " + reasons(c, now).stream().findFirst().map(x -> x + ".").orElse(""), null);
     }
 
     private List<String> reasons(Career c, Supporters s) {
