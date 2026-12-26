@@ -69,7 +69,7 @@ public class TrainingService {
     private List<Member> members(Career c, String where, Map<Long, Understanding> known) {
         return db.query("select cp.*, p.name, p.positions, p.dob from career_player cp join player p on p.id = cp.player_id where cp.career_id = ? and " + where + " order by cp.player_id", (rs, i) -> {
             State s = json.read(rs.getString("training"), State.class);
-            Attributes a = json.read(rs.getString("attributes"), Attributes.class);
+            Attributes a = json.attributes(rs.getString("attributes"));
             var until = rs.getDate("injured_until");
             boolean hurt = until != null && until.toLocalDate().isAfter(c.today.minusDays(1));
             long id = rs.getLong("player_id");

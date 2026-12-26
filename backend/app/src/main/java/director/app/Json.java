@@ -42,6 +42,14 @@ public class Json {
         mapper = JsonMapper.builder().addModule(m).addMixIn(Command.class, CommandMixin.class).build();
     }
 
+    /** Attributes change once a month but are read every day, and the objects are immutable. */
+    private final Map<String, Attributes> attributes = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public Attributes attributes(String s) {
+        if (attributes.size() > 30_000) attributes.clear();
+        return attributes.computeIfAbsent(s, x -> mapper.readValue(x, Attributes.class));
+    }
+
     public String write(Object o) { return mapper.writeValueAsString(o); }
 
     public <T> T read(String s, Class<T> type) { return mapper.readValue(s, type); }

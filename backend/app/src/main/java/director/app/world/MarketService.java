@@ -79,7 +79,7 @@ public class MarketService {
                 if (leagues.containsKey(id)) clubs.put(id, new K(id, rs.getString(2), rs.getDouble(3), leagues.get(id), Philosophy.valueOf(id == c.clubId ? c.style : rs.getString(7)), rs.getLong(4), rs.getLong(5), rs.getLong(6), Math.clamp((rep - 52) / 28, 0, 1), rs.getString("identity") == null ? null : json.read(rs.getString("identity"), Board.Identity.class), m == null ? Manager.Transfers.BALANCED : m.transfers(), m == null ? .5 : m.youth()));
             }, c.id);
             db.query("select x.*, p.name, p.dob, p.nationality, p.nationality2, p.positions, p.caps, coalesce(x.joined, p.joined) since from career_player x join player p on p.id = x.player_id where x.career_id = ? order by x.ability desc, x.player_id", rs -> {
-                Attributes a = json.read(rs.getString("attributes"), Attributes.class);
+                Attributes a = json.attributes(rs.getString("attributes"));
                 long id = rs.getLong("player_id");
                 LocalDate dob = rs.getObject("dob", LocalDate.class);
                 String mind = rs.getString("mind"), terms = rs.getString("terms");
@@ -112,9 +112,16 @@ public class MarketService {
         double share(P p) {
             if (shares == null) {
                 shares = new HashMap<>();
-                db.query("""
-                        select m.player_id, sum(m.minutes)::float / 90 / greatest(1, (select count(*) from match_result r join fixture f on f.id = r.fixture_id join competition_season s2 on s2.id = f.season_id where s2.career_id = ? and s2.season_year = ? and (f.home_id = x.club_id or f.away_id = x.club_id) and f.match_date >= coalesce(x.joined, date '1900-01-01')))
-                        from player_match m join competition_season s on s.id = m.season_id join career_player x on x.career_id = s.career_id and x.player_id = m.player_id and x.club_id = m.club_id where s.career_id = ? and s.season_year = ? group by m.player_id, x.club_id, x.joined""", rs -> { shares.put(rs.getLong(1), rs.getDouble(2)); }, c.id, c.seasonYear, c.id, c.seasonYear);
+                Map<Long, List<LocalDate>> matches = new HashMap<>();
+                db.query("select f.home_id, f.away_id, f.match_date from match_result r join fixture f on f.id = r.fixture_id join competition_season s on s.id = f.season_id where s.career_id = ? and s.season_year = ?", rs -> {
+                    LocalDate day = rs.getObject(3, LocalDate.class);
+                    for (int side = 1; side <= 2; side++) matches.computeIfAbsent(rs.getLong(side), k -> new ArrayList<>()).add(day);
+                }, c.id, c.seasonYear);
+                db.query("select m.player_id, x.club_id, x.joined, sum(m.minutes) from player_match m join competition_season s on s.id = m.season_id join career_player x on x.career_id = s.career_id and x.player_id = m.player_id and x.club_id = m.club_id where s.career_id = ? and s.season_year = ? group by m.player_id, x.club_id, x.joined", rs -> {
+                    LocalDate joined = rs.getObject(3, LocalDate.class);
+                    long possible = matches.getOrDefault(rs.getLong(2), List.of()).stream().filter(d -> joined == null || !d.isBefore(joined)).count();
+                    shares.put(rs.getLong(1), rs.getDouble(4) / 90 / Math.max(1, possible));
+                }, c.id, c.seasonYear);
             }
             return shares.getOrDefault(p.id, 0.0);
         }
