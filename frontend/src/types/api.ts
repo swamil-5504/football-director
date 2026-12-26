@@ -1,0 +1,93 @@
+export type Id = number
+
+export interface ClubLite { id: Id; name: string; code: string; primaryColor: string; secondaryColor: string }
+export interface ClubChoice extends ClubLite { country: string; stadium: string | null; capacity: number | null; founded: number | null; reputation: number; league: string; tier: number; players: number; generated: number; leagueRank: number }
+export interface CareerCard { id: Id; name: string; managerName: string; today: string; seasonYear: number; playedAt: string; club: string; code: string; primaryColor: string; secondaryColor: string }
+export interface Fixture {
+  id: Id; seasonId: Id; stage: string; round: number; leg: number; matchDate: string; matchTime: string; status: string; neutral: boolean; competition: string; competitionType: string; competitionId: number
+  homeId: Id; home: string; homeCode: string; homePrimary: string; homeSecondary: string; stadium: string | null; awayId: Id; away: string; awayCode: string; awayPrimary: string; awaySecondary: string
+  homeGoals: number | null; awayGoals: number | null; normalHome: number | null; normalAway: number | null; extraTime: boolean | null; shootoutHome: number | null; shootoutAway: number | null; resultType: string | null; revision: number | null; homeXg: number | null; awayXg: number | null
+}
+export interface Career { id: Id; name: string; managerName: string; managerNationality: string; style: string; today: string; seasonYear: number; clubId: Id; club: string; code: string; primaryColor: string; secondaryColor: string; stadium: string | null; seasonLabel: string; liveFixture: Id | null; dueFixture: Fixture | null }
+export interface NewsItem { id: Id; newsDate: string; kind: string; title: string; body: string; fixtureId: Id | null }
+export interface Portal {
+  upcoming: Fixture[]; recent: Fixture[]; news: NewsItem[]
+  standing: { position: number; clubs: number; officialPoints: number; played: number; wins: number; draws: number; losses: number; goalsFor: number; goalsAgainst: number; competition: string; seasonId: Id } | null
+  table: { position: number; clubId: Id; played: number; goalDifference: number; officialPoints: number; form: string; name: string; code: string; primaryColor: string; secondaryColor: string }[]
+  absences: { id: Id; name: string; positions: string; injury: string | null; injuredUntil: string | null; suspendedMatches: number }[]
+  squad: { players: number; condition: number; morale: number; tired: number }
+  leaders: { id: Id; name: string; goals: number; assists: number; rating: number; apps: number }[]
+}
+export interface SquadPlayer {
+  id: Id; name: string; shirt: number | null; age: number; nationality: string; nationality2: string | null; positions: string; positionsSource: string; foot: string; height: number | null; source: string; ability: number; potential: number; condition: number; morale: number
+  injury: string | null; injuredUntil: string | null; suspendedMatches: number; contractUntil: string; wage: number; value: number; apps: number; goals: number; assists: number; minutes: number; rating: number | null
+}
+export interface Squad extends ClubLite { country: string; stadium: string | null; capacity: number | null; founded: number | null; reputation: number; players: SquadPlayer[] }
+export interface PlayerMatch {
+  fixtureId: Id; playerId: Id; clubId: Id; started: boolean; minutes: number; rating: number; goals: number; assists: number; xg: number; xa: number; shots: number; shotsOnTarget: number; keyPasses: number; passes: number; passesCompleted: number; progressivePasses: number; progressiveCarries: number
+  dribbles: number; dribblesCompleted: number; tackles: number; interceptions: number; clearances: number; aerials: number; aerialsWon: number; yellows: number; reds: number; saves: number; conceded: number; goalsPrevented: number; distance: number
+}
+export interface PlayerProfile {
+  id: Id; externalId: string | null; name: string; dob: string; age: number; nationality: string; nationality2: string | null; height: number | null; weight: number | null; foot: string; footSource: string; positions: string; positionsSource: string; joined: string | null; caps: number; source: string; attributesSource: string
+  shirt: number | null; clubId: Id; club: string; code: string; primaryColor: string; secondaryColor: string; attributes: Record<string, number>; ability: number; potential: number; condition: number; morale: number; injury: string | null; injuredUntil: string | null; suspendedMatches: number; seasonYellows: number; contractUntil: string; wage: number; value: number
+  suitability: { position: string; rating: number; familiarity: number }[]; keyAttributes: string[]
+  matches: (PlayerMatch & { matchDate: string; homeId: Id; home: string; homeCode: string; away: string; awayCode: string; homeGoals: number; awayGoals: number; competition: string })[]
+  seasons: { seasonYear: number; competition: string; club: string; apps: number; minutes: number; goals: number; assists: number; xg: number; xa: number; rating: number }[]
+}
+
+export interface TeamInstructions {
+  mentality: number; passing: string; tempo: number; width: number; playOutFromBack: boolean; passIntoSpace: boolean; workBallIntoBox: boolean; earlyCrosses: boolean; overlap: boolean; underlap: boolean; focus: string
+  onLoss: string; onWin: string; distribution: string; distributeQuickly: boolean; block: string; line: string; pressing: number; defensiveWidth: number; triggerPress: boolean; preventShortGk: boolean; trap: string; marking: string; lineBehaviour: string
+}
+export interface Slot { x: number; y: number; role: string; duty: string; instructions: string[] }
+export interface Tactic { name: string; formation: string; slots: Slot[]; instructions: TeamInstructions }
+export interface TacticView { id: Id; name: string; active: boolean; familiarity: number; tactic: Tactic; starters: (Id | null)[]; bench: Id[] }
+export interface Shape { phase: string; label: string; points: { x: number; y: number }[] }
+export interface Preview { shapes: Record<string, Shape>; slotPositions: string[]; ratings: { player: Id; rating: number; familiarity: number }[][]; warnings: string[] }
+export interface Meta {
+  roles: { id: string; label: string; code: string; line: string }[]; duties: string[]; instructions: { id: string; label: string }[]; positionLines: Record<string, string>
+  formations: { name: string; slots: Slot[] }[]; styles: { id: string; label: string; instructions: TeamInstructions }[]; attributes: { id: string; group: string }[]
+  sources: { name: string; url: string; licence: string; files: string; fetched: string }[]
+}
+
+export interface TeamStats {
+  goals: number; xg: number; shots: number; shotsOnTarget: number; blockedShots: number; bigChances: number; possession: number; passes: number; passesCompleted: number; longPasses: number; crosses: number; crossesCompleted: number; throughBalls: number; throughBallsCompleted: number; progressivePasses: number; progressiveCarries: number
+  finalThirdEntries: number; boxEntries: number; recoveries: number; highTurnovers: number; highTurnoverShots: number; ppda: number; tackles: number; tackleAttempts: number; interceptions: number; clearances: number; blocks: number; dribbles: number; dribblesCompleted: number; aerialsWon: number; aerials: number; saves: number; fouls: number
+  yellows: number; reds: number; offsides: number; corners: number; setPieceXg: number; counterXg: number; distanceKm: number; sprintKm: number; endCondition: number; leftShare: number; centreShare: number; rightShare: number; buildUpCompletion: number; fieldTilt: number
+}
+export interface Line { seq: number; period: number; second: number; side: number; level: 'KEY' | 'HIGHLIGHT' | 'DETAIL'; type: string; text: string }
+export interface Shot { seq: number; side: number; minute: number; player: Id; x: number; y: number; xg: number; outcome: string }
+export interface OnPitch { id: Id; name: string; shirt: number; slot: number; condition: number; yellows: number; x: number; y: number; rating: number; goals: number; role: string }
+export interface LiveSide { clubId: Id; name: string; tactic: Tactic; players: OnPitch[]; bench: { id: Id; name: string; shirt: number; position: string; condition: number }[]; subsUsed: number; stats: TeamStats }
+export interface Live { fixtureId: Id; mySide: number; finished: boolean; clock: number; period: number; homeGoals: number; awayGoals: number; possessionSide: number; ballX: number; ballY: number; sides: LiveSide[]; commentary: Line[]; momentum: number[]; shots: Shot[]; weather: string }
+export interface Track { player: Id; side: number; started: boolean; minutes: number; distanceKm: number; sprintKm: number; endCondition: number; avgX: number; avgY: number; heat: number[]; injured: boolean; sentOff: boolean }
+export interface Report extends Fixture {
+  fullRecord: boolean; homeStats?: TeamStats; awayStats?: TeamStats; players?: (PlayerMatch & { name: string; shirt: number | null; positions: string })[]
+  corrections: { oldHome: number | null; oldAway: number | null; newHome: number; newAway: number; reason: string; decided: string }[]
+  mySide?: number; commentary?: Line[]; timeline?: { minute: number; home: number; away: number }[]; momentum?: number[]; shots?: Shot[]; networks?: { from: Id; to: Id; passes: number }[][]; tracks?: Track[]; tactics?: Tactic[]; shapes?: Record<string, string>[]
+  defensive?: { side: number; x: number; y: number; type: string; player: Id }[]; insights?: { tone: 'GOOD' | 'BAD' | 'NEUTRAL'; title: string; text: string }[]
+}
+export interface Opposition { clubId: Id; club: string; philosophy: string; formation: string; attackShape: string; defendShape: string; instructions: TeamInstructions; players: { id: Id; name: string; shirt: number; role: string; x: number; y: number; rating: number }[]; matchups: { area: string; ours: number; theirs: number }[]; notes: string[] }
+
+export interface CompetitionRow { id: number; code: string; name: string; country: string; type: string; tier: number | null; seasonId: Id; status: string; currentMatchday: number; winner: string | null; matchdays: number | null; mine: boolean }
+export interface FormInfo { lastFive: string[]; pointsLastFive: number; pointsLastTen: number; winPercent: number; drawPercent: number; lossPercent: number; winningStreak: number; unbeatenStreak: number; losingStreak: number }
+export interface TableRow { position: number; clubId: Id; club: string; code: string; primary: string; secondary: string; played: number; wins: number; draws: number; losses: number; goalsFor: number; goalsAgainst: number; goalDifference: number; sportingPoints: number; deducted: number; added: number; points: number; cleanSheets: number; fairPlay: number; goalsPerMatch: number; concededPerMatch: number; form: FormInfo; zone: string | null; shared: boolean }
+export interface Adjustment { id: Id; clubId: Id; club: string; points: number; reason: string; authority: string; decided: string; status: string }
+export interface LeagueTable { season: string; status: string; matchday: number; zones: { from: number; to: number; kind: string }[]; tieBreakers: string[]; pointsRule: number[]; rows: TableRow[]; adjustments: Adjustment[] }
+export interface Race { targets: { name: string; kind: string | null; from: number; to: number }[]; rows: { outlook: { club: Id; points: number; remaining: number; maximum: number; bestPosition: number; worstPosition: number }; club: string; position: number; verdicts: Record<string, string>; pointsToGuarantee: Record<string, number> }[]; leaderPoints: number }
+export interface Leader { id: Id; name: string; club: string; code: string; primaryColor: string; secondaryColor: string; total: number; apps: number; minutes: number; xg: number; xa: number }
+export interface SeasonInfo { id: Id; name: string; seasonYear: number; status: string; currentMatchday: number; winnerId: Id | null; winner: string | null }
+export interface HistoryRow { clubId: Id; club: string; code: string; primaryColor: string; secondaryColor: string; finalPosition: number; played: number; wins: number; draws: number; losses: number; goalsFor: number; goalsAgainst: number; points: number; pointsDeducted: number; champion: boolean; promoted: boolean; relegated: boolean; qualification: string | null; route: string | null; seasonYear?: number; competition?: string; tier?: number }
+export type TeamSeason = ClubLite & Record<string, number | string> & { clubId: Id; club: string }
+export type PlayerSeason = Record<string, number | string | null> & { id: Id; name: string; position: string; clubId: Id; club: string; code: string; minutes: number; apps: number; rating: number }
+export interface MediaIndex { players: Record<string, string>; badges: Record<string, string>; stadiums: Record<string, string> }
+export interface Credit { kind: string; subject: string; author: string; licence: string; licenceUrl: string; page: string }
+
+export interface Session { type: string; minutes: number; intensity: number }
+export interface DevPlan { role: string | null; newPosition: string | null; attributes: string[]; mentor: boolean; rest: number }
+export interface TrainingPlayer { id: Id; name: string; age: number; condition: number; readiness: number; workload: number; weeklyLoad: number; risk: 'NORMAL' | 'RAISED' | 'HIGH'; injured: boolean; attendance: number; understanding: number; learning: Record<string, number>; progress: Record<string, number>; plan: DevPlan | null }
+export interface SessionChoice { id: string; category: string; load: number; tactical: number; technical: number; risk: number; attributes: string[]; areas: string[] }
+export interface TrainingDay { date: string; match: boolean; sessions: Session[]; note: string | null; chosen: boolean; load: number }
+export interface Training { week: TrainingDay[]; players: TrainingPlayer[]; understanding: Record<string, number>; attendance: number; readiness: number; choices: SessionChoice[] }
+export interface RoomPlayer { id: Id; name: string; age: number; rank: string; expects: string; expectedShare: number; actualShare: number; mood: string; trust: string; morale: number; assessment: string[]; promisedBy: string | null; promisedShare: number | null }
+export interface DressingRoom { players: RoomPlayer[]; bonds: { a: Id; nameA: string; b: Id; nameB: string; kind: string }[]; events: { id: Id; day: string; kind: string; playerId: Id; title: string; body: string }[]; cohesion: { value: number; together: number; relations: number; knowledge: number; mood: number; reasons: string[] } }

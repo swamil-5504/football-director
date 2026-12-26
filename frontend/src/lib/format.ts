@@ -1,0 +1,17 @@
+const day = (iso: string) => new Date(iso.slice(0, 10) + 'T12:00:00')
+export const date = (iso: string) => day(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+export const shortDate = (iso: string) => day(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+export const longDate = (iso: string) => day(iso).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+export const time = (t: string) => t.slice(0, 5)
+export const money = (v: number) => (v >= 1e6 ? `€${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}m` : v >= 1e3 ? `€${Math.round(v / 1e3)}k` : `€${v}`)
+export const pct = (v: number) => `${Math.round(v * 100)}%`
+export const signed = (v: number, dp = 0) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(dp)
+/** COUNTER_PRESS to "Counter press". */
+export const words = (s: string) => { const t = s.replace(/_/g, ' ').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1) }
+export const ordinal = (n: number) => n + (Math.floor((n % 100) / 10) === 1 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th')
+export const surname = (n: string) => n.split(' ').slice(n.split(' ').length > 1 ? 1 : 0).join(' ')
+export const stageName = (f: { stage: string; round: number; leg: number }) => ({ LEAGUE: `Matchday ${f.round}`, CUP: `Round ${f.round}`, PLAYOFF_SEMI: `Play-off semi-final, leg ${f.leg}`, PLAYOFF_FINAL: 'Play-off final', RELEGATION_PLAYOFF: `Relegation play-off, leg ${f.leg}` })[f.stage] ?? words(f.stage)
+export const minute = (second: number, period: number) => { const m = Math.floor(second / 60) + 1, cap = [45, 90, 105, 120][period - 1] ?? 120; return m > cap ? `${cap}+${m - cap}` : `${m}` }
+
+const lum = (hex: string) => { const [r, g, b] = [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+export const ink = (hex: string) => (lum(hex) > 0.32 ? '#0a111d' : '#ffffff')

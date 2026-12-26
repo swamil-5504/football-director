@@ -38,7 +38,7 @@ public class ReferenceImport implements ApplicationRunner {
     public ReferenceImport(JdbcTemplate db, Json json) { this.db = db; this.json = json; }
 
     private static final class P {
-        String ext, name, nat, nat2, foot, footSource, posSource = "WIKIDATA", source = "WIKIDATA";
+        String ext, name, nat, nat2, foot, footSource, dobSource = "WIKIDATA", posSource = "WIKIDATA", source = "WIKIDATA";
         LocalDate dob, joined;
         Integer height, weight, shirt;
         int links, caps;
@@ -80,6 +80,14 @@ public class ReferenceImport implements ApplicationRunner {
             if (p != null && squads.containsKey(r.get("club"))) squads.get(r.get("club")).add(p);
         }
 
+        Map<String, Double> leagueLevel = new HashMap<>();
+        Map<String, List<Double>> levels = new HashMap<>();
+        for (var e : squads.entrySet()) {
+            var club = clubs.get(e.getKey());
+            for (P p : e.getValue()) p.ability = AttributeEstimator.ability(p.links, p.caps, age(p.dob), club.get("league").endsWith("1") ? 1 : 2, club.get("country"));
+            levels.computeIfAbsent(club.get("league"), k -> new ArrayList<>()).add(level(e.getValue()));
+        }
+        levels.forEach((k, v) -> leagueLevel.put(k, v.stream().mapToDouble(x -> x).average().orElseThrow()));
         int real = 0, made = 0;
         Set<String> usedNames = new HashSet<>();
         for (var e : squads.entrySet()) {
@@ -87,7 +95,9 @@ public class ReferenceImport implements ApplicationRunner {
             int tier = club.get("league").endsWith("1") ? 1 : 2;
             List<P> squad = e.getValue();
             long clubSeed = e.getKey().hashCode();
-            for (P p : squad) p.ability = AttributeEstimator.ability(p.links, p.caps, age(p.dob), tier, club.get("country"));
+            // Public signals exaggerate the distance between famous and lesser-known squads, so clubs move part of the way to their league's average.
+            double typical = leagueLevel.get(club.get("league")), here = level(squad);
+            for (P p : squad) p.ability += (typical - here) * .42;
             resolvePositions(squad);
             squad.sort(Comparator.comparingDouble(p -> -p.ability));
             real += squad.size();
@@ -103,14 +113,17 @@ public class ReferenceImport implements ApplicationRunner {
                 int age = age(p.dob);
                 double pot = AttributeEstimator.potential(p.ability, age, seed);
                 var attrs = AttributeEstimator.estimate(p.ability, p.positions.getFirst(), age, p.height, seed);
-                rows.add(new Object[]{p.ext, p.name, Date.valueOf(p.dob), p.nat, p.nat2, p.height, p.weight, p.foot, p.footSource, String.join(",", p.positions.stream().map(Enum::name).toList()), p.posSource, p.shirt,
+                rows.add(new Object[]{p.ext, p.name, Date.valueOf(p.dob), p.dobSource, p.nat, p.nat2, p.height, p.weight, p.foot, p.footSource, String.join(",", p.positions.stream().map(Enum::name).toList()), p.posSource, p.shirt,
                         p.joined == null ? null : Date.valueOf(p.joined), p.caps, p.source, id, Ability.in(attrs, p.positions.getFirst()), pot, json.write(attrs), "ESTIMATED"});
             }
             db.batchUpdate("""
-                    insert into player (external_id, name, dob, nationality, nationality2, height, weight, foot, foot_source, positions, positions_source, shirt, joined, caps, source, club_id, ability, potential, attributes, attributes_source)
-                    values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?)""", rows);
+                    insert into player (external_id, name, dob, dob_source, nationality, nationality2, height, weight, foot, foot_source, positions, positions_source, shirt, joined, caps, source, club_id, ability, potential, attributes, attributes_source)
+                    values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?)""", rows);
         }
         int fixtures = fixtures(clubIds);
+        List<Object[]> media = new ArrayList<>();
+        for (var m : Csv.read("data/imports/media.csv")) media.add(new Object[]{m.get("kind"), m.get("owner"), m.get("kind").toLowerCase() + "/" + m.get("owner") + (m.get("url").matches("(?i).*\\.(png($|\\?.*)|svg.*)") ? ".png" : ".jpg"), m.get("page"), m.get("author"), m.get("licence"), m.get("licence_url")});
+        db.batchUpdate("insert into media (kind, owner, file, page, author, licence, licence_url) values (?,?,?,?,?,?,?) on conflict do nothing", media);
         log.info("Imported {} clubs, {} sourced players, {} generated squad players and {} real fixtures", clubs.size(), real, made, fixtures);
     }
 
@@ -157,10 +170,12 @@ public class ReferenceImport implements ApplicationRunner {
         P p = new P();
         p.ext = r.get("id");
         p.name = r.get("name").trim();
-        p.dob = LocalDate.parse(r.get("dob"));
+        var rnd = new SplittableRandom(p.ext.hashCode());
+        if (r.get("dob").isBlank()) { p.dob = AS_OF.minusDays(365L * 18 + rnd.nextInt(365 * 4)); p.dobSource = "ESTIMATED"; } // listed without a date of birth: almost always a young squad player
+        else p.dob = LocalDate.parse(r.get("dob"));
         int age = age(p.dob);
-        if (p.name.isEmpty() || age < 15 || age > 42) return null;
-        p.joined = LocalDate.parse(r.get("joined"));
+        if (p.name.isEmpty() || age < 15 || age > 45) return null;
+        p.joined = r.get("joined").isBlank() ? null : LocalDate.parse(r.get("joined"));
         p.nat = r.get("nationality").isBlank() ? "Unknown" : r.get("nationality");
         p.nat2 = blank(r.get("nationality2"));
         p.height = integer(r.get("height"));
@@ -169,11 +184,13 @@ public class ReferenceImport implements ApplicationRunner {
         p.links = Integer.parseInt(r.get("links"));
         p.caps = Integer.parseInt(r.get("caps"));
         p.raw = List.of(r.get("positions").split("\\|"));
-        var rnd = new SplittableRandom(p.ext.hashCode());
         p.footSource = r.get("foot").isBlank() ? "ESTIMATED" : "WIKIDATA";
         p.foot = r.get("foot").isBlank() ? rnd.nextDouble() < (p.raw.contains("LB") || p.raw.contains("LW") ? .75 : .2) ? "LEFT" : "RIGHT" : r.get("foot");
         return p;
     }
+
+    /** Level of a squad's leading players. */
+    private static double level(List<P> squad) { return squad.stream().mapToDouble(p -> -p.ability).sorted().limit(12).average().orElse(-60) * -1; }
 
     /** Sources often say only "defender" or "midfielder". Such players take the role the squad is shortest of, and are marked as estimated. */
     private static void resolvePositions(List<P> squad) {
@@ -209,17 +226,18 @@ public class ReferenceImport implements ApplicationRunner {
 
     private static final Map<Position, Integer> TARGET = new EnumMap<>(Map.of(Position.GK, 3, Position.CB, 4, Position.LB, 2, Position.RB, 2, Position.DM, 2, Position.CM, 3, Position.AM, 2, Position.LW, 2, Position.RW, 2, Position.ST, 3));
 
-    /** Tops a squad up to a playable size with invented players, stored with source GENERATED. */
+    /** Only fills places without which a team could not be picked. Invented players are stored with source GENERATED. */
     private static int fill(List<P> squad, String country, double level, long seed, Set<String> used) {
         var r = new SplittableRandom(seed);
         Map<Position, Integer> have = new EnumMap<>(Position.class);
         for (P p : squad) have.merge(p.positions.getFirst(), 1, Integer::sum);
         int made = 0;
-        for (Position pos : TARGET.keySet()) for (int i = have.getOrDefault(pos, 0); i < (pos == Position.GK ? 2 : TARGET.get(pos)); i++) {
+        for (Position pos : TARGET.keySet()) for (int i = have.getOrDefault(pos, 0); i < (pos == Position.GK ? 2 : squad.size() < 18 ? TARGET.get(pos) : 0); i++) {
             P p = new P();
             p.name = Names.next(country, r, used);
             p.source = "GENERATED";
             p.posSource = "GENERATED";
+            p.dobSource = "GENERATED";
             p.dob = AS_OF.minusDays(365L * 18 + r.nextInt(365 * 13));
             p.nat = country;
             p.height = (pos == Position.GK || pos == Position.CB ? 188 : pos == Position.ST ? 184 : 178) + r.nextInt(-5, 6);

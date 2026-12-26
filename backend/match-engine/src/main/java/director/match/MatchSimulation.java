@@ -575,7 +575,8 @@ public final class MatchSimulation {
     /** Moves towards a point. Effort is the share of top speed used when far away. */
     private void go(Agent a, double tx, double ty, double effort, double dt) {
         double dx = tx - a.x, dy = ty - a.y, d = dist(dx, dy);
-        double share = effort >= .8 ? effort : Math.min(effort, .16 + d * .036);
+        // Small corrections are walked and nobody chases the last metre of a position: this is what keeps distances human.
+        double share = effort >= .8 ? effort : d < 1.6 ? 0 : Math.min(effort, .06 + d * .028);
         if (a.beatenUntil > now) share *= .35;
         double v = a.topSpeed * share * (share > .6 && a.vx * dx + a.vy * dy < 4 ? a.quickness : 1);
         if (env != null) v *= 1 - env.slip(a.z(BALANCE));
@@ -620,19 +621,21 @@ public final class MatchSimulation {
             if (dist > 2.1) continue;
             Team dt = team[d.side];
             boolean hard = dt.plan.slot(d.slot).instructions().contains(PlayerInstruction.TACKLE_HARDER);
-            double hazard = .17 + .010 * dt.plan.ti.pressing() + .03 * d.z(AGGRESSION) + (hard ? .12 : 0) - (d.yellows > 0 ? .08 : 0) + (carrying ? .10 : 0);
+            double hazard = .17 + .010 * dt.plan.ti.pressing() + .03 * d.z(AGGRESSION) + (hard ? .12 : 0) - (d.yellows > 0 ? .08 : 0) - (carrying ? .06 : 0);
             if (!hit(hazard * DT)) continue;
             double zd = .45 * d.z(TACKLING) + .2 * d.z(ANTICIPATION) + .15 * d.z(STRENGTH) + .1 * d.z(DEFENSIVE_AWARENESS) + .1 * d.z(AGILITY);
             double za = .4 * a.z(DRIBBLING) + .15 * a.z(BALANCE) + .15 * a.z(AGILITY) + .15 * a.z(FIRST_TOUCH) + .15 * a.z(STRENGTH);
             if (carrying) za += .1 * a.z(ACCELERATION);
             double nearGoal = fx(a.side, a.x);
             boolean box = nearGoal > 88.5 && Math.abs(a.y - 34) < 20.2;
-            double foul = (.155 + .025 * d.z(AGGRESSION) - .03 * zd + (hard ? .07 : 0)) * ctx.strictness() * (box ? .09 : 1) * (d.side == 0 && !ctx.neutralVenue() ? .95 : 1);
+            double foul = (.215 + .025 * d.z(AGGRESSION) - .03 * zd + (hard ? .07 : 0)) * ctx.strictness() * (box ? .09 : 1) * (d.side == 0 && !ctx.neutralVenue() ? .95 : 1);
             if (officials != null) {
                 Boolean stopped = judge(d, a, box, foul / ctx.strictness() / (d.side == 0 && !ctx.neutralVenue() ? .95 : 1));
                 if (stopped != null) return stopped;
             } else if (hit(foul)) { foul(d, a, box); return true; }
-            if (hit(tackle(zd, za))) {
+            if (hit(tackle(zd, za) + (carrying ? .08 : 0))) {
+                // Without a dribble the ball is as often lost to a heavy touch as to a clean tackle.
+                if (!carrying && hit(.55)) { loose(a.x + gauss(2.5), a.y + gauss(2.5), .7); return true; }
                 emit(EventType.TACKLE, Outcome.SUCCESS, d, a, d.x, d.y, carrying ? "dribble" : "");
                 if (carrying) emit(EventType.DRIBBLE, Outcome.FAIL, a, d, a.x, a.y, "");
                 if (hit(.22)) out(a.x, a.y, 1 - a.side); else if (hit(.72)) take(d, "tackle"); else loose(a.x + gauss(4), a.y + gauss(4), .8);

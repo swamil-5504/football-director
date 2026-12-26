@@ -1,4 +1,4 @@
 plugins { application }
 dependencies { implementation(project(":analytics-engine"))
-    implementation(project(":world-engine")); implementation(project(":world-engine")) }
-application { mainClass = "director.lab.SimLab" }
+    implementation(project(":world-engine")) }
+application { mainClass = providers.gradleProperty("mainClass").getOrElse("director.lab.SimLab") }

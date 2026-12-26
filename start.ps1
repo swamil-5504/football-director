@@ -1,0 +1,21 @@
+# Starts Football Director: database, backend and frontend. Close with Ctrl+C.
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+docker info --format '{{.ServerVersion}}' *> $null
+if ($LASTEXITCODE -ne 0) { Write-Host 'Docker Desktop is not running. Start it, wait until it is ready, and run this script again.' -ForegroundColor Yellow; exit 1 }
+docker compose up -d --wait
+if ($LASTEXITCODE -ne 0) { exit 1 }
+if (-not (Test-Path frontend\node_modules)) { Push-Location frontend; npm ci; Pop-Location }
+if (-not (Test-Path data\media\player)) { Write-Host 'Downloading freely licensed pictures. This happens once and takes several minutes.'; node data\tools\media.mjs }
+Push-Location backend; .\gradlew.bat :app:bootJar -q; $built = $LASTEXITCODE; Pop-Location
+if ($built -ne 0) { Write-Host 'The backend did not build. See the messages above.' -ForegroundColor Red; exit 1 }
+$jar = Get-ChildItem backend\app\build\libs\app-*.jar | Where-Object Name -notlike '*plain*' | Select-Object -First 1
+$backend = Start-Process java -ArgumentList '-jar', "`"$($jar.FullName)`"" -PassThru -NoNewWindow
+try {
+    for ($i = 0; $i -lt 90; $i++) {
+        if ($backend.HasExited) { Write-Host 'The backend stopped. Is another copy already using port 8080?' -ForegroundColor Red; exit 1 }
+        try { Invoke-RestMethod http://localhost:8080/actuator/health -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep 1 }
+    }
+    Write-Host 'Open http://localhost:5173 in Chrome or Edge.' -ForegroundColor Green
+    Push-Location frontend; npm run dev; Pop-Location
+} finally { if (-not $backend.HasExited) { Stop-Process -Id $backend.Id } }

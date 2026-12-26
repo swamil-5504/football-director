@@ -7,7 +7,7 @@ create table club (
     stadium text, capacity int, founded int, primary_color text not null, secondary_color text not null, reputation numeric(5,2) not null default 0
 );
 create table player (
-    id bigserial primary key, external_id text unique, name text not null, dob date not null, nationality text not null, nationality2 text,
+    id bigserial primary key, external_id text unique, name text not null, dob date not null, dob_source text not null default 'WIKIDATA', nationality text not null, nationality2 text,
     height int, weight int, foot text not null, foot_source text not null, positions text not null, positions_source text not null, shirt int, joined date, caps int not null default 0,
     source text not null check (source in ('WIKIDATA', 'GENERATED')), club_id bigint references club,
     ability numeric(5,2) not null, potential numeric(5,2) not null, attributes jsonb not null, attributes_source text not null
@@ -21,6 +21,11 @@ create table initial_entry (competition_id int not null references competition, 
 create table initial_fixture (
     competition_id int not null references competition, round int not null, match_date date not null, match_time time not null,
     home_id bigint not null references club, away_id bigint not null references club, primary key (competition_id, home_id, away_id)
+);
+
+-- Freely licensed pictures, each with the credit its licence asks for.
+create table media (
+    kind text not null check (kind in ('PLAYER', 'BADGE', 'STADIUM')), owner text not null, file text not null, page text not null, author text not null, licence text not null, licence_url text not null default '', primary key (kind, owner)
 );
 
 -- Careers. Deleting one removes everything below it.

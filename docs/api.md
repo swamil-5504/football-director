@@ -1,0 +1,20 @@
+# API
+
+Base address `http://localhost:8080/api`. Errors are `{status, title, detail}`, and `detail` is written for the player. The server listens on this PC only and rejects other origins.
+
+| Area | Endpoints |
+|---|---|
+| Start | `GET /meta`, `/clubs`, `/media`, `/media/credits`; `GET, POST /careers`; `GET, DELETE /careers/{id}`; `POST /careers/{id}/open` |
+| Time | `POST /careers/{id}/advance` with `{step: DAY, WEEK, NEXT_MATCH or SEASON_END}` |
+| Club | `GET /careers/{id}/portal`, `/squad?club=`, `/players/{playerId}`, `/fixtures?club=`, `/opposition/{fixtureId}` |
+| Tactics | `GET, POST /careers/{id}/tactics`; `PUT, DELETE .../{tacticId}`; `POST .../{tacticId}/activate`, `.../preview`, `.../auto-pick`; `GET .../lineup` |
+| Live match | `GET /careers/{id}/live`; `POST .../live/start`, `/advance`, `/tactic`, `/substitution`, `/finish`; `POST /careers/{id}/fixtures/{fixtureId}/instant` |
+| Report | `GET /matches/{fixtureId}` |
+| Training | `GET /careers/{id}/training`; `PUT, DELETE .../days/{date}`; `PUT .../players/{playerId}` |
+| Dressing room | `GET /careers/{id}/dressing-room`; `POST .../talks` |
+| Analytics | `GET /careers/{id}/analytics/team`, `/players`, `/compare`, `/maps` |
+| Competitions | `GET /competitions?careerId=`, `/competitions/{id}`, `/competitions/{id}/seasons?careerId=` |
+| Seasons | `GET /seasons/{id}/table`, `/table/home`, `/table/away`, `/table/form?last=`, `/fixtures`, `/results`, `/matchdays`, `/top-scorers`, `/top-assists`, `/race`, `/qualification`, `/promotion-relegation`, `/history`, `/teams`, `/players` |
+| Clubs | `GET /clubs/{id}/competition-history?careerId=`, `/clubs/{id}/season-statistics?seasonId=` |
+
+Official decisions change records, so each needs the header `X-Official-Decision: confirmed`: `POST /fixtures/{id}/result`, `/postpone`, `/cancel`, `/abandon`; `POST /seasons/{id}/points-adjustments`, `/complete`; `POST /points-adjustments/{id}/status`; `POST /competitions/{id}/generate-fixtures?careerId=`.

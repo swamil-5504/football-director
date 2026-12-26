@@ -34,7 +34,7 @@ public final class Models {
 
     /** Technical quality of striking the ball: does the pass go where it was meant to? */
     public static double passExecution(double skill, double distance, double pressure, double awkwardAngle, boolean lofted, boolean cross) {
-        double l = 4.15 + .75 * skill - .040 * distance - Math.max(0, distance - 30) * .03 - 1.25 * pressure - .5 * awkwardAngle;
+        double l = 3.90 + .75 * skill - .040 * distance - Math.max(0, distance - 30) * .03 - 1.25 * pressure - .5 * awkwardAngle;
         if (lofted) l -= .75;
         if (cross) l -= .95;
         return sigmoid(l);
@@ -68,7 +68,7 @@ public final class Models {
      */
     public static double xg(double x, double y, boolean header, double pressure, double blockers, double keeperOut, Chance chance) {
         if (chance == Chance.PENALTY) return .77;
-        double l = -.20 + .727 * goalAngle(x, y) - .154 * goalDistance(x, y);
+        double l = .11 + .727 * goalAngle(x, y) - .154 * goalDistance(x, y);
         if (header) l -= .95;
         l -= .55 * pressure + .30 * Math.min(4, blockers);
         l += .9 * keeperOut;
