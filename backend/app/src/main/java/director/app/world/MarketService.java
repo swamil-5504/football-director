@@ -9,6 +9,7 @@ import director.world.market.*;
 import director.world.market.Registration.Rules;
 import director.world.market.Rumour.Stage;
 import director.world.market.Talks.Verdict;
+import director.world.manager.*;
 import director.world.people.*;
 import director.world.squad.ManagerBrain.Philosophy;
 
@@ -48,7 +49,12 @@ public class MarketService {
         double goals() { return line() == 3 ? .35 : line() == 2 ? .12 : .03; }
     }
 
-    record K(long id, String name, double rep, RegistrationService.League league, Philosophy style, long balance, long budget, long wageBudget) {}
+    record K(long id, String name, double rep, RegistrationService.League league, Philosophy style, long balance, long budget, long wageBudget, double boss, Board.Identity self, Manager.Transfers taste, double youth) {
+        /** How strongly the club and its manager prefer players who will still improve, 0-1. */
+        double future() { return Math.clamp((self == null ? .4 : .5 * self.youth() + (self.recruitment() == Board.Recruitment.DEVELOP_AND_SELL ? .25 : 0)) + .3 * youth + (taste == Manager.Transfers.POTENTIAL ? .2 : taste == Manager.Transfers.READY_MADE ? -.2 : 0), 0, 1); }
+        /** How much the price matters to them; 1 is normal. */
+        double thrift() { return 1 + (taste == Manager.Transfers.BARGAINS ? .5 : 0) + (self != null && self.recruitment() == Board.Recruitment.VALUE ? .3 : 0) - (self != null && self.recruitment() == Board.Recruitment.STARS ? .3 : 0); }
+    }
 
     /** How many of each part a squad wants, and how many of them start. */
     private static final int[] WANT = {2, 4, 4, 6, 5, 3}, START = {1, 2, 2, 3, 2, 1};
@@ -66,9 +72,11 @@ public class MarketService {
         Book(Career c) {
             this.c = c;
             var leagues = registration.leagues(c);
-            db.query("select k.id, k.name, k.reputation, f.balance, f.transfer_budget, f.wage_budget, s.philosophy from club_finance f join club k on k.id = f.club_id join club_state s on s.career_id = f.career_id and s.club_id = k.id where f.career_id = ? order by k.id", rs -> {
+            db.query("select k.id, k.name, k.reputation, f.balance, f.transfer_budget, f.wage_budget, s.philosophy, s.identity::text identity, m.convictions::text convictions, (select manager_reputation from career where id = f.career_id) mine from club_finance f join club k on k.id = f.club_id join club_state s on s.career_id = f.career_id and s.club_id = k.id left join manager m on m.career_id = f.career_id and m.club_id = k.id where f.career_id = ? order by k.id", rs -> {
                 long id = rs.getLong(1);
-                if (leagues.containsKey(id)) clubs.put(id, new K(id, rs.getString(2), rs.getDouble(3), leagues.get(id), Philosophy.valueOf(id == c.clubId ? c.style : rs.getString(7)), rs.getLong(4), rs.getLong(5), rs.getLong(6)));
+                Manager m = rs.getString("convictions") == null ? null : json.read(rs.getString("convictions"), Manager.class);
+                double rep = id == c.clubId && rs.getObject("mine") != null ? rs.getDouble("mine") : m == null ? 66 : m.reputation();
+                if (leagues.containsKey(id)) clubs.put(id, new K(id, rs.getString(2), rs.getDouble(3), leagues.get(id), Philosophy.valueOf(id == c.clubId ? c.style : rs.getString(7)), rs.getLong(4), rs.getLong(5), rs.getLong(6), Math.clamp((rep - 52) / 28, 0, 1), rs.getString("identity") == null ? null : json.read(rs.getString("identity"), Board.Identity.class), m == null ? Manager.Transfers.BALANCED : m.transfers(), m == null ? .5 : m.youth()));
             }, c.id);
             db.query("select x.*, p.name, p.dob, p.nationality, p.nationality2, p.positions, p.caps, coalesce(x.joined, p.joined) since from career_player x join player p on p.id = x.player_id where x.career_id = ? order by x.ability desc, x.player_id", rs -> {
                 Attributes a = json.read(rs.getString("attributes"), Attributes.class);
@@ -114,7 +122,7 @@ public class MarketService {
         double years(P p) { return ChronoUnit.DAYS.between(c.today, p.until) / 365.0; }
 
         Motivation.View view(P p, K k, double weekly, Status role) {
-            return Motivation.of(new Motivation.Player(p.q, p.age, p.ability, p.potential, p.nat, Talks.fairWage(p.ability), role(p, p.club == null ? k.id : p.club)), new Motivation.Club(k.rep, k.league.tier(), k.league.country(), .5, fit(k.style, p)), weekly, role);
+            return Motivation.of(new Motivation.Player(p.q, p.age, p.ability, p.potential, p.nat, Talks.fairWage(p.ability), role(p, p.club == null ? k.id : p.club)), new Motivation.Club(k.rep, k.league.tier(), k.league.country(), k.boss, fit(k.style, p)), weekly, role);
         }
 
         /** The alternative to a move. Without a club almost any reasonable offer is welcome. */
@@ -558,7 +566,7 @@ public class MarketService {
             boolean loan = p.club != null && p.listed.equals("LOAN");
             long price = p.club == null || loan ? 0 : Sale.asking(b.sale(p));
             if (price > k.budget * .8) continue;
-            double score = (p.ability - now) * .5 + (p.age <= 24 ? .25 * (p.potential - p.ability) : p.age >= 31 ? -.8 * (p.age - 30) : 0) + 3 * (fit(k.style, p) - .7) - 3.0 * price / Math.max(1, k.budget) + (p.listed.equals("NO") ? 0 : .8) + (p.club != null && p.club != c.clubId && b.clubs.get(p.club).league.country().equals(k.league.country()) ? .5 : 0) + 1.5 * r.nextDouble();
+            double score = (p.ability - now) * .5 + (p.age <= 24 ? (.05 + .45 * k.future()) * (p.potential - p.ability) : p.age >= 31 ? -.8 * (p.age - 30) : 0) + 3 * (fit(k.style, p) - .7) - 3.0 * k.thrift() * price / Math.max(1, k.budget) + (p.listed.equals("NO") ? 0 : .8) + (p.club != null && p.club != c.clubId && b.clubs.get(p.club).league.country().equals(k.league.country()) ? .5 : 0) + (k.self != null && k.self.recruitment() == Board.Recruitment.LOCAL && p.nat.equals(k.league.country()) ? 1.2 : 0) + 1.5 * r.nextDouble();
             if (score <= top) continue;
             // Expensive questions last: would the player come at all, and is it allowed?
             Status role = b.role(p, k.id);

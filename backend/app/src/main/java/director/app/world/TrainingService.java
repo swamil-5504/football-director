@@ -33,7 +33,6 @@ public class TrainingService {
     /** Knowledge of a player who has never worked on the tactic. */
     private static final double STRANGER = .3;
     /** Knowledge of a settled squad under a manager whose training is not simulated day by day. */
-    private static final double SETTLED = .8;
     private static final int HORIZON = 7;
 
     private final JdbcTemplate db;
@@ -322,7 +321,8 @@ public class TrainingService {
     }
 
     /** Other clubs are judged by the same rules, so a demanding plan also costs an AI manager whose players cannot follow it. */
-    public Map<Long, Execution> rivalExecution(Tactic t, List<SquadPlayer> starters, List<SquadPlayer> bench) { return execution(Map.of(), SETTLED, Map.of(), t, starters, bench); }
+    /** @param known how well the squad understands its manager, .8 once settled */
+    public Map<Long, Execution> rivalExecution(Tactic t, List<SquadPlayer> starters, List<SquadPlayer> bench, double known) { return execution(Map.of(), known, Map.of(), t, starters, bench); }
 
     private static Map<Long, Execution> execution(Map<Long, Understanding> known, double otherwise, Map<Long, Mind> minds, Tactic t, List<SquadPlayer> starters, List<SquadPlayer> bench) {
         Long[] xi = starters.stream().map(SquadPlayer::id).toArray(Long[]::new);

@@ -28,7 +28,7 @@ public final class ManagerBrain {
         return Philosophy.COUNTER;
     }
 
-    static List<String> formations(Philosophy p) {
+    public static List<String> formations(Philosophy p) {
         return switch (p) {
             case POSSESSION -> List.of("4-3-3", "4-2-3-1", "3-4-2-1");
             case GEGENPRESS -> List.of("4-2-3-1", "4-3-3", "4-2-2-2", "3-4-3");

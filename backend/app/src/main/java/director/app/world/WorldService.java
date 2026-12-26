@@ -26,10 +26,11 @@ public class WorldService {
     private final TrainingService training;
     private final PeopleService people;
     private final MarketService market;
+    private final ManagerService managers;
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
 
-    public WorldService(Careers careers, MatchdayService matchday, SeasonService seasons, TrainingService training, PeopleService people, MarketService market, JdbcTemplate db, TransactionTemplate tx) { this.careers = careers; this.matchday = matchday; this.seasons = seasons; this.training = training; this.people = people; this.market = market; this.db = db; this.tx = tx; }
+    public WorldService(Careers careers, MatchdayService matchday, SeasonService seasons, TrainingService training, PeopleService people, MarketService market, ManagerService managers, JdbcTemplate db, TransactionTemplate tx) { this.careers = careers; this.matchday = matchday; this.seasons = seasons; this.training = training; this.people = people; this.market = market; this.managers = managers; this.db = db; this.tx = tx; }
 
     private record Day(int matches, Long userFixture, boolean newSeason, LocalDate today, boolean moved) {}
 
@@ -66,6 +67,7 @@ public class WorldService {
             if (!seasons.finished(c)) throw ApiException.conflict("The season cannot end: an abandoned match still needs a new date or an official result");
             seasons.nextSeason(c);
             market.newSeason(c);
+            managers.newSeason(c);
             db.update("update career_player set season_yellows = 0, condition = 1 where career_id = ?", c.id);
             fresh = true;
         }
@@ -95,6 +97,7 @@ public class WorldService {
         if (c.today.getDayOfMonth() == 1) training.monthEnded(c);
         if (c.today.getDayOfWeek() == java.time.DayOfWeek.MONDAY) people.week(c);
         market.day(c);
+        managers.day(c);
         db.update("update career_player set injury = null, injured_until = null where career_id = ? and injured_until <= ?", c.id, c.today);
     }
 }

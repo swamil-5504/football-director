@@ -29,10 +29,12 @@ public class CareerService {
     private final TrainingService training;
     private final PeopleService people;
     private final MarketService market;
+    private final ManagerService managers;
+    private final Appointments appointments;
     private final Json json;
 
-    public CareerService(JdbcTemplate db, Careers careers, Clubs clubs, SeasonService seasons, SquadService squads, Tactics tactics, NewsService news, TrainingService training, PeopleService people, MarketService market, Json json) {
-        this.db = db; this.careers = careers; this.clubs = clubs; this.seasons = seasons; this.squads = squads; this.tactics = tactics; this.news = news; this.training = training; this.people = people; this.market = market; this.json = json;
+    public CareerService(JdbcTemplate db, Careers careers, Clubs clubs, SeasonService seasons, SquadService squads, Tactics tactics, NewsService news, TrainingService training, PeopleService people, MarketService market, ManagerService managers, Appointments appointments, Json json) {
+        this.db = db; this.careers = careers; this.clubs = clubs; this.seasons = seasons; this.squads = squads; this.tactics = tactics; this.news = news; this.training = training; this.people = people; this.market = market; this.managers = managers; this.appointments = appointments; this.json = json;
     }
 
     public Career get(long id) { return careers.findById(id).orElseThrow(() -> ApiException.notFound("Career")); }
@@ -63,20 +65,8 @@ public class CareerService {
         });
         seasons.startFirst(c);
         market.begin(c);
-        List<SquadPlayer> squad = squads.squad(c.id, clubId, c.today);
-        Tactic t = ManagerBrain.baseTactic(ph, squad);
-        var pick = SquadSelector.select(t, squad);
-        UserTactic ut = new UserTactic();
-        ut.careerId = c.id;
-        ut.name = "First choice";
-        ut.active = true;
-        ut.tactic = json.write(new Tactic("First choice", t.formation(), t.slots(), t.instructions()));
-        ut.starters = pick.starters().stream().map(SquadPlayer::id).toArray(Long[]::new);
-        ut.bench = pick.bench().stream().map(SquadPlayer::id).toArray(Long[]::new);
-        ut.familiarity = new BigDecimal("0.75");
-        tactics.save(ut);
-        training.begin(c, ut, .75);
-        people.begin(c);
+        managers.begin(c);
+        Tactic t = appointments.install(c, .75);
         news.add(c, "CLUB", c.managerName + " takes charge of " + club.name, "Your assistant has suggested a " + t.formation() + " based on the squad and your preferred style. Review it before the first match.", null);
         return c;
     }

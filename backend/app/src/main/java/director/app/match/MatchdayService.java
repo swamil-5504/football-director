@@ -33,10 +33,11 @@ public class MatchdayService {
     private final ScoutingService scouting;
     private final SetPieceService setPieces;
     private final OccasionService occasions;
+    private final ManagerService managers;
     private final Json json;
 
-    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, TrainingService training, PeopleService people, ScoutingService scouting, SetPieceService setPieces, OccasionService occasions, Json json) {
-        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.training = training; this.people = people; this.scouting = scouting; this.setPieces = setPieces; this.occasions = occasions; this.json = json;
+    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, TrainingService training, PeopleService people, ScoutingService scouting, SetPieceService setPieces, OccasionService occasions, ManagerService managers, Json json) {
+        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.training = training; this.people = people; this.scouting = scouting; this.setPieces = setPieces; this.occasions = occasions; this.managers = managers; this.json = json;
     }
 
     /** Everything needed to play one match, independent of the database. */
@@ -51,34 +52,34 @@ public class MatchdayService {
         Map<Long, List<SquadPlayer>> all = squads.squads(c.id, ids, c.today);
         Map<Long, String> names = new HashMap<>();
         for (Club k : clubs.findAllById(ids)) names.put(k.id, k.name);
-        Map<Long, String> philosophies = new HashMap<>();
-        db.query("select club_id, philosophy from club_state where career_id = ?", rs -> { philosophies.put(rs.getLong(1), rs.getString(2)); }, c.id);
+        var bench = managers.bench(c, ids);
         Map<Long, Integer> tiers = new HashMap<>();
         List<Prepared> out = new ArrayList<>();
         for (FixtureRow f : fixtures) {
-            Side h = side(c, f.homeId(), all.get(f.homeId()), philosophies), a = side(c, f.awayId(), all.get(f.awayId()), philosophies);
-            out.add(new Prepared(f, sheet(c, f, f.homeId(), names, h, a, true, assistant), sheet(c, f, f.awayId(), names, a, h, false, assistant), context(c, f)));
+            var day = context(c, f);
+            Side h = side(c, f.homeId(), all.get(f.homeId()), bench, day.importance()), a = side(c, f.awayId(), all.get(f.awayId()), bench, day.importance());
+            out.add(new Prepared(f, sheet(c, f, f.homeId(), names, h, a, true, assistant, bench), sheet(c, f, f.awayId(), names, a, h, false, assistant, bench), day));
         }
         return out;
     }
 
     private record Side(Tactic tactic, List<SquadPlayer> xi, List<SquadPlayer> bench, List<SquadPlayer> squad, double strength, double familiarity, boolean user) {}
 
-    private Side side(Career c, long club, List<SquadPlayer> squad, Map<Long, String> philosophies) {
+    private Side side(Career c, long club, List<SquadPlayer> squad, ManagerService.Bench bench, double importance) {
         if (club == c.clubId) {
             var l = squads.lineup(c, squads.active(c.id));
             return new Side(l.tactic(), l.starters(), l.bench(), squad, ManagerBrain.strength(l.starters(), l.tactic()), l.familiarity(), true);
         }
-        Tactic t = ManagerBrain.baseTactic(ManagerBrain.Philosophy.valueOf(philosophies.get(club)), squad);
-        var s = SquadSelector.select(t, squad);
-        return new Side(t, s.starters(), s.bench(), squad, ManagerBrain.strength(s.starters(), t), .85, false);
+        Tactic t = bench.tactic(club, squad);
+        var s = bench.pick(club, t, squad, importance);
+        return new Side(t, s.starters(), s.bench(), squad, ManagerBrain.strength(s.starters(), t), bench.settled(club) + .05, false);
     }
 
-    private TeamSheet sheet(Career c, FixtureRow f, long club, Map<Long, String> names, Side me, Side them, boolean home, boolean assistant) {
-        Tactic t = me.user ? scouting.tactic(c, f.id(), me.tactic) : ManagerBrain.forOpponent(me.tactic, me.strength - them.strength, home);
+    private TeamSheet sheet(Career c, FixtureRow f, long club, Map<Long, String> names, Side me, Side them, boolean home, boolean assistant, ManagerService.Bench bench) {
+        Tactic t = me.user ? scouting.tactic(c, f.id(), me.tactic) : bench.prepare(f, club, ManagerBrain.forOpponent(me.tactic, me.strength - them.strength, home));
         TeamSheet s = SquadSelector.sheet(club, names.get(club), t, me.xi, me.bench, me.familiarity, !me.user || assistant);
         s = setPieces.ready(c, s, me.user);
-        return s.withExecution(me.user ? training.execution(c, t, me.xi, me.bench) : training.rivalExecution(t, me.xi, me.bench));
+        return s.withExecution(me.user ? training.execution(c, t, me.xi, me.bench) : training.rivalExecution(t, me.xi, me.bench, bench.settled(club)));
     }
 
     private MatchContext context(Career c, FixtureRow f) {
