@@ -185,7 +185,7 @@ class FriendsIntegrationTest {
         long player = db.queryForObject("select x.player_id from career_player x join player p on p.id = x.player_id where x.career_id = ? and x.club_id = ? and x.parent_id is null and p.positions not like 'GK%' order by x.ability desc offset 12 limit 1", Long.class, id, seller);
         long value = db.queryForObject("select value from career_player where career_id = ? and player_id = ?", Long.class, id, player);
         long deal = market.bid(as(0), player, new director.world.market.Sale.Offer(value, 0, 0, 0, 0), null);
-        assertEquals(1, count("select count(*) from news where seat_id = ? and title like '%make an offer for%' and source = ?", seats.get(1), "player:" + player));
+        assertEquals(1, count("select count(*) from news where seat_id = ? and title like ? and source = ?", seats.get(1), db.queryForObject("select name from club where id = ?", String.class, buyer) + " make an offer for%", "player:" + player));
         assertEquals(0, count("select count(*) from news where seat_id = ? and source = ?", seats.get(2), "player:" + player), "the others hear nothing");
         assertThrows(ApiException.class, () -> market.reply(as(2), deal, MarketService.Reply.ACCEPT, null), "not their player");
         assertThrows(ApiException.class, () -> market.reply(as(0), deal, MarketService.Reply.ACCEPT, null), "the buyer cannot accept");
