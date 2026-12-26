@@ -98,7 +98,7 @@ public class MatchController {
     public Map<String, Object> report(@PathVariable long fixtureId) {
         Map<String, Object> m = sql.one("Match", CareerController.FIXTURES + " where f.id = ? and f.status = 'COMPLETED'", fixtureId);
         m.put("corrections", sql.rows("select old_home, old_away, new_home, new_away, reason, decided from result_correction where fixture_id = ? order by id", fixtureId));
-        var detail = sql.rows("select home_stats, away_stats, home_sheet is not null as full_record from match_detail where fixture_id = ?", fixtureId);
+        var detail = sql.rows("select home_stats, away_stats, occasion, home_sheet is not null as full_record from match_detail where fixture_id = ?", fixtureId);
         if (detail.isEmpty()) { m.put("fullRecord", false); return m; } // an administrative result has no match behind it
         m.putAll(detail.getFirst());
         m.put("players", sql.rows("select x.*, p.name, c.shirt, p.positions from player_match x join player p on p.id = x.player_id join competition_season s on s.id = x.season_id left join career_player c on c.player_id = p.id and c.career_id = s.career_id where x.fixture_id = ? order by x.started desc, x.rating desc", fixtureId));

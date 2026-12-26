@@ -41,8 +41,9 @@ public class TrainingService {
     private final SquadService squads;
     private final Tactics tactics;
     private final NewsService news;
+    private final SetPieceService setPieces;
 
-    public TrainingService(JdbcTemplate db, Json json, SquadService squads, Tactics tactics, NewsService news) { this.db = db; this.json = json; this.squads = squads; this.tactics = tactics; this.news = news; }
+    public TrainingService(JdbcTemplate db, Json json, SquadService squads, Tactics tactics, NewsService news, SetPieceService setPieces) { this.db = db; this.json = json; this.squads = squads; this.tactics = tactics; this.news = news; this.setPieces = setPieces; }
 
     /** The stored document. Null fields mean the default. */
     public record State(Double acute, Double chronic, Integer sinceInjury, Integer pastInjuries, Map<Attr, Double> progress, Map<Position, Double> positions, DevelopmentPlan plan) {
@@ -166,6 +167,7 @@ public class TrainingService {
         }
         save(rows);
         know(knowledge);
+        setPieces.dayEnded(c, sessions.stream().filter(s -> s.type() == SessionType.SET_PIECE_PRACTICE).mapToDouble(s -> s.minutes() / 60.0).sum(), Coach.quality(club.staff(), SessionType.SET_PIECE_PRACTICE));
         // Work on the next opponent counts until the match is played.
         double prepared = sessions.stream().mapToDouble(s -> s.type() == SessionType.OPPONENT_PREPARATION ? s.minutes() / 90.0 : s.type() == SessionType.TACTICAL_MEETING ? s.minutes() / 200.0 : 0).sum();
         db.update("update career set preparation = case when ? then 0 else least(1, preparation + ?) end where id = ?", !minutes.isEmpty(), prepared, c.id);
