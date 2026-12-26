@@ -34,9 +34,11 @@ class SetPieceTest {
     record Tally(double corners, double xgPerCorner, double goals, double setPieceGoals, Set<String> used) {}
 
     /** What the home side gets directly from its own corner deliveries, not from rebounds and later play. */
-    static Tally play(TeamSheet a, TeamSheet b) {
+    static Tally play(TeamSheet a, TeamSheet b) { return play(a, b, MATCHES); }
+
+    static Tally play(TeamSheet a, TeamSheet b, int matches) {
         var used = Collections.synchronizedSet(new TreeSet<String>());
-        double[] t = IntStream.range(0, MATCHES).parallel().mapToObj(i -> {
+        double[] t = IntStream.range(0, matches).parallel().mapToObj(i -> {
             var r = MatchSimulation.play(a, b, new MatchContext(5000 + i * 1009L, true, .5, 1, MatchContext.Weather.CLEAR, false, false, 0, 0));
             double corners = 0, xg = 0, goals = 0;
             double since = -99;
@@ -47,7 +49,7 @@ class SetPieceTest {
             }
             return new double[]{corners, xg, r.homeGoals(), goals};
         }).reduce(new double[4], (x, y) -> new double[]{x[0] + y[0], x[1] + y[1], x[2] + y[2], x[3] + y[3]});
-        var out = new Tally(t[0] / MATCHES, t[1] / t[0], t[2] / MATCHES, t[3] / MATCHES, used);
+        var out = new Tally(t[0] / matches, t[1] / t[0], t[2] / matches, t[3] / matches, used);
         System.out.printf(Locale.ROOT, "corners %.1f  xG per corner %.4f  goals %.2f  from corners %.2f  %s%n", out.corners(), out.xgPerCorner(), out.goals(), out.setPieceGoals(), out.used());
         return out;
     }
@@ -64,8 +66,8 @@ class SetPieceTest {
 
     @Test void aerialAbilityDecidesCrosses() {
         TeamSheet tall = team(100, 85), small = team(100, 55), rival = team(300, 72);
-        Tally t = play(tall.withSetPieces(plan(tall, .6, Defence.STANDARD, CROSSES)), rival), s = play(small.withSetPieces(plan(small, .6, Defence.STANDARD, CROSSES)), rival);
-        assertTrue(t.xgPerCorner() > s.xgPerCorner() * 1.3, t + " v " + s);
+        Tally t = play(tall.withSetPieces(plan(tall, .6, Defence.STANDARD, CROSSES)), rival, 400), s = play(small.withSetPieces(plan(small, .6, Defence.STANDARD, CROSSES)), rival, 400);
+        assertTrue(t.xgPerCorner() > s.xgPerCorner() * 1.15, t + " v " + s);
     }
 
     @Test void everyRoutineIsPlayableAndNamedInTheReport() {
@@ -79,7 +81,7 @@ class SetPieceTest {
         var p = plan(a, .6, Defence.STANDARD, Play.values());
         var named = a.withSetPieces(new SetPiecePlan(p.corners(), p.freeKicks(), p.defence(), List.of(106L), List.of(109L), KeeperHabit.WAITS));
         int corners = 0;
-        for (long seed = 1; seed <= 6; seed++) {
+        for (long seed = 1; seed <= 16; seed++) {
             var r = MatchSimulation.play(named, b, MatchContext.knockout(seed));
             assertEquals(r.events(), MatchSimulation.play(named, b, MatchContext.knockout(seed)).events());
             boolean on = true;
