@@ -24,10 +24,11 @@ public class WorldService {
     private final MatchdayService matchday;
     private final SeasonService seasons;
     private final TrainingService training;
+    private final PeopleService people;
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
 
-    public WorldService(Careers careers, MatchdayService matchday, SeasonService seasons, TrainingService training, JdbcTemplate db, TransactionTemplate tx) { this.careers = careers; this.matchday = matchday; this.seasons = seasons; this.training = training; this.db = db; this.tx = tx; }
+    public WorldService(Careers careers, MatchdayService matchday, SeasonService seasons, TrainingService training, PeopleService people, JdbcTemplate db, TransactionTemplate tx) { this.careers = careers; this.matchday = matchday; this.seasons = seasons; this.training = training; this.people = people; this.db = db; this.tx = tx; }
 
     private record Day(int matches, Long userFixture, boolean newSeason, LocalDate today, boolean moved) {}
 
@@ -90,6 +91,7 @@ public class WorldService {
         db.update("update career_player set condition = case when club_id = ? then condition else condition + (0.935 - condition) * (0.42 + (attributes->>'NATURAL_FITNESS')::numeric * 0.0025) end, morale = morale + (0.7 - morale) * 0.02 where career_id = ? and (club_id <> ? and abs(condition - 0.935) > 0.001 or abs(morale - 0.7) > 0.005)", c.clubId, c.id, c.clubId);
         training.dayEnded(c);
         if (c.today.getDayOfMonth() == 1) training.monthEnded(c);
+        if (c.today.getDayOfWeek() == java.time.DayOfWeek.MONDAY) people.week(c);
         db.update("update career_player set injury = null, injured_until = null where career_id = ? and injured_until <= ?", c.id, c.today);
     }
 }

@@ -106,7 +106,11 @@ public class TacticController {
     @Transactional
     public View activate(@PathVariable long careerId, @PathVariable long id) {
         UserTactic t = owned(careerId, id);
-        for (UserTactic o : tactics.findByCareerIdOrderById(careerId)) if (o.active && !o.id.equals(id)) { o.active = false; tactics.saveAndFlush(o); }
+        for (UserTactic o : tactics.findByCareerIdOrderById(careerId)) if (o.active && !o.id.equals(id)) {
+            training.upheaval(careers.get(careerId), o.familiarity.subtract(t.familiarity).doubleValue());
+            o.active = false;
+            tactics.saveAndFlush(o);
+        }
         t.active = true;
         return view(tactics.save(t));
     }

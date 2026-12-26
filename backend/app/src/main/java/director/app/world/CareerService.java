@@ -27,10 +27,11 @@ public class CareerService {
     private final Tactics tactics;
     private final NewsService news;
     private final TrainingService training;
+    private final PeopleService people;
     private final Json json;
 
-    public CareerService(JdbcTemplate db, Careers careers, Clubs clubs, SeasonService seasons, SquadService squads, Tactics tactics, NewsService news, TrainingService training, Json json) {
-        this.db = db; this.careers = careers; this.clubs = clubs; this.seasons = seasons; this.squads = squads; this.tactics = tactics; this.news = news; this.training = training; this.json = json;
+    public CareerService(JdbcTemplate db, Careers careers, Clubs clubs, SeasonService seasons, SquadService squads, Tactics tactics, NewsService news, TrainingService training, PeopleService people, Json json) {
+        this.db = db; this.careers = careers; this.clubs = clubs; this.seasons = seasons; this.squads = squads; this.tactics = tactics; this.news = news; this.training = training; this.people = people; this.json = json;
     }
 
     public Career get(long id) { return careers.findById(id).orElseThrow(() -> ApiException.notFound("Career")); }
@@ -73,6 +74,7 @@ public class CareerService {
         ut.familiarity = new BigDecimal("0.75");
         tactics.save(ut);
         training.begin(c, ut, .75);
+        people.begin(c);
         news.add(c, "CLUB", c.managerName + " takes charge of " + club.name, "Your assistant has suggested a " + t.formation() + " based on the squad and your preferred style. Review it before the first match.", null);
         return c;
     }

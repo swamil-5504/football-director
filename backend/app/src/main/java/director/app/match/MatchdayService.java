@@ -28,10 +28,11 @@ public class MatchdayService {
     private final SeasonService seasons;
     private final NewsService news;
     private final TrainingService training;
+    private final PeopleService people;
     private final Json json;
 
-    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, TrainingService training, Json json) {
-        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.training = training; this.json = json;
+    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, TrainingService training, PeopleService people, Json json) {
+        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.training = training; this.people = people; this.json = json;
     }
 
     /** Everything needed to play one match, independent of the database. */
@@ -134,6 +135,12 @@ public class MatchdayService {
                 insert into player_match (fixture_id, season_id, player_id, club_id, started, minutes, rating, goals, assists, xg, xa, shots, shots_on_target, key_passes, passes, passes_completed, progressive_passes, progressive_carries,
                     dribbles, dribbles_completed, tackles, interceptions, clearances, aerials, aerials_won, yellows, reds, saves, conceded, goals_prevented, distance) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", players);
         db.batchUpdate("insert into match_event (fixture_id, seq, period, second, side, type, outcome, player_id, other_id, x, y, end_x, end_y, xg, pressure, detail) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", events);
+        for (Played p : matches) {
+            FixtureRow f = p.match.fixture;
+            if (f.homeId() != c.clubId && f.awayId() != c.clubId) continue;
+            int margin = p.result.homeGoals() - p.result.awayGoals();
+            people.afterMatch(c, f.id(), f.stage().equals(SeasonService.LEAGUE), Integer.signum(f.homeId() == c.clubId ? margin : -margin));
+        }
         // Bans are served by the match just played; new ones from it are added on top.
         Set<Long> involved = new HashSet<>();
         for (Played p : matches) { involved.add(p.match.fixture.homeId()); involved.add(p.match.fixture.awayId()); }
