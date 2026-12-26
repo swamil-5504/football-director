@@ -35,10 +35,11 @@ public final class Ability {
         return s / n;
     }
 
+    private static final Map<Position, List<Attr>> KEYS = new EnumMap<>(Position.class);
+    static { WEIGHTS.forEach((p, w) -> KEYS.put(p, w.entrySet().stream().sorted((x, y) -> Double.compare(y.getValue(), x.getValue())).map(Map.Entry::getKey).toList())); }
+
     /** The attributes that matter for a position, most important first. */
-    public static List<Attr> keyAttributes(Position p) {
-        return WEIGHTS.get(p).entrySet().stream().sorted((x, y) -> Double.compare(y.getValue(), x.getValue())).map(Map.Entry::getKey).toList();
-    }
+    public static List<Attr> keyAttributes(Position p) { return KEYS.get(p); }
 
     /** Best familiarity among a player's listed positions. */
     public static double familiarity(Collection<Position> natural, Position asked) { return natural.stream().mapToDouble(p -> p.familiarityWith(asked)).max().orElse(.45); }

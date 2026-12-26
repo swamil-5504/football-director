@@ -9,7 +9,9 @@ if (-not (Test-Path frontend\node_modules)) { Push-Location frontend; npm ci; Po
 if (-not (Test-Path data\media\player)) { Write-Host 'Downloading freely licensed pictures. This happens once and takes several minutes.'; node data\tools\media.mjs }
 Push-Location backend; .\gradlew.bat :app:bootJar -q; $built = $LASTEXITCODE; Pop-Location
 if ($built -ne 0) { Write-Host 'The backend did not build. See the messages above.' -ForegroundColor Red; exit 1 }
-$jar = Get-ChildItem backend\app\build\libs\app-*.jar | Where-Object Name -notlike '*plain*' | Select-Object -First 1
+# Inside OneDrive the build output is kept in a local folder; see backend\build.gradle.kts.
+$out = if ($PSScriptRoot -like '*OneDrive*') { "$env:LOCALAPPDATA\FootballDirector\build\app\libs" } else { 'backend\app\build\libs' }
+$jar = Get-ChildItem "$out\app-*.jar" | Where-Object Name -notlike '*plain*' | Select-Object -First 1
 $backend = Start-Process java -ArgumentList '-jar', "`"$($jar.FullName)`"" -PassThru -NoNewWindow
 try {
     for ($i = 0; $i -lt 90; $i++) {
