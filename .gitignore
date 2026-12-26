@@ -7,3 +7,7 @@ build/
 *.log
 .env
 .run/
+
+# Downloaded by data/tools/media.mjs
+data/media/
+data/.cache/

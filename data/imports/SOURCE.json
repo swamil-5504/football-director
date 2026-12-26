@@ -12,6 +12,22 @@
       ]
     },
     {
+      "name": "English Wikipedia (squad lists)",
+      "url": "https://en.wikipedia.org",
+      "licence": "CC BY-SA 4.0",
+      "files": [
+        "players.csv"
+      ]
+    },
+    {
+      "name": "Wikimedia Commons (pictures)",
+      "url": "https://commons.wikimedia.org",
+      "licence": "Per file, see the credits",
+      "files": [
+        "media.csv"
+      ]
+    },
+    {
       "name": "openfootball",
       "url": "https://github.com/openfootball",
       "licence": "CC0-1.0",
