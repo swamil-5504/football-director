@@ -1,122 +1,50 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { lazy, Suspense } from 'react'
+import { Navigate, Route, Routes } from 'react-router'
 
-function App() {
-  const [count, setCount] = useState(0)
+import { Shell } from '@/layouts/Shell'
+import { ClubPage } from '@/pages/Club'
+import { Competitions } from '@/pages/Competitions'
+import { Credits } from '@/pages/Credits'
+import { DressingRoom } from '@/pages/DressingRoom'
+import { Fixtures } from '@/pages/Fixtures'
+import { Home } from '@/pages/Home'
+import { NewCareer } from '@/pages/NewCareer'
+import { Player } from '@/pages/Player'
+import { Preview } from '@/pages/Preview'
+import { Squad } from '@/pages/Squad'
+import { Start } from '@/pages/Start'
+import { Training } from '@/pages/Training'
 
+const Tactics = lazy(() => import('@/pages/Tactics'))
+const Live = lazy(() => import('@/pages/Live'))
+const Report = lazy(() => import('@/pages/Report'))
+const DataHub = lazy(() => import('@/pages/DataHub'))
+const wait = <p role="status" className="p-6 text-muted-foreground">Loading</p>
+
+export function App() {
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    <Suspense fallback={wait}>
+      <Routes>
+        <Route path="/" element={<Start />} />
+        <Route path="/new" element={<NewCareer />} />
+        <Route path="/career/:careerId" element={<Shell />}>
+          <Route index element={<Home />} />
+          <Route path="squad" element={<Squad />} />
+          <Route path="tactics" element={<Tactics />} />
+          <Route path="training" element={<Training />} />
+          <Route path="dressing-room" element={<DressingRoom />} />
+          <Route path="matches" element={<Fixtures />} />
+          <Route path="live" element={<Live />} />
+          <Route path="preview/:fixtureId" element={<Preview />} />
+          <Route path="report/:fixtureId" element={<Report />} />
+          <Route path="competitions/:competitionId?" element={<Competitions />} />
+          <Route path="data" element={<DataHub />} />
+          <Route path="club/:clubId" element={<ClubPage />} />
+          <Route path="player/:playerId" element={<Player />} />
+          <Route path="credits" element={<Credits />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   )
 }
-
-export default App

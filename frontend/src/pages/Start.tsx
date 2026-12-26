@@ -1,0 +1,45 @@
+import { useMutation } from '@tanstack/react-query'
+import { Plus, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { toast } from 'sonner'
+
+import { Crest } from '@/components/football'
+import { Empty, Load } from '@/components/ui-kit'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { call, useApi, useMedia, worldChanged } from '@/lib/api'
+import { date } from '@/lib/format'
+import type { CareerCard, ClubChoice } from '@/types/api'
+
+/** The front door: a real ground behind the list of saves. */
+export function Start() {
+  const saves = useApi<CareerCard[]>('/careers'), clubs = useApi<ClubChoice[]>('/clubs'), media = useMedia(), nav = useNavigate()
+  const [gone, setGone] = useState<CareerCard | null>(null)
+  const del = useMutation({ mutationFn: (id: number) => call('DELETE', `/careers/${id}`), onSuccess: () => { setGone(null); void worldChanged(); toast('Career deleted') }, onError: e => toast.error(e.message) })
+  const last = saves.data?.[0]
+  const ground = clubs.data?.filter(c => media.data?.stadiums[c.id]).sort((a, b) => Number(b.name === last?.club) - Number(a.name === last?.club) || b.reputation - a.reputation)[0]
+  return (
+    <div className="grid min-h-dvh lg:grid-cols-[minmax(420px,34rem)_1fr]">
+      <main className="z-10 flex flex-col gap-8 border-r border-line bg-background px-8 py-12 lg:px-12">
+        <div><h1 className="text-[56px] font-bold leading-[0.95]">Football Director</h1><p className="mt-3 max-w-[44ch] text-muted-foreground">Real clubs, real squads and a match engine that plays every pass. Your tactics decide what happens.</p></div>
+        <Link to="/new" className={buttonVariants({ size: 'lg', className: 'w-fit' })}><Plus />New career</Link>
+        <section aria-labelledby="saves"><h2 id="saves" className="mb-2 text-xl font-semibold">Saved careers</h2>
+          <div className="border-t border-line"><Load q={saves}>{list => list.length === 0 ? <Empty>No careers yet. The game saves itself after every action once you start one.</Empty> : <ul>{list.map(c => (
+            <li key={c.id} className="flex items-center border-b border-line hover:bg-accent/40">
+              <button type="button" onClick={() => nav(`/career/${c.id}`)} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-2 text-left">
+                <Crest id={clubs.data?.find(k => k.name === c.club)?.id ?? 0} code={c.code} primary={c.primaryColor} secondary={c.secondaryColor} size={40} />
+                <span className="min-w-0"><span className="num block truncate text-xl font-semibold leading-tight">{c.club}</span><span className="block truncate text-sm text-muted-foreground">{c.managerName}, {date(c.today)}</span></span>
+              </button>
+              <Button variant="ghost" size="icon" aria-label={`Delete ${c.name}`} onClick={() => setGone(c)}><Trash2 /></Button>
+            </li>))}</ul>}</Load></div>
+        </section>
+      </main>
+      <div className="relative hidden overflow-hidden lg:block">{ground && <><img src={media.data!.stadiums[ground.id]} alt={ground.stadium ?? ''} className="absolute inset-0 size-full object-cover" /><p className="absolute bottom-4 right-4 bg-background/85 px-3 py-1.5 text-sm">{ground.stadium}, {ground.name}</p></>}</div>
+      <Dialog open={gone !== null} onOpenChange={o => !o && setGone(null)}>
+        <DialogContent><DialogHeader><DialogTitle>Delete this career?</DialogTitle><DialogDescription>{gone?.managerName} at {gone?.club}, with every match and season played, will be removed. This cannot be undone.</DialogDescription></DialogHeader>
+          <DialogFooter><Button variant="secondary" onClick={() => setGone(null)}>Keep it</Button><Button variant="destructive" disabled={del.isPending} onClick={() => del.mutate(gone!.id)}>Delete career</Button></DialogFooter></DialogContent>
+      </Dialog>
+    </div>
+  )
+}
