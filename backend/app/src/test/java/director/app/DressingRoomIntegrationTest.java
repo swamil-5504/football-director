@@ -88,7 +88,7 @@ class DressingRoomIntegrationTest {
         String was = db.queryForObject("select jsonb_object_agg(player_id, mind)::text from career_player where career_id = ? and club_id = ?", String.class, career, c().clubId);
         assertNotNull(was);
         db.update("update career_player set mind = '{\"trust\":0.1,\"frustration\":0.9,\"playing\":0.2}', morale = 0.2 where career_id = ? and club_id = ?", career, c().clubId);
-        db.update("update career set cohesion = 0.3 where id = ?", career);
+        db.update("update seat set cohesion = 0.3 where career_id = ?", career);
         double mutiny = execution(next);
         System.out.printf("execution: normal %.3f, dressing room lost %.3f%n", normal, mutiny);
         assertTrue(mutiny < normal - .04 && mutiny > normal - .35);

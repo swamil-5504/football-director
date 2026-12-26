@@ -34,11 +34,11 @@ public class MediaService {
         if (db.queryForObject("select count(*) from journalist where career_id = ?", Integer.class, c.id) > 0) return;
         var r = new SplittableRandom(c.seed * 431 + 11);
         Set<String> used = new HashSet<>(db.queryForList("select name from manager where career_id = ?", String.class, c.id));
-        String mine = db.queryForObject("select country from club where id = ?", String.class, c.clubId);
+        var mine = c.seats.stream().filter(x -> !c.shared()).findFirst().map(Career.Seat::clubId);
         for (String country : List.of("England", "Germany")) {
             var papers = PAPERS.get(country);
             for (int i = 0; i < 12; i++)
-                db.update("insert into journalist (career_id, country, name, publication, reputation, favourite, manner, club_id) values (?,?,?,?,?,?,?,?)", c.id, country, Names.next(country, r, used), papers.get(i % papers.size()), Math.clamp(.55 + .2 * r.nextGaussian(), .1, .95), Topic.values()[i % Topic.values().length].name(), Manner.values()[r.nextInt(3)].name(), i < 2 && country.equals(mine) ? c.clubId : null);
+                db.update("insert into journalist (career_id, country, name, publication, reputation, favourite, manner, club_id) values (?,?,?,?,?,?,?,?)", c.id, country, Names.next(country, r, used), papers.get(i % papers.size()), Math.clamp(.55 + .2 * r.nextGaussian(), .1, .95), Topic.values()[i % Topic.values().length].name(), Manner.values()[r.nextInt(3)].name(), i < 2 && mine.isPresent() && country.equals(db.queryForObject("select country from club where id = ?", String.class, mine.get())) ? mine.get() : null);
         }
     }
 
@@ -69,7 +69,7 @@ public class MediaService {
             // A draw counts a third, so expectations lie a little lower too.
             changed.put(f.homeId(), h.s.after(new Supporters.Match(expected * .92, points, m.home - m.away, m.homeXg, m.rivalry, m.importance)));
             changed.put(f.awayId(), a.s.after(new Supporters.Match((1 - expected) * .92, other, m.away - m.home, m.awayXg, m.rivalry, m.importance)));
-            if (f.homeId() == c.clubId || f.awayId() == c.clubId) report(c, m, h, a);
+            if (c.human(f.homeId()) || c.human(f.awayId())) for (long k : new long[]{f.homeId(), f.awayId()}) c.as(k, () -> report(c, m, h, a));
             else if (m.rivalry >= .9) rivalry(c, m, h.name, a.name);
         }
         save(c, changed);
@@ -90,9 +90,12 @@ public class MediaService {
             changed.put(p.club(), all.get(p.club()).s.month((p.expected() - p.position()) / (double) p.clubs(), bought.getOrDefault(p.club(), 0.0), young.getOrDefault(p.club(), 0.0), p.id().youth()));
         }
         save(c, changed);
-        Supporters before = all.get(c.clubId).s, now = changed.get(c.clubId);
+        c.each(() -> feeling(c, all.get(c.clubId).s, changed.get(c.clubId)));
+    }
+
+    private void feeling(Career c, Supporters before, Supporters now) {
         // Only a change since the last story is news.
-        String title = now == null ? null : "Supporters are " + now.words().toLowerCase(), told = db.queryForList("select title from news where career_id = ? and kind = 'SUPPORTERS' and club_id = ? order by id desc limit 1", String.class, c.id, c.clubId).stream().findFirst().orElse(null);
+        String title = now == null ? null : "Supporters are " + now.words().toLowerCase(), told = db.queryForList("select title from news where seat_id = ? and kind = 'SUPPORTERS' and club_id = ? order by id desc limit 1", String.class, c.seat, c.clubId).stream().findFirst().orElse(null);
         if (now != null && !title.equals(told) && (told != null || !before.words().equals(now.words()))) desk.tell(c, "SUPPORTERS", c.clubId, "supporters:" + c.today, title, now.onManager() + ". " + reasons(c, now).stream().findFirst().map(x -> x + ".").orElse(""), null);
     }
 
@@ -103,7 +106,7 @@ public class MediaService {
             l.add(d >= 3 ? "The team is higher than anyone expected" : d <= -3 ? "The team is lower than expected" : "The league position is about what they expected");
         });
         // Early in a season the last one is still what people talk about.
-        if (l.isEmpty()) db.queryForList("select h.final_position, c.season_target from career c join competition_season s on s.career_id = c.id and s.season_year = c.season_year - 1 join competition q on q.id = s.competition_id and q.type = 'LEAGUE' join season_history h on h.season_id = s.id and h.club_id = c.club_id where c.id = ? and c.season_target is not null", c.id).forEach(x -> {
+        if (l.isEmpty()) db.queryForList("select h.final_position, me.season_target from career c join seat me on me.career_id = c.id join competition_season s on s.career_id = c.id and s.season_year = c.season_year - 1 join competition q on q.id = s.competition_id and q.type = 'LEAGUE' join season_history h on h.season_id = s.id and h.club_id = me.club_id where me.id = ? and me.season_target is not null", c.seat).forEach(x -> {
             int place = ((Number) x.get("final_position")).intValue(), target = ((Number) x.get("season_target")).intValue();
             l.add("Last season ended in " + SeasonService.ordinal(place) + " place" + (place - target >= 3 ? ", far from the " + SeasonService.ordinal(target) + " place they hoped for" : target - place >= 3 ? ", better than the " + SeasonService.ordinal(target) + " place they expected" : ", about what they expected"));
         });
@@ -142,7 +145,7 @@ public class MediaService {
     public SupportersView price(Career c, double level) {
         if (!(level >= .7 && level <= 1.5)) throw ApiException.invalid("Ticket prices can be between 70% and 150% of the usual level");
         // The stored match must show the crowd it was played in front of.
-        if (db.queryForObject("select count(*) from live_match where career_id = ?", Integer.class, c.id) > 0) throw ApiException.conflict("Finish the match in progress first");
+        if (db.queryForObject("select count(*) from live_match l join fixture f on f.id = l.fixture_id where l.career_id = ? and (f.home_id = ? or f.away_id = ?)", Integer.class, c.id, c.clubId, c.clubId) > 0) throw ApiException.conflict("Finish the match in progress first");
         db.update("update club_state set ticket = ? where career_id = ? and club_id = ?", level, c.id, c.clubId);
         return supporters(c);
     }
@@ -183,15 +186,15 @@ public class MediaService {
                 from player_match m join player p on p.id = m.player_id join competition_season s on s.id = m.season_id join club k on k.id = m.club_id
                 where s.career_id = ? and s.season_year = ? and p.id in (select player_id from player_match where fixture_id = any(?) and goals > 0) group by p.id, k.id""", rs -> {
             int goals = rs.getInt("goals"), today = rs.getInt("today"), mark = goals / 10 * 10;
-            if (mark >= 10 && goals - today < mark && (mark >= 20 || rs.getLong("club_id") == c.clubId)) desk.tell(c, "MILESTONE", rs.getLong("club_id"), "player:" + rs.getLong("id") + ":goals:" + c.seasonYear + ":" + mark, rs.getString("name") + " reaches " + mark + " goals", "The " + rs.getString("club") + " player has " + goals + " this season.", null);
+            if (mark >= 10 && goals - today < mark && (mark >= 20 || c.human(rs.getLong("club_id")))) desk.tell(c, "MILESTONE", rs.getLong("club_id"), "player:" + rs.getLong("id") + ":goals:" + c.seasonYear + ":" + mark, rs.getString("name") + " reaches " + mark + " goals", "The " + rs.getString("club") + " player has " + goals + " this season.", null);
         }, fixtures, fixtures, c.id, c.seasonYear, fixtures);
         db.query("""
                 select p.id, p.name, k.name club, k.id club_id, extract(year from age(f.match_date, p.dob))::int age, m.fixture_id, m.goals from player_match m join player p on p.id = m.player_id join fixture f on f.id = m.fixture_id join club k on k.id = m.club_id join career_player x on x.career_id = ? and x.player_id = p.id
-                where m.fixture_id = any(?) and p.dob > f.match_date - interval '20 years' and (m.goals > 0 or m.club_id = ? and m.started) and (m.club_id = ? or x.potential >= 82)""", rs -> {
+                where m.fixture_id = any(?) and p.dob > f.match_date - interval '20 years' and (m.goals > 0 or m.club_id = any(?) and m.started) and (m.club_id = any(?) or x.potential >= 82)""", rs -> {
             boolean goal = rs.getInt("goals") > 0;
             if (db.queryForObject("select count(*) from player_match m join competition_season s on s.id = m.season_id where s.career_id = ? and m.player_id = ? and m.fixture_id <> ? and (? and m.goals > 0 or not ? and m.started)", Integer.class, c.id, rs.getLong("id"), rs.getLong("fixture_id"), goal, goal) == 0)
                 desk.tell(c, "YOUTH", rs.getLong("club_id"), "player:" + rs.getLong("id") + (goal ? ":firstgoal" : ":firststart"), rs.getString("name") + (goal ? " scores a first goal at " : " starts at ") + rs.getInt("age"), goal ? "The young " + rs.getString("club") + " player announces himself.".replace("himself", "their arrival") : "A first start for the " + rs.getString("club") + " talent.", rs.getLong("fixture_id"));
-        }, c.id, fixtures, c.clubId, c.clubId);
+        }, c.id, fixtures, c.humans(), c.humans());
     }
 
     /** Called every night, after the market and the managers. */
@@ -199,14 +202,14 @@ public class MediaService {
         begin(c);
         if (c.today.getDayOfMonth() == 1) {
             month(c);
-            if (c.today.getMonthValue() == 1 || c.today.getMonthValue() == 7) finances(c);
+            if (c.today.getMonthValue() == 1 || c.today.getMonthValue() == 7) c.each(() -> finances(c));
         }
         // Two of the day's rumours at most: about the user's club first, then the biggest names.
-        db.query("select r.id, r.title, r.body, d.buyer from rumour r join deal d on d.id = r.deal_id join career_player x on x.career_id = r.career_id and x.player_id = r.player_id where r.career_id = ? and r.day >= ? and (x.club_id = ? or d.buyer = ? or x.value > 25000000) order by (x.club_id = ? or d.buyer = ?) desc, x.value desc, r.id limit 2",
-                rs -> { desk.tell(c, "RUMOUR", rs.getLong(4), "rumour:" + rs.getLong(1), rs.getString(2), rs.getString(3), null); }, c.id, c.today.minusDays(1), c.clubId, c.clubId, c.clubId, c.clubId);
-        db.query("select d.id, p.name, d.buyer, b.name buyer_name, s.name seller_name, (d.offer->>'fee')::bigint fee from deal d join player p on p.id = d.player_id join club b on b.id = d.buyer join club s on s.id = d.seller where d.career_id = ? and d.stage = 'COMPLETED' and d.kind = 'TRANSFER' and d.changed >= ? and d.buyer <> ? and d.seller <> ? and (d.offer->>'fee')::bigint >= 20000000 order by d.id",
-                rs -> { desk.tell(c, "TRANSFER", rs.getLong("buyer"), "deal:" + rs.getLong("id"), rs.getString("name") + " joins " + rs.getString("buyer_name"), String.format(Locale.ROOT, "%s receive about €%.0fm.", rs.getString("seller_name"), rs.getLong("fee") / 1e6), null); }, c.id, c.today.minusDays(1), c.clubId, c.clubId);
-        next(c).filter(f -> f.matchDate().equals(c.today.plusDays(1))).ifPresent(f -> preview(c, f));
+        db.query("select r.id, r.title, r.body, d.buyer from rumour r join deal d on d.id = r.deal_id join career_player x on x.career_id = r.career_id and x.player_id = r.player_id where r.career_id = ? and r.day >= ? and (x.club_id = any(?) or d.buyer = any(?) or x.value > 25000000) order by (x.club_id = any(?) or d.buyer = any(?)) desc, x.value desc, r.id limit 2",
+                rs -> { desk.tell(c, "RUMOUR", rs.getLong(4), "rumour:" + rs.getLong(1), rs.getString(2), rs.getString(3), null); }, c.id, c.today.minusDays(1), c.humans(), c.humans(), c.humans(), c.humans());
+        db.query("select d.id, p.name, d.buyer, b.name buyer_name, s.name seller_name, (d.offer->>'fee')::bigint fee from deal d join player p on p.id = d.player_id join club b on b.id = d.buyer join club s on s.id = d.seller where d.career_id = ? and d.stage = 'COMPLETED' and d.kind = 'TRANSFER' and d.changed >= ? and d.buyer <> all(?) and d.seller <> all(?) and (d.offer->>'fee')::bigint >= 20000000 order by d.id",
+                rs -> { desk.tell(c, "TRANSFER", rs.getLong("buyer"), "deal:" + rs.getLong("id"), rs.getString("name") + " joins " + rs.getString("buyer_name"), String.format(Locale.ROOT, "%s receive about €%.0fm.", rs.getString("seller_name"), rs.getLong("fee") / 1e6), null); }, c.id, c.today.minusDays(1), c.humans(), c.humans());
+        c.each(() -> next(c).filter(f -> f.matchDate().equals(c.today.plusDays(1))).ifPresent(f -> preview(c, f)));
     }
 
     private void finances(Career c) {
@@ -268,10 +271,10 @@ public class MediaService {
     }
 
     private Conference open(Career c, FixtureRow f, String stage) {
-        if (db.queryForObject("select count(*) from press_conference where career_id = ? and fixture_id = ? and stage = ?", Integer.class, c.id, f.id(), stage) == 0) {
+        if (db.queryForObject("select count(*) from press_conference where seat_id = ? and fixture_id = ? and stage = ?", Integer.class, c.seat, f.id(), stage) == 0) {
             var r = new SplittableRandom(c.seed * 17 + f.id() * 2 + (stage.equals("AFTER") ? 1 : 0));
             List<Fact> facts = facts(c, f, stage.equals("AFTER"));
-            db.update("insert into press_conference (career_id, fixture_id, stage, day, questions) values (?,?,?,?,?::jsonb)", c.id, f.id(), stage, c.today, json.write(Press.questions(facts, room(c), 4, r).toArray(Question[]::new)));
+            db.update("insert into press_conference (career_id, seat_id, fixture_id, stage, day, questions) values (?,?,?,?,?,?::jsonb)", c.id, c.seat, f.id(), stage, c.today, json.write(Press.questions(facts, room(c), 4, r).toArray(Question[]::new)));
         }
         return view(c, f.id(), stage);
     }
@@ -284,7 +287,7 @@ public class MediaService {
         Map<Long, Journalist> who = new HashMap<>();
         // Including those of another country, in case the user has moved since.
         db.query("select * from journalist where career_id = ?", rs -> { who.put(rs.getLong("id"), new Journalist(rs.getLong("id"), rs.getString("name"), rs.getString("publication"), 0, Topic.MATCH, Manner.SOBER, 0)); }, c.id);
-        return db.query("select * from press_conference where career_id = ? and fixture_id = ? and stage = ?", (rs, i) -> new Conference(rs.getLong("id"), stage, fixture, rs.getObject("day", LocalDate.class),
+        return db.query("select * from press_conference where seat_id = ? and fixture_id = ? and stage = ?", (rs, i) -> new Conference(rs.getLong("id"), stage, fixture, rs.getObject("day", LocalDate.class),
                 Arrays.stream(json.read(rs.getString("questions"), Question[].class)).map(q -> new Asked(q.number(), who.get(q.journalist()).name(), who.get(q.journalist()).publication(), q.topic().name(), q.text(), q.player())).toList(),
                 rs.getString("answers") == null ? null : List.of(json.read(rs.getString("answers"), Answered[].class))), c.id, fixture, stage).getFirst();
     }
@@ -325,12 +328,12 @@ public class MediaService {
                 .forEach(x -> l.add(new Fact(Topic.TRANSFER, .72, -1, ((Number) x.get("player")).longValue(), (String) x.get("name"), "There are reports: \"" + x.get("title") + "\".", "rumour:" + x.get("id"))));
         db.queryForList("select p.id, p.name, x.contract_until from (select *, row_number() over (order by ability desc) n from career_player where career_id = ? and club_id = ?) x join player p on p.id = x.player_id where x.n <= 14 and x.contract_until < ? order by x.n limit 1", c.id, c.clubId, c.today.plusMonths(9))
                 .forEach(x -> l.add(new Fact(Topic.CONTRACT, .45, -1, ((Number) x.get("id")).longValue(), (String) x.get("name"), "The contract of " + x.get("name") + " runs out in " + ((java.sql.Date) x.get("contract_until")).toLocalDate().getMonth().getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH) + ".", "player:" + x.get("id"))));
-        double pressure = db.queryForObject("select board_pressure from career where id = ?", Double.class, c.id);
+        double pressure = db.queryForObject("select board_pressure from seat where id = ?", Double.class, c.seat);
         if (pressure > .55) l.add(new Fact(Topic.SPECULATION, .4 + .5 * pressure, -1, null, null, "People say your job is at risk.", "board:" + c.today));
         else db.queryForList("select k.name, v.club_id from vacancy v join club k on k.id = v.club_id where v.career_id = ? and v.asked limit 1", c.id).forEach(x -> l.add(new Fact(Topic.SPECULATION, .8, -1, null, null, "You are linked with the job at " + x.get("name") + ".", "vacancy:" + x.get("club_id"))));
         // Subjects from the last conference are old news unless they weigh heavily.
         Set<String> old = new HashSet<>();
-        db.queryForList("select questions::text from press_conference where career_id = ? order by id desc limit 2", String.class, c.id).forEach(q -> { for (Question x : json.read(q, Question[].class)) old.add(x.topic() + ":" + (x.player() == null ? x.source() : x.player())); });
+        db.queryForList("select questions::text from press_conference where seat_id = ? order by id desc limit 2", String.class, c.seat).forEach(q -> { for (Question x : json.read(q, Question[].class)) old.add(x.topic() + ":" + (x.player() == null ? x.source() : x.player())); });
         // The match itself always comes up, before and after.
         l.removeIf(x -> !x.source().equals(src) && old.contains(x.topic() + ":" + (x.player() == null ? x.source() : x.player())));
         return l;
@@ -341,13 +344,13 @@ public class MediaService {
     /** Unanswered questions are left to the assistant: nothing gained, a little goodwill lost. */
     @Transactional
     public Conference answer(Career c, long id, List<Reply> replies) {
-        var row = db.queryForList("select fixture_id, stage, questions::text q, answers::text a from press_conference where id = ? and career_id = ?", id, c.id).stream().findFirst().orElseThrow(() -> ApiException.notFound("Press conference"));
+        var row = db.queryForList("select fixture_id, stage, questions::text q, answers::text a from press_conference where id = ? and seat_id = ?", id, c.seat).stream().findFirst().orElseThrow(() -> ApiException.notFound("Press conference"));
         if (row.get("a") != null) throw ApiException.conflict("This press conference is over");
         Question[] questions = json.read((String) row.get("q"), Question[].class);
         Map<Integer, Tone> tones = new HashMap<>();
         for (Reply r : replies) if (r.tone == null || r.number < 0 || r.number >= questions.length || tones.put(r.number, r.tone) != null) throw ApiException.invalid("Answer each question once");
         List<Tone> before = new ArrayList<>();
-        db.queryForList("select answers::text from press_conference where career_id = ? and answers is not null order by id desc limit 3", String.class, c.id).forEach(a -> { for (Answered x : json.read(a, Answered[].class)) before.add(x.tone); });
+        db.queryForList("select answers::text from press_conference where seat_id = ? and answers is not null order by id desc limit 3", String.class, c.seat).forEach(a -> { for (Answered x : json.read(a, Answered[].class)) before.add(x.tone); });
         double standing = fans(c).get(c.clubId).s.manager();
         List<Answered> out = new ArrayList<>();
         double squad = 0, supporters = 0, board = 0;
@@ -365,7 +368,7 @@ public class MediaService {
         }
         people.heard(c, null, 0, Math.clamp(squad, -.02, .02));
         db.update("update club_state set manager_standing = least(1, greatest(0, manager_standing + ?)) where career_id = ? and club_id = ?", Math.clamp(supporters, -.02, .02), c.id, c.clubId);
-        db.update("update career set board_pressure = least(1, greatest(0, board_pressure + ?)) where id = ?", Math.clamp(board, -.015, .015), c.id);
+        db.update("update seat set board_pressure = least(1, greatest(0, board_pressure + ?)) where id = ?", Math.clamp(board, -.015, .015), c.seat);
         db.update("update press_conference set answers = ?::jsonb where id = ?", json.write(out.toArray(Answered[]::new)), id);
         return view(c, ((Number) row.get("fixture_id")).longValue(), (String) row.get("stage"));
     }
@@ -377,7 +380,7 @@ public class MediaService {
         boolean loud = j.get("manner").equals("SENSATIONAL") || ((Number) j.get("relation")).doubleValue() < -.3;
         String about = q.player() == null ? "the team" : db.queryForObject("select name from player where id = ?", String.class, q.player());
         String title = tone == Tone.CRITICAL ? c.managerName + (loud ? " turns on " : " critical of ") + about : c.managerName + (loud ? " loses patience with reporters" : " defends " + about);
-        db.update("insert into news (career_id, news_date, kind, title, body, source, club_id, journalist_id) values (?,?,'PRESS',?,?,?,?,?) on conflict do nothing", c.id, c.today, title, "Asked at the press conference: \"" + q.text() + "\"", "press:" + conference + ":" + q.number(), c.clubId, q.journalist());
+        db.update("insert into news (career_id, seat_id, news_date, kind, title, body, source, club_id, journalist_id) values (?,?,?,'PRESS',?,?,?,?,?) on conflict do nothing", c.id, c.seat, c.today, title, "Asked at the press conference: \"" + q.text() + "\"", "press:" + conference + ":" + q.number(), c.clubId, q.journalist());
     }
 
     public List<Map<String, Object>> journalists(Career c) { return sql.rows("select j.id, j.name, j.publication, j.reputation, j.favourite, j.manner, k.name follows, case when j.relation > 0.2 then 'Friendly' when j.relation < -0.2 then 'Hostile' else 'Neutral' end relation from journalist j left join club k on k.id = j.club_id where j.career_id = ? and j.country = (select country from club where id = ?) order by j.reputation desc", c.id, c.clubId); }

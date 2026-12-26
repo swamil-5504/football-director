@@ -33,9 +33,9 @@ public final class Repositories {
     }
 
     public interface Tactics extends JpaRepository<UserTactic, Long> {
-        List<UserTactic> findByCareerIdOrderById(Long careerId);
+        List<UserTactic> findBySeatIdOrderById(Long seatId);
 
-        Optional<UserTactic> findByCareerIdAndActiveTrue(Long careerId);
+        Optional<UserTactic> findBySeatIdAndActiveTrue(Long seatId);
     }
 
     public interface Adjustments extends JpaRepository<PointsAdjustment, Long> { List<PointsAdjustment> findBySeasonIdOrderById(Long seasonId); }

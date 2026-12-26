@@ -18,9 +18,10 @@ import java.util.List;
 public class WorldService {
     public enum Step { DAY, WEEK, NEXT_MATCH, SEASON_END }
 
-    public record Advanced(LocalDate today, int days, int matchesPlayed, Long userFixture, boolean newSeason) {}
+    public record Advanced(LocalDate today, int days, int matchesPlayed, Long userFixture, boolean newSeason, List<String> waitingFor) {}
 
     private final Careers careers;
+    private final Seats seats;
     private final MatchdayService matchday;
     private final SeasonService seasons;
     private final TrainingService training;
@@ -33,7 +34,7 @@ public class WorldService {
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
 
-    public WorldService(Careers careers, MatchdayService matchday, SeasonService seasons, TrainingService training, PeopleService people, MarketService market, ManagerService managers, MediaService media, StaffService staff, AcademyService academy, JdbcTemplate db, TransactionTemplate tx) { this.careers = careers; this.matchday = matchday; this.seasons = seasons; this.training = training; this.people = people; this.market = market; this.managers = managers; this.media = media; this.staff = staff; this.academy = academy; this.db = db; this.tx = tx; }
+    public WorldService(Careers careers, Seats seats, MatchdayService matchday, SeasonService seasons, TrainingService training, PeopleService people, MarketService market, ManagerService managers, MediaService media, StaffService staff, AcademyService academy, JdbcTemplate db, TransactionTemplate tx) { this.careers = careers; this.seats = seats; this.matchday = matchday; this.seasons = seasons; this.training = training; this.people = people; this.market = market; this.managers = managers; this.media = media; this.staff = staff; this.academy = academy; this.db = db; this.tx = tx; }
 
     private record Day(int matches, Long userFixture, boolean newSeason, LocalDate today, boolean moved) {}
 
@@ -42,7 +43,33 @@ public class WorldService {
      * (which is what simulating to the end of the season does).
      */
     public Advanced advance(long careerId, Step step) {
-        LocalDate from = careers.findById(careerId).orElseThrow(() -> ApiException.notFound("Career")).today;
+        Career c = seats.get(careerId);
+        if (!c.shared()) return move(c, step);
+        Step agreed = tx.execute(t -> agree(careerId, step));
+        if (agreed == null) {
+            Career now = seats.get(careerId);
+            return new Advanced(now.today, 0, 0, mine(now), false, now.seats.stream().filter(s -> s.ready() == null && !s.away()).map(Career.Seat::managerName).toList());
+        }
+        return move(c, agreed);
+    }
+
+    /** Time is everyone's. @return the shortest step anybody asked for once all are ready, or null while someone is not */
+    private Step agree(long careerId, Step step) {
+        Career c = seats.lock(careerId);
+        if (step == Step.SEASON_END) throw ApiException.conflict("A career with friends moves from match to match");
+        if (c.seats.size() < c.places) throw ApiException.conflict("Still waiting for friends to join with the code " + c.joinCode);
+        // Someone's unplayed match has to be finished first.
+        if (mine(c) != null) return null;
+        db.update("update seat set ready = ? where id = ?", step.name(), c.seat);
+        seats.look(c);
+        if (c.seats.stream().anyMatch(s -> s.ready() == null && !s.away())) return null;
+        db.update("update seat set ready = null where career_id = ?", careerId);
+        return c.seats.stream().filter(s -> s.ready() != null).map(s -> Step.valueOf(s.ready())).min(java.util.Comparator.naturalOrder()).orElse(step);
+    }
+
+    private Advanced move(Career c, Step step) {
+        long careerId = c.id;
+        LocalDate from = c.today;
         int limit = switch (step) { case DAY -> 1; case WEEK -> 7; default -> 366; };
         boolean assistant = step == Step.SEASON_END;
         int played = 0;
@@ -51,14 +78,19 @@ public class WorldService {
             Day d = tx.execute(s -> day(careerId, assistant));
             played += d.matches;
             today = d.today;
-            if (d.userFixture != null) return new Advanced(today, (int) (today.toEpochDay() - from.toEpochDay()), played, d.userFixture, false);
-            if (d.newSeason) return new Advanced(today, (int) (today.toEpochDay() - from.toEpochDay()), played, null, true);
+            int days = (int) (today.toEpochDay() - from.toEpochDay());
+            if (d.userFixture != null) return new Advanced(today, days, played, mine(seats.get(careerId)), false, List.of());
+            if (d.newSeason) return new Advanced(today, days, played, null, true, List.of());
         }
-        return new Advanced(today, (int) (today.toEpochDay() - from.toEpochDay()), played, null, false);
+        return new Advanced(today, (int) (today.toEpochDay() - from.toEpochDay()), played, null, false, List.of());
     }
 
     private Day day(long careerId, boolean assistant) {
-        Career c = careers.lock(careerId).orElseThrow();
+        Career c = seats.lock(careerId);
+        return c.from(null, () -> day(c, assistant));
+    }
+
+    private Day day(Career c, boolean assistant) {
         // Finish today first: if the user's match is still unplayed, time cannot pass.
         Long pending = userFixture(c);
         if (pending != null && !assistant) return new Day(0, pending, false, c.today, false);
@@ -82,14 +114,21 @@ public class WorldService {
         return new Day(played, null, fresh, c.today, true);
     }
 
-    private Long userFixture(Career c) {
-        return db.queryForList("select f.id from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date <= ? and f.status in ('SCHEDULED', 'POSTPONED') and (f.home_id = ? or f.away_id = ?) order by f.match_date limit 1", Long.class, c.id, c.today, c.clubId, c.clubId).stream().findFirst().orElse(null);
+    /** A match that waits for a human who is there to manage it. */
+    private Long userFixture(Career c) { return due(c, c.seats.stream().filter(s -> !s.away()).map(Career.Seat::clubId).toArray(Long[]::new)); }
+
+    private Long mine(Career c) { return due(c, c.clubId); }
+
+    private Long due(Career c, Long... clubs) {
+        return db.queryForList("select f.id from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date <= ? and f.status in ('SCHEDULED', 'POSTPONED') and (f.home_id = any(?) or f.away_id = any(?)) order by f.match_date limit 1", Long.class, c.id, c.today, clubs, clubs).stream().findFirst().orElse(null);
     }
+
+    private static boolean waits(Career c, long club) { return c.at(club).filter(s -> !s.away()).isPresent(); }
 
     /** Plays every other match due today; the user's own only when the assistant is in charge. */
     private int playToday(Career c, boolean includeUser) {
         List<FixtureRow> due = db.query("select f.* from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date <= ? and f.status in ('SCHEDULED', 'POSTPONED') order by f.id", ResultService.FIXTURE, c.id, c.today);
-        List<FixtureRow> now = due.stream().filter(f -> includeUser || f.homeId() != c.clubId && f.awayId() != c.clubId).toList();
+        List<FixtureRow> now = due.stream().filter(f -> includeUser || !waits(c, f.homeId()) && !waits(c, f.awayId())).toList();
         if (now.isEmpty()) return 0;
         matchday.complete(c, matchday.play(matchday.prepare(c, now, true)));
         return now.size();
@@ -97,12 +136,12 @@ public class WorldService {
 
     /** The user's club trains and recovers in detail. Others recover by {@link director.world.training.Workload#rivalRecovery}; morale drifts back to normal. */
     private void overnight(Career c) {
-        db.update("update career_player set condition = case when club_id = ? then condition else condition + (0.935 - condition) * (0.42 + (attributes->>'NATURAL_FITNESS')::numeric * 0.0025) end, morale = morale + (0.7 - morale) * 0.02 where career_id = ? and (club_id <> ? and abs(condition - 0.935) > 0.001 or abs(morale - 0.7) > 0.005)", c.clubId, c.id, c.clubId);
-        training.dayEnded(c);
+        db.update("update career_player set condition = case when club_id = any(?) then condition else condition + (0.935 - condition) * (0.42 + (attributes->>'NATURAL_FITNESS')::numeric * 0.0025) end, morale = morale + (0.7 - morale) * 0.02 where career_id = ? and (club_id <> all(?) and abs(condition - 0.935) > 0.001 or abs(morale - 0.7) > 0.005)", c.humans(), c.id, c.humans());
+        c.each(() -> training.dayEnded(c));
         if (c.today.getDayOfMonth() == 1) training.monthEnded(c);
-        if (c.today.getDayOfWeek() == java.time.DayOfWeek.MONDAY) people.week(c);
+        if (c.today.getDayOfWeek() == java.time.DayOfWeek.MONDAY) c.each(() -> people.week(c));
         market.day(c);
-        staff.day(c);
+        c.each(() -> staff.day(c));
         academy.day(c);
         managers.day(c);
         media.day(c);

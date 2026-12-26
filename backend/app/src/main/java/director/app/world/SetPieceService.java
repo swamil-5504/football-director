@@ -25,10 +25,10 @@ public class SetPieceService {
     public SetPieceService(JdbcTemplate db, Json json) { this.db = db; this.json = json; }
 
     public SetPiecePlan plan(Career c) {
-        return db.query("select plan::text from set_piece_plan where career_id = ?", (rs, i) -> json.read(rs.getString(1), SetPiecePlan.class), c.id).stream().findFirst().orElseGet(() -> SetPiecePlanner.basic(USUAL));
+        return db.query("select plan::text from set_piece_plan where seat_id = ?", (rs, i) -> json.read(rs.getString(1), SetPiecePlan.class), c.seat).stream().findFirst().orElseGet(() -> SetPiecePlanner.basic(USUAL));
     }
 
-    private void store(Career c, SetPiecePlan p) { db.update("insert into set_piece_plan values (?, ?::jsonb) on conflict (career_id) do update set plan = excluded.plan", c.id, json.write(p)); }
+    private void store(Career c, SetPiecePlan p) { db.update("insert into set_piece_plan (seat_id, plan) values (?, ?::jsonb) on conflict (seat_id) do update set plan = excluded.plan", c.seat, json.write(p)); }
 
     public TeamSheet ready(Career c, TeamSheet sheet, boolean user) { return SetPiecePlanner.ready(sheet, user ? plan(c) : SetPiecePlanner.basic(USUAL)); }
 

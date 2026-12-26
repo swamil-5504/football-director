@@ -109,7 +109,7 @@ public class SeasonService {
         for (long[] t : Knockout.draw(playing, c.seed * 17 + s.id * 101 + round)) {
             LocalDate d = freeDate(c.id, target, t[0], t[1]);
             db.update("insert into fixture (season_id, stage, round, tie, home_id, away_id, match_date, match_time, neutral) values (?, 'CUP', ?, ?, ?, ?, ?, ?, ?)", s.id, round, ++tie, t[0], t[1], d, last ? AFTERNOON : EVENING, last);
-            if (t[0] == c.clubId || t[1] == c.clubId) news.add(c, "CUP", s.name + " draw", clubs.findById(t[0]).orElseThrow().name + " v " + clubs.findById(t[1]).orElseThrow().name + (last ? " in the final." : "."), null);
+            news.about(c, List.of(t[0], t[1]), "CUP", s.name + " draw", clubs.findById(t[0]).orElseThrow().name + " v " + clubs.findById(t[1]).orElseThrow().name + (last ? " in the final." : "."));
         }
         db.update("update competition_season set current_matchday = ? where id = ?", round, s.id);
     }
@@ -215,7 +215,7 @@ public class SeasonService {
         String sql = "insert into fixture (season_id, stage, round, tie, leg, home_id, away_id, match_date, match_time) values (?,?,1,?,?,?,?,?,?)";
         db.update(sql, seasonId, stage, tie, 1, first, second, d1, EVENING);
         db.update(sql, seasonId, stage, tie, 2, second, first, d2, EVENING);
-        if (first == c.clubId || second == c.clubId) news.add(c, "PLAYOFF", "Play-off place confirmed", clubs.findById(first).orElseThrow().name + " meet " + clubs.findById(second).orElseThrow().name + " over two legs.", null);
+        news.about(c, List.of(first, second), "PLAYOFF", "Play-off place confirmed", clubs.findById(first).orElseThrow().name + " meet " + clubs.findById(second).orElseThrow().name + " over two legs.");
     }
 
     public record Moves(List<Long> playoffPromoted, List<Long> playoffRelegated) {}
@@ -255,7 +255,7 @@ public class SeasonService {
                 db.update("insert into season_history (season_id, club_id, final_position, played, wins, draws, losses, goals_for, goals_against, points, points_deducted, champion, promoted, relegated, qualification, route) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         l.id, club, row.get("position"), row.get("played"), row.get("wins"), row.get("draws"), row.get("losses"), row.get("goals_for"), row.get("goals_against"), row.get("official_points"), row.get("points_deducted"),
                         club == champion, order.contains(club) && up.contains(club), order.contains(club) && down.contains(club), q == null ? null : q.competition().name(), q == null ? null : q.route());
-                if (club == c.clubId) news.add(c, "SEASON", l.name + ": finished " + ordinal(((Number) row.get("position")).intValue()), q == null ? up.contains(club) ? "Promoted." : down.contains(club) ? "Relegated." : "" : "Qualified for the " + words(q.competition()) + " (" + q.route().toLowerCase() + ").", null);
+                news.about(c, List.of(club), "SEASON", l.name + ": finished " + ordinal(((Number) row.get("position")).intValue()), q == null ? up.contains(club) ? "Promoted." : down.contains(club) ? "Relegated." : "" : "Qualified for the " + words(q.competition()) + " (" + q.route().toLowerCase() + ").");
             }
             for (String kind : List.of("goals", "assists"))
                 db.update("insert into season_award (season_id, kind, rank, player_id, club_id, total) select ?, ?, row_number() over (order by sum(" + kind + ") desc, sum(minutes), player_id), player_id, max(club_id), sum(" + kind + ") from player_match where season_id = ? group by player_id having sum(" + kind + ") > 0 order by sum(" + kind + ") desc, sum(minutes), player_id limit 10", l.id, kind.toUpperCase(), l.id);

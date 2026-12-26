@@ -110,13 +110,13 @@ public class ScoutingService {
     public View view(Career c, long fixture) {
         FixtureRow f = results.fixture(fixture);
         long them = opponent(c, f);
-        var saved = db.query("select report::text from match_plan where career_id = ? and fixture_id = ?", (rs, i) -> json.read(rs.getString(1), Scout.Report.class), c.id, fixture);
+        var saved = db.query("select report::text from match_plan where seat_id = ? and fixture_id = ?", (rs, i) -> json.read(rs.getString(1), Scout.Report.class), c.seat, fixture);
         List<String> form = db.query("select f.home_id, r.home_goals, r.away_goals, h.name hn, a.name an from match_result r join fixture f on f.id = r.fixture_id join competition_season s on s.id = f.season_id join club h on h.id = f.home_id join club a on a.id = f.away_id where s.career_id = ? and (f.home_id = ? or f.away_id = ?) and f.match_date < ? order by f.match_date desc limit 5",
                 (rs, i) -> rs.getString("hn") + " " + rs.getInt(2) + "-" + rs.getInt(3) + " " + rs.getString("an"), c.id, them, them, f.matchDate());
         return new View(fixture, them, db.queryForObject("select name from club where id = ?", String.class, them), saved.isEmpty() || f.status().equals("SCHEDULED") ? write(c, f) : saved.getFirst(), men(c, them), form, plan(c, fixture).orElse(null), preparation(c));
     }
 
-    private double preparation(Career c) { return db.queryForObject("select preparation from career where id = ?", Double.class, c.id); }
+    private double preparation(Career c) { return db.queryForObject("select preparation from seat where id = ?", Double.class, c.seat); }
 
     /** Every move is the manager's choice; suggestions are never applied on their own. An empty plan withdraws it. */
     @Transactional
@@ -124,17 +124,17 @@ public class ScoutingService {
         FixtureRow f = results.fixture(fixture);
         long them = opponent(c, f);
         if (f.status().equals("COMPLETED")) throw ApiException.conflict("That match has already been played");
-        if (db.queryForObject("select count(*) from live_match where career_id = ?", Integer.class, c.id) > 0) throw ApiException.conflict("Finish the match in progress first");
+        if (db.queryForObject("select count(*) from live_match where fixture_id = ?", Integer.class, fixture) > 0) throw ApiException.conflict("Finish the match in progress first");
         var chosen = moves.stream().distinct().toList();
         if (chosen.size() > 4) throw ApiException.invalid("Choose up to four changes; players cannot absorb more for one match");
         for (Move a : chosen) for (Move b : chosen) if (a.clashes(b)) throw ApiException.invalid(a.label + " and " + b.label.toLowerCase(Locale.ROOT) + " contradict each other");
         if (mark != null && db.queryForObject("select count(*) from career_player where career_id = ? and club_id = ? and player_id = ?", Integer.class, c.id, them, mark) == 0) throw ApiException.invalid("That player is not at the opposing club");
-        db.update("insert into match_plan (career_id, fixture_id, moves, mark_player, report, made) values (?,?,?,?,?::jsonb,?) on conflict (career_id, fixture_id) do update set moves = excluded.moves, mark_player = excluded.mark_player, report = excluded.report, made = excluded.made",
-                c.id, fixture, chosen.stream().map(Move::name).toArray(String[]::new), mark, json.write(write(c, f)), c.today);
+        db.update("insert into match_plan (seat_id, fixture_id, moves, mark_player, report, made) values (?,?,?,?,?::jsonb,?) on conflict (seat_id, fixture_id) do update set moves = excluded.moves, mark_player = excluded.mark_player, report = excluded.report, made = excluded.made",
+                c.seat, fixture, chosen.stream().map(Move::name).toArray(String[]::new), mark, json.write(write(c, f)), c.today);
     }
 
     private Optional<Plan> plan(Career c, long fixture) {
-        return db.query("select moves, mark_player from match_plan where career_id = ? and fixture_id = ?", (rs, i) -> new Plan(Arrays.stream((String[]) rs.getArray(1).getArray()).map(Move::valueOf).toList(), rs.getObject(2, Long.class)), c.id, fixture).stream().findFirst();
+        return db.query("select moves, mark_player from match_plan where seat_id = ? and fixture_id = ?", (rs, i) -> new Plan(Arrays.stream((String[]) rs.getArray(1).getArray()).map(Move::valueOf).toList(), rs.getObject(2, Long.class)), c.seat, fixture).stream().findFirst();
     }
 
     /** The user's tactic for this match. Without a plan it is the normal one. */
@@ -174,7 +174,7 @@ public class ScoutingService {
         long them = opponent(c, f);
         var played = matches(c, f.matchDate().plusDays(1), "f.id = ?", fixture);
         if (played.isEmpty()) throw ApiException.conflict("That match has not been played");
-        var saved = db.query("select report::text from match_plan where career_id = ? and fixture_id = ?", (rs, i) -> json.read(rs.getString(1), Scout.Report.class), c.id, fixture);
+        var saved = db.query("select report::text from match_plan where seat_id = ? and fixture_id = ?", (rs, i) -> json.read(rs.getString(1), Scout.Report.class), c.seat, fixture);
         // Without a stored plan, rebuild what the staff knew on the day.
         Scout.Report r = saved.isEmpty() ? write(c, f) : saved.getFirst();
         Map<String, double[]> sum = new HashMap<>();

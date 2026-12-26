@@ -68,9 +68,9 @@ class ScoutingIntegrationTest {
         var after = mine(f);
         assertNotEquals(before.tactic().instructions(), after.tactic().instructions(), "the plan reaches the match");
         assertTrue(after.tactic().slots().stream().anyMatch(s -> s.instructions().contains(PlayerInstruction.MARK_TIGHTER)));
-        db.update("update career set preparation = 0 where id = ?", career);
+        db.update("update seat set preparation = 0 where career_id = ?", career);
         double unprepared = mean(mine(f));
-        db.update("update career set preparation = 1 where id = ?", career);
+        db.update("update seat set preparation = 1 where career_id = ?", career);
         double prepared = mean(mine(f));
         System.out.printf("execution: normal tactic %.3f, plan without preparation %.3f, with %.3f%n", mean(before), unprepared, prepared);
         assertTrue(prepared > unprepared + .003 && unprepared < mean(before));

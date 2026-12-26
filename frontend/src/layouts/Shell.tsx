@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { ArrowLeftRight, BarChart3, Wallet, Briefcase, Building2, CalendarDays, ChevronDown, Dumbbell, Home, Loader2, LogOut, MessagesSquare, Mic, Play, ScrollText, Shield, Trophy, Users } from 'lucide-react'
+import { ArrowLeftRight, BarChart3, Wallet, Briefcase, Building2, CalendarDays, ChevronDown, Dumbbell, Handshake, Home, Loader2, LogOut, MessagesSquare, Mic, Play, ScrollText, Shield, Trophy, Users } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -8,13 +8,14 @@ import { Crest } from '@/components/football'
 import { Load } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { FriendsBar } from '@/features/friends'
 import { post, useCareer, worldChanged } from '@/lib/api'
 import { ink, longDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Career } from '@/types/api'
 
 type Step = 'DAY' | 'WEEK' | 'NEXT_MATCH' | 'SEASON_END'
-interface Advanced { today: string; days: number; matchesPlayed: number; userFixture: number | null; newSeason: boolean }
+interface Advanced { today: string; days: number; matchesPlayed: number; userFixture: number | null; newSeason: boolean; waitingFor: string[] }
 const TO_END: [Step, string] = ['SEASON_END', 'To the end of the season (assistant plays your matches)']
 
 export function Shell() {
@@ -29,19 +30,20 @@ function Frame({ c }: { c: Career }) {
   const go = useMutation({
     mutationFn: (step: Step) => post<Advanced>(`/careers/${c.id}/advance`, { step }),
     onSuccess: async r => {
-      void nav(base)
+      if (!r.waitingFor.length) void nav(base)
       await worldChanged()
       if (r.newSeason) toast.success('A new season has begun', { description: 'Final tables are in the archive under Competitions.' })
       else if (r.userFixture) toast('Matchday', { description: 'Your team is ready. Check the line-up and play.' })
+      else if (r.waitingFor.length) toast('You are ready', { description: `Waiting for ${r.waitingFor.join(', ')}.` })
       else toast(`${r.days} ${r.days === 1 ? 'day' : 'days'} passed`, { description: `${r.matchesPlayed} matches were played.` })
     },
     onError: e => toast.error(e.message),
   })
   const items = [
     ['', 'Home', Home], ['squad', 'Squad', Users], ['tactics', 'Tactics', Shield], ['training', 'Training', Dumbbell], ['dressing-room', 'Dressing room', MessagesSquare], ['transfers', 'Transfers', ArrowLeftRight], ['matches', 'Matches', CalendarDays],
-    ['competitions', 'Competitions', Trophy], ['data', 'Data Hub', BarChart3], ['finances', 'Finances', Wallet], [`club/${c.clubId}`, 'Club', Building2], ['press', 'Press and fans', Mic], ['manager', 'Career', Briefcase],
+    ['competitions', 'Competitions', Trophy], ['data', 'Data Hub', BarChart3], ['finances', 'Finances', Wallet], [`club/${c.clubId}`, 'Club', Building2], ['press', 'Press and fans', Mic], ['manager', 'Career', Briefcase], ...(c.places > 1 ? [['friends', 'Friends', Handshake] as const] : []),
   ] as const
-  const live = c.liveFixture !== null, onLive = loc.pathname.endsWith('/live')
+  const together = c.places > 1, live = c.liveFixture !== null, onLive = loc.pathname.endsWith('/live')
   return (
     <div className="grid min-h-dvh grid-cols-[60px_minmax(0,1fr)] lg:grid-cols-[196px_minmax(0,1fr)]" style={{ '--club': c.primaryColor, '--club-ink': ink(c.primaryColor) } as React.CSSProperties}>
       <aside className="sticky top-0 flex h-dvh flex-col border-r border-line bg-[#0c1523]">
@@ -60,10 +62,11 @@ function Frame({ c }: { c: Career }) {
           <div><p className="num text-[19px] font-semibold leading-tight">{longDate(c.today)}</p><p className="text-xs text-muted-foreground">Season {c.seasonLabel}</p></div>
           <div className="flex items-center gap-px">
             {live ? !onLive && <Button onClick={() => void nav(`${base}/live`)}><Play />Return to match</Button>
-              : c.dueFixture ? <><Button disabled={go.isPending} onClick={() => void nav(`${base}/preview/${c.dueFixture!.id}`)}><Play />Play {c.dueFixture.homeId === c.clubId ? c.dueFixture.away : c.dueFixture.home}</Button><Advance disabled={go.isPending} run={s => go.mutate(s)} steps={[TO_END]} /></>
-              : <><Button disabled={go.isPending} onClick={() => go.mutate('NEXT_MATCH')}>{go.isPending ? <Loader2 className="animate-spin" /> : <Play />}{go.isPending ? 'Simulating the world' : 'Continue to next match'}</Button><Advance disabled={go.isPending} run={s => go.mutate(s)} steps={[['DAY', 'One day'], ['WEEK', 'One week'], TO_END]} /></>}
+              : c.dueFixture ? <><Button disabled={go.isPending} onClick={() => void nav(`${base}/preview/${c.dueFixture!.id}`)}><Play />Play {c.dueFixture.homeId === c.clubId ? c.dueFixture.away : c.dueFixture.home}</Button><Advance disabled={go.isPending} run={s => go.mutate(s)} steps={together ? [] : [TO_END]} /></>
+              : <><Button disabled={go.isPending} onClick={() => go.mutate('NEXT_MATCH')}>{go.isPending ? <Loader2 className="animate-spin" /> : <Play />}{go.isPending ? 'Simulating the world' : 'Continue to next match'}</Button><Advance disabled={go.isPending} run={s => go.mutate(s)} steps={[['DAY', 'One day'], ['WEEK', 'One week'], ...(together ? [] : [TO_END])]} /></>}
           </div>
         </header>
+        <FriendsBar c={c} />
         {go.isPending && <div role="status" className="border-b border-line bg-raise px-4 py-2 text-sm text-muted-foreground">Every match in the world is being simulated.{go.variables === 'SEASON_END' && ' A whole season takes a minute or two.'}</div>}
         <main className="min-w-0 flex-1 p-3 lg:p-4"><Outlet context={c} /></main>
       </div>
@@ -72,6 +75,7 @@ function Frame({ c }: { c: Career }) {
 }
 
 function Advance({ steps, run, disabled }: { steps: [Step, string][]; run: (s: Step) => void; disabled: boolean }) {
+  if (!steps.length) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button size="icon" disabled={disabled} aria-label="More ways to advance time"><ChevronDown /></Button>} />

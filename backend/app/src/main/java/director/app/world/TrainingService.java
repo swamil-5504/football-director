@@ -82,10 +82,10 @@ public class TrainingService {
             var t = new Trainee(id, Period.between(rs.getDate("dob").toLocalDate(), c.today).getYears(), positions.getFirst(), a, rs.getDouble("potential"), Learner.of(a).application(), w,
                     known.getOrDefault(id, Understanding.uniform(STRANGER)), s.progress() == null ? Map.of() : s.progress(), s.positions() == null ? Map.of() : s.positions(), 0, 0, hurt);
             return new Member(t, s, rs.getLong("club_id"), rs.getString("name"), positions, rs.getDouble("morale"));
-        }, c.id, c.clubId);
+        }, c.id, c.clubId == -1 ? c.humans() : new Long[]{c.clubId});
     }
 
-    private List<Member> mine(Career c, UserTactic t) { return members(c, "cp.club_id = ?", understanding(t.id)); }
+    private List<Member> mine(Career c, UserTactic t) { return members(c, "cp.club_id = any(?)", understanding(t.id)); }
 
     public Map<Long, Understanding> understanding(long tacticId) {
         Map<Long, Understanding> m = new HashMap<>();
@@ -106,7 +106,7 @@ public class TrainingService {
     }
 
     /** 0-1: how well the dressing room works together, including what team sessions add. */
-    private double cohesion(Career c) { return db.queryForObject("select least(1, cohesion + bonding) from career where id = ?", Double.class, c.id); }
+    private double cohesion(Career c) { return db.queryForObject("select least(1, cohesion + bonding) from seat where id = ?", Double.class, c.seat); }
 
     private Map<Long, Mind> minds(Career c) {
         Map<Long, Mind> m = new HashMap<>();
@@ -129,7 +129,7 @@ public class TrainingService {
         Map<Area, Double> know = levels(squad);
         weakest.sort(Comparator.comparingDouble(know::get));
         Map<LocalDate, List<Session>> chosen = new HashMap<>();
-        db.query("select day, sessions from training_choice where career_id = ? and day between ? and ?", rs -> { chosen.put(rs.getDate(1).toLocalDate(), json.read(rs.getString(2), SESSIONS)); }, c.id, from, from.plusDays(days));
+        db.query("select day, sessions from training_choice where seat_id = ? and day between ? and ?", rs -> { chosen.put(rs.getDate(1).toLocalDate(), json.read(rs.getString(2), SESSIONS)); }, c.seat, from, from.plusDays(days));
         return Microcycle.plan(from, days, last, next, condition, weakest, EnumSet.allOf(Microcycle.Facility.class)).stream().map(d -> {
             var own = d.match() ? null : chosen.get(d.date());
             return own == null ? new Planned(d.date(), d.match(), d.sessions(), d.note(), false, d.load())
@@ -148,7 +148,7 @@ public class TrainingService {
     /** Trains or recovers on the day that has just ended. Call after {@code c.today} has moved on. */
     void dayEnded(Career c) {
         LocalDate day = c.today.minusDays(1);
-        UserTactic t = squads.active(c.id);
+        UserTactic t = squads.active(c);
         List<Member> squad = mine(c, t);
         var sessions = plan(c, day, 1, squad).getFirst().sessions();
         Map<Long, Integer> minutes = new HashMap<>();
@@ -171,10 +171,10 @@ public class TrainingService {
         setPieces.dayEnded(c, sessions.stream().filter(s -> s.type() == SessionType.SET_PIECE_PRACTICE).mapToDouble(s -> s.minutes() / 60.0).sum(), Coach.quality(club.staff(), SessionType.SET_PIECE_PRACTICE));
         // Work on the next opponent counts until the match is played.
         double prepared = sessions.stream().mapToDouble(s -> s.type() == SessionType.OPPONENT_PREPARATION ? s.minutes() / 90.0 : s.type() == SessionType.TACTICAL_MEETING ? s.minutes() / 200.0 : 0).sum();
-        db.update("update career set preparation = case when ? then 0 else least(1, preparation + ?) end where id = ?", !minutes.isEmpty(), prepared, c.id);
-        db.update("update career set bonding = least(0.08, bonding * 0.97 + 0.003 * ?) where id = ?", bonding / Math.max(1, squad.size()), c.id);
+        db.update("update seat set preparation = case when ? then 0 else least(1, preparation + ?) end where id = ?", !minutes.isEmpty(), prepared, c.seat);
+        db.update("update seat set bonding = least(0.08, bonding * 0.97 + 0.003 * ?) where id = ?", bonding / Math.max(1, squad.size()), c.seat);
         db.batchUpdate("insert into training_log values (?,?,?,?,?,?,?) on conflict do nothing", log);
-        db.update("delete from training_choice where career_id = ? and day <= ?", c.id, day);
+        db.update("delete from training_choice where seat_id = ? and day <= ?", c.seat, day);
         refreshFamiliarity(t.id, t.starters);
     }
 
@@ -207,7 +207,7 @@ public class TrainingService {
         long matches = plan.stream().filter(Microcycle.Day::match).count();
         Tactic any = Formations.tactic("4-3-3", TeamInstructions.balanced());
         Complexity complexity = Complexity.of(any, 0);
-        save(members(c, "cp.club_id <> ?", Map.of()).parallelStream().map(m -> {
+        save(members(c, "cp.club_id <> all(?)", Map.of()).parallelStream().map(m -> {
             var club = new TrainingGround.Club(staff(reputation.get(m.club)), complexity, .8);
             var rng = random(c, m.trainee.id());
             int each = (int) Math.min(90, minutes.getOrDefault(m.trainee.id(), 0) / matches);
@@ -269,14 +269,14 @@ public class TrainingService {
         return new Execution(a.buildUp() + k * (b.buildUp() - a.buildUp()), a.attack() + k * (b.attack() - a.attack()), a.defence() + k * (b.defence() - a.defence()), a.pressing() + k * (b.pressing() - a.pressing()), a.transition() + k * (b.transition() - a.transition()));
     }
 
-    private double preparation(Career c) { return db.queryForObject("select preparation from career where id = ?", Double.class, c.id); }
+    private double preparation(Career c) { return db.queryForObject("select preparation from seat where id = ?", Double.class, c.seat); }
 
     /** Remembers that the manager asked for something new; the dressing room may react. */
-    public void upheaval(Career c, double lost) { if (lost > 0) db.update("update career set upheaval = least(1, upheaval + ?) where id = ?", lost, c.id); }
+    public void upheaval(Career c, double lost) { if (lost > 0) db.update("update seat set upheaval = least(1, upheaval + ?) where id = ?", lost, c.seat); }
 
     /** 0-1: how well the player suits the place they train for. */
     public double roleFit(Career c, long player) {
-        UserTactic ut = squads.active(c.id);
+        UserTactic ut = squads.active(c);
         Tactic t = squads.read(ut);
         List<SquadPlayer> squad = squads.squad(c.id, c.clubId, c.today);
         SquadPlayer p = squad.stream().filter(x -> x.id() == player).findFirst().orElseThrow(() -> ApiException.notFound("Player"));
@@ -286,7 +286,7 @@ public class TrainingService {
 
     /** How someone from outside would fit the user's present tactic, compared with whoever plays there now. */
     RecruitmentFit recruit(Career c, Attributes a, List<Position> positions, double ability, double potential) {
-        UserTactic ut = squads.active(c.id);
+        UserTactic ut = squads.active(c);
         var line = squads.lineup(c, ut);
         Tactic t = line.tactic();
         List<SquadPlayer> squad = squads.squad(c.id, c.clubId, c.today);
@@ -317,10 +317,10 @@ public class TrainingService {
 
     /** How each player will carry out the plan on the pitch: the input of the match engine. */
     public Map<Long, Execution> execution(Career c, Tactic t, List<SquadPlayer> starters, List<SquadPlayer> bench) {
-        var known = understanding(squads.active(c.id).id);
+        var known = understanding(squads.active(c).id);
         var minds = minds(c);
         var out = execution(known, STRANGER, minds, t, starters, bench);
-        Tactic normal = squads.read(squads.active(c.id));
+        Tactic normal = squads.read(squads.active(c));
         if (!normal.slots().equals(t.slots()) || !normal.instructions().equals(t.instructions())) {
             // A plan for one match asks for something new. Preparing for the opponent in training closes most of the gap.
             Long[] xi = starters.stream().map(SquadPlayer::id).toArray(Long[]::new);
@@ -370,7 +370,7 @@ public class TrainingService {
     public record View(List<Planned> week, List<PlayerView> players, Map<Area, Double> understanding, Effectiveness effectiveness, double attendance, double readiness, List<Choice> choices) {}
 
     public View view(Career c) {
-        UserTactic ut = squads.active(c.id);
+        UserTactic ut = squads.active(c);
         List<Member> squad = mine(c, ut);
         Map<Long, Double> attended = new HashMap<>(), load = new HashMap<>();
         db.query("select player_id, avg(attended), sum(load) from training_log where career_id = ? and day >= ? group by 1", rs -> { attended.put(rs.getLong(1), rs.getDouble(2)); load.put(rs.getLong(1), rs.getDouble(3)); }, c.id, c.today.minusDays(7));
@@ -399,15 +399,15 @@ public class TrainingService {
     @Transactional
     public void choose(Career c, LocalDate day, List<Session> sessions) {
         if (day.isBefore(c.today) || day.isAfter(c.today.plusDays(HORIZON - 1))) throw ApiException.invalid("You can plan the next " + HORIZON + " days");
-        if (sessions == null) { db.update("delete from training_choice where career_id = ? and day = ?", c.id, day); return; }
+        if (sessions == null) { db.update("delete from training_choice where seat_id = ? and day = ?", c.seat, day); return; }
         if (sessions.size() > 4 || sessions.stream().mapToInt(Session::minutes).sum() > 240) throw ApiException.invalid("A day holds up to four sessions and four hours");
         if (plan(c, day, 1, List.of()).getFirst().match()) throw ApiException.conflict("There is a match that day");
-        db.update("insert into training_choice values (?,?,?::jsonb) on conflict (career_id, day) do update set sessions = excluded.sessions", c.id, day, json.write(sessions));
+        db.update("insert into training_choice (seat_id, day, sessions) values (?,?,?::jsonb) on conflict (seat_id, day) do update set sessions = excluded.sessions", c.seat, day, json.write(sessions));
     }
 
     @Transactional
     public void develop(Career c, long player, DevelopmentPlan plan) {
-        List<Member> squad = mine(c, squads.active(c.id));
+        List<Member> squad = mine(c, squads.active(c));
         Member m = squad.stream().filter(x -> x.trainee.id() == player).findFirst().orElseThrow(() -> ApiException.notFound("Player"));
         // The match engine does not use these yet, so training them would achieve nothing.
         if (plan.weakFoot() || plan.trait() != null) throw ApiException.invalid("Weak foot and trait training are not available yet");

@@ -67,8 +67,9 @@ public class MatchdayService {
     private record Side(Tactic tactic, List<SquadPlayer> xi, List<SquadPlayer> bench, List<SquadPlayer> squad, double strength, double familiarity, boolean user) {}
 
     private Side side(Career c, long club, List<SquadPlayer> squad, ManagerService.Bench bench, double importance) {
+        if (c.human(club) && c.clubId != club) return c.from(c.at(club).get(), () -> side(c, club, squad, bench, importance));
         if (club == c.clubId) {
-            var l = squads.lineup(c, squads.active(c.id));
+            var l = squads.lineup(c, squads.active(c));
             return new Side(l.tactic(), l.starters(), l.bench(), squad, ManagerBrain.strength(l.starters(), l.tactic()), l.familiarity(), true);
         }
         Tactic t = bench.tactic(club, squad);
@@ -77,8 +78,9 @@ public class MatchdayService {
     }
 
     private TeamSheet sheet(Career c, FixtureRow f, long club, Map<Long, String> names, Side me, Side them, boolean home, boolean assistant, ManagerService.Bench bench) {
+        if (me.user && c.clubId != club) return c.from(c.at(club).get(), () -> sheet(c, f, club, names, me, them, home, assistant, bench));
         Tactic t = me.user ? scouting.tactic(c, f.id(), me.tactic) : bench.prepare(f, club, ManagerBrain.forOpponent(me.tactic, me.strength - them.strength, home));
-        TeamSheet s = SquadSelector.sheet(club, names.get(club), t, me.xi, me.bench, me.familiarity, !me.user || assistant);
+        TeamSheet s = SquadSelector.sheet(club, names.get(club), t, me.xi, me.bench, me.familiarity, !me.user || assistant || c.at(club).get().away());
         s = setPieces.ready(c, s, me.user);
         return s.withExecution(me.user ? training.execution(c, t, me.xi, me.bench) : training.rivalExecution(t, me.xi, me.bench, bench.settled(club)));
     }
@@ -113,8 +115,9 @@ public class MatchdayService {
 
     /** Stores results, statistics and consequences for players in one transaction, then moves competitions on. */
     @Transactional
-    public void complete(Career c, List<Played> matches) {
-        if (matches.isEmpty()) return;
+    public void complete(Career c, List<Played> matches) { if (!matches.isEmpty()) c.nobody(() -> store(c, matches)); }
+
+    private void store(Career c, List<Played> matches) {
         List<ResultService.Final> finals = new ArrayList<>();
         for (Played p : matches) {
             MatchResult r = p.result;
@@ -125,7 +128,7 @@ public class MatchdayService {
         List<Object[]> details = new ArrayList<>(), players = new ArrayList<>(), events = new ArrayList<>(), effects = new ArrayList<>();
         for (Played p : matches) {
             FixtureRow f = p.match.fixture;
-            boolean mine = f.homeId() == c.clubId || f.awayId() == c.clubId;
+            boolean mine = c.human(f.homeId()) || c.human(f.awayId());
             details.add(new Object[]{f.id(), p.match.context.seed(), json.write(p.analysis.teams[0]), json.write(p.analysis.teams[1]), mine ? json.write(p.match.home) : null, mine ? json.write(p.match.away) : null,
                     mine ? json.write(p.result.tracks()) : null, mine ? json.write(p.result.commands()) : null,
                     json.write(Pattern.of(p.analysis, p.result.events(), p.result.tracks(), p.match.home, 0)), json.write(Pattern.of(p.analysis, p.result.events(), p.result.tracks(), p.match.away, 1)),
@@ -148,9 +151,9 @@ public class MatchdayService {
         db.batchUpdate("insert into match_event (fixture_id, seq, period, second, side, type, outcome, player_id, other_id, x, y, end_x, end_y, xg, pressure, detail) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", events);
         for (Played p : matches) {
             FixtureRow f = p.match.fixture;
-            if (f.homeId() != c.clubId && f.awayId() != c.clubId) continue;
             int margin = p.result.homeGoals() - p.result.awayGoals();
-            people.afterMatch(c, f.id(), f.stage().equals(SeasonService.LEAGUE), Integer.signum(f.homeId() == c.clubId ? margin : -margin));
+            c.as(f.homeId(), () -> people.afterMatch(c, f.id(), f.stage().equals(SeasonService.LEAGUE), Integer.signum(margin)));
+            c.as(f.awayId(), () -> people.afterMatch(c, f.id(), f.stage().equals(SeasonService.LEAGUE), Integer.signum(-margin)));
         }
         // Bans are served by the match just played; new ones from it are added on top.
         Set<Long> involved = new HashSet<>();
@@ -159,7 +162,7 @@ public class MatchdayService {
         db.batchUpdate("""
                 update career_player set condition = ?, morale = least(1, greatest(0, morale + ?)), injury = coalesce(?, injury), injured_until = coalesce(?, injured_until),
                     suspended_matches = suspended_matches + ? + case when ? and (season_yellows + 1) % 5 = 0 then 1 else 0 end, season_yellows = season_yellows + case when ? then 1 else 0 end where career_id = ? and player_id = ?""", effects);
-        for (Played p : matches) if (p.match.fixture.homeId() == c.clubId || p.match.fixture.awayId() == c.clubId) report(c, p);
+        for (Played p : matches) for (long k : new long[]{p.match.fixture.homeId(), p.match.fixture.awayId()}) c.as(k, () -> report(c, p));
         media.afterMatches(c, matches.stream().map(p -> new MediaService.Finished(p.match.fixture, p.result.homeGoals(), p.result.awayGoals(), p.analysis.teams[0].xg(), p.analysis.teams[1].xg(), occasions.rivalry(c, p.match.fixture), p.match.context.importance())).toList());
         seasons.progress(c);
     }
@@ -196,9 +199,9 @@ public class MatchdayService {
             if (ban == 1) yellow = false; // the two yellows became the red
             effects.add(new Object[]{Math.clamp(t.endCondition(), .2, 1), morale, injury, until, ban, yellow, yellow, c.id, t.player()});
             long club = t.side() == 0 ? p.match.fixture.homeId() : p.match.fixture.awayId();
-            if (club == c.clubId && (injury != null || ban > 0)) {
+            if (c.human(club) && (injury != null || ban > 0)) {
                 String name = db.queryForObject("select name from player where id = ?", String.class, t.player());
-                news.add(c, injury != null ? "INJURY" : "SUSPENSION", injury != null ? name + " injured" : name + " suspended", injury != null ? injury + ". Expected back " + NewsService.day(until) + "." : "Misses the next " + (ban == 1 ? "match." : ban + " matches."), p.match.fixture.id());
+                news.to(c, club, injury != null ? "INJURY" : "SUSPENSION", injury != null ? name + " injured" : name + " suspended", injury != null ? injury + ". Expected back " + NewsService.day(until) + "." : "Misses the next " + (ban == 1 ? "match." : ban + " matches."), p.match.fixture.id(), "fixture:" + p.match.fixture.id());
             }
         }
     }

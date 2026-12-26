@@ -1,14 +1,14 @@
 export type Id = number
 
 export interface ClubLite { id: Id; name: string; code: string; primaryColor: string; secondaryColor: string }
-export interface ClubChoice extends ClubLite { country: string; stadium: string | null; capacity: number | null; founded: number | null; reputation: number; league: string; tier: number; players: number; generated: number; leagueRank: number }
-export interface CareerCard { id: Id; name: string; managerName: string; today: string; seasonYear: number; playedAt: string; club: string; code: string; primaryColor: string; secondaryColor: string }
+export interface ClubChoice extends ClubLite { country: string; stadium: string | null; capacity: number | null; founded: number | null; reputation: number; leagueId: number; league: string; tier: number; players: number; generated: number; leagueRank: number }
+export interface CareerCard { id: Id; name: string; places: number; managerName: string; today: string; seasonYear: number; playedAt: string; club: string; code: string; primaryColor: string; secondaryColor: string }
 export interface Fixture {
   id: Id; seasonId: Id; stage: string; round: number; leg: number; matchDate: string; matchTime: string; status: string; neutral: boolean; competition: string; competitionType: string; competitionId: number
   homeId: Id; home: string; homeCode: string; homePrimary: string; homeSecondary: string; stadium: string | null; awayId: Id; away: string; awayCode: string; awayPrimary: string; awaySecondary: string
   homeGoals: number | null; awayGoals: number | null; normalHome: number | null; normalAway: number | null; extraTime: boolean | null; shootoutHome: number | null; shootoutAway: number | null; resultType: string | null; revision: number | null; homeXg: number | null; awayXg: number | null
 }
-export interface Career { id: Id; name: string; managerName: string; managerNationality: string; style: string; today: string; seasonYear: number; clubId: Id; club: string; code: string; primaryColor: string; secondaryColor: string; stadium: string | null; seasonLabel: string; liveFixture: Id | null; dueFixture: Fixture | null }
+export interface Career { id: Id; name: string; places: number; managerName: string; managerNationality: string; style: string; today: string; seasonYear: number; clubId: Id; club: string; code: string; primaryColor: string; secondaryColor: string; stadium: string | null; seasonLabel: string; liveFixture: Id | null; dueFixture: Fixture | null }
 export interface NewsItem { id: Id; newsDate: string; kind: string; title: string; body: string; fixtureId: Id | null; source: string | null; journalist: string | null; publication: string | null }
 export interface Portal {
   upcoming: Fixture[]; recent: Fixture[]; news: NewsItem[]
@@ -59,7 +59,9 @@ export interface Line { seq: number; period: number; second: number; side: numbe
 export interface Shot { seq: number; side: number; minute: number; player: Id; x: number; y: number; xg: number; outcome: string }
 export interface OnPitch { id: Id; name: string; shirt: number; slot: number; condition: number; yellows: number; x: number; y: number; rating: number; goals: number; role: string }
 export interface LiveSide { clubId: Id; name: string; tactic: Tactic; players: OnPitch[]; bench: { id: Id; name: string; shirt: number; position: string; condition: number }[]; subsUsed: number; stats: TeamStats }
-export interface Live { fixtureId: Id; mySide: number; finished: boolean; clock: number; period: number; homeGoals: number; awayGoals: number; possessionSide: number; ballX: number; ballY: number; sides: LiveSide[]; commentary: Line[]; momentum: number[]; shots: Shot[]; weather: string }
+export interface Live { fixtureId: Id; mySide: number; finished: boolean; clock: number; period: number; homeGoals: number; awayGoals: number; possessionSide: number; ballX: number; ballY: number; sides: LiveSide[]; commentary: Line[]; momentum: number[]; shots: Shot[]; weather: string; together: { drives: boolean; running: boolean; bothHere: boolean; stoppedByMe: boolean } | null }
+export interface Friend { clubId: Id; club: string; code: string; manager: string; host: boolean; you: boolean; ready: boolean; away: boolean; matchToday: boolean }
+export interface FriendsTable { places: number; code: string; league: number | null; today: string; friends: Friend[]; addresses: string[] }
 export interface Track { player: Id; side: number; started: boolean; minutes: number; distanceKm: number; sprintKm: number; endCondition: number; avgX: number; avgY: number; heat: number[]; injured: boolean; sentOff: boolean }
 export interface Report extends Fixture {
   fullRecord: boolean; homeStats?: TeamStats; awayStats?: TeamStats; players?: (PlayerMatch & { name: string; shirt: number | null; positions: string })[]

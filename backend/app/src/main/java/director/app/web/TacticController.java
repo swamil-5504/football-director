@@ -45,24 +45,25 @@ public class TacticController {
 
     private View view(UserTactic t) { return new View(t.id, t.name, t.active, t.familiarity.doubleValue(), squads.read(t), t.starters, t.bench); }
 
-    private UserTactic owned(long careerId, long id) { return tactics.findById(id).filter(t -> t.careerId == careerId).orElseThrow(() -> ApiException.notFound("Tactic")); }
+    private UserTactic owned(long careerId, long id) { return tactics.findById(id).filter(t -> t.seatId.equals(careers.get(careerId).seat)).orElseThrow(() -> ApiException.notFound("Tactic")); }
 
     @GetMapping
-    public List<View> list(@PathVariable long careerId) { careers.get(careerId); return tactics.findByCareerIdOrderById(careerId).stream().map(this::view).toList(); }
+    public List<View> list(@PathVariable long careerId) { return tactics.findBySeatIdOrderById(careers.get(careerId).seat).stream().map(this::view).toList(); }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
     public View create(@PathVariable long careerId, @Valid @RequestBody Save s) {
         Career c = careers.get(careerId);
-        if (tactics.findByCareerIdOrderById(careerId).size() >= 8) throw ApiException.conflict("You can keep up to eight tactics. Delete one first");
+        if (tactics.findBySeatIdOrderById(c.seat).size() >= 8) throw ApiException.conflict("You can keep up to eight tactics. Delete one first");
         UserTactic t = new UserTactic();
         t.careerId = careerId;
+        t.seatId = c.seat;
         t.familiarity = new BigDecimal("0.6");
         apply(c, t, s);
         tactics.saveAndFlush(t);
         // The squad starts from what it already knows of the current tactic.
-        UserTactic now = squads.active(careerId);
+        UserTactic now = squads.active(c);
         training.changed(c, now.id, squads.read(now), now.starters, t);
         return view(tactics.save(t));
     }
@@ -106,7 +107,7 @@ public class TacticController {
     @Transactional
     public View activate(@PathVariable long careerId, @PathVariable long id) {
         UserTactic t = owned(careerId, id);
-        for (UserTactic o : tactics.findByCareerIdOrderById(careerId)) if (o.active && !o.id.equals(id)) {
+        for (UserTactic o : tactics.findBySeatIdOrderById(t.seatId)) if (o.active && !o.id.equals(id)) {
             training.upheaval(careers.get(careerId), o.familiarity.subtract(t.familiarity).doubleValue());
             o.active = false;
             tactics.saveAndFlush(o);
@@ -165,7 +166,7 @@ public class TacticController {
     /** The team that would take the field today, with any forced changes explained. */
     @GetMapping("/lineup")
     public Map<String, Object> lineup(@PathVariable long careerId) {
-        var l = squads.lineup(careers.get(careerId), squads.active(careerId));
+        var l = squads.lineup(careers.get(careerId), squads.active(careers.get(careerId)));
         return Map.of("starters", l.starters().stream().map(SquadPlayer::id).toList(), "bench", l.bench().stream().map(SquadPlayer::id).toList(), "notes", l.notes());
     }
 }

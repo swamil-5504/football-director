@@ -54,7 +54,7 @@ public class SquadService {
 
     // ------------------------------------------------------------------ user tactics
 
-    public UserTactic active(long careerId) { return tactics.findByCareerIdAndActiveTrue(careerId).orElseThrow(() -> ApiException.notFound("Tactic")); }
+    public UserTactic active(Career c) { return tactics.findBySeatIdAndActiveTrue(c.seat).orElseThrow(() -> ApiException.notFound("Tactic")); }
 
     public Tactic read(UserTactic t) { return json.read(t.tactic, Tactic.class); }
 

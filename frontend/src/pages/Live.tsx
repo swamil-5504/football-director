@@ -15,7 +15,7 @@ import { Instructions } from '@/features/tactics/Instructions'
 import { SlotEditor, settleRole, selectClass } from '@/features/tactics/SlotEditor'
 import { TacticBoard } from '@/features/tactics/TacticBoard'
 import { usePreview } from '@/features/tactics/usePreview'
-import { post, queryClient, useApi, useMedia, useMeta, worldChanged } from '@/lib/api'
+import { get, post, queryClient, useApi, useMedia, useMeta, worldChanged } from '@/lib/api'
 import { ink, kits, minute, surname } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Fixture, Live as LiveT, LiveSide, Tactic } from '@/types/api'
@@ -37,13 +37,14 @@ function Loaded({ id, fixtureId }: { id: number; fixtureId: number }) {
 }
 
 function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
+  const fixtureId = f.id
   const [m, setM] = useState(first), [playing, setPlaying] = useState(false), [mode, setMode] = useState<Mode>('extended'), [dialog, setDialog] = useState<'tactics' | 'subs' | null>(null), [tab, setTab] = useState('Commentary')
   const nav = useNavigate(), busy = useRef(false), now = useRef(m)
   const update = useCallback((v: LiveT) => { now.current = v; setM(v); queryClient.setQueryData([`/careers/${id}/live`], v) }, [id])
-  const names = useMemo(() => [f.home, f.away], [f]), me = m.sides[m.mySide]
+  const names = useMemo(() => [f.home, f.away], [f]), me = m.sides[m.mySide], both = m.together, follows = both !== null && !both.drives
 
   useEffect(() => {
-    if (!playing || m.finished) return
+    if (!playing || m.finished || follows) return
     let stop = false
     const tick = async () => {
       if (stop || busy.current) return
@@ -58,13 +59,23 @@ function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
     }
     const t = setTimeout(tick, 120)
     return () => { stop = true; clearTimeout(t) }
-  }, [playing, mode, id, update, m.finished])
+  }, [playing, mode, id, update, m.finished, follows])
+
+  // Against a friend: see what happens on the other screen. The home side's screen moves the clock.
+  const watching = both !== null && (follows || !playing)
+  useEffect(() => {
+    if (!watching) return
+    const t = setInterval(() => { get<LiveT>(`/careers/${id}/live`).then(update, () => { clearInterval(t); void nav(`/career/${id}/report/${fixtureId}`); void worldChanged() }) }, 1000)
+    return () => clearInterval(t)
+  }, [watching, id, update, nav, fixtureId])
+  const hold = useMutation({ mutationFn: (stop: boolean) => post<LiveT>(`/careers/${id}/live/pause`, { stop }), onSuccess: update, onError: e => toast.error(e.message) })
 
   const finish = useMutation({ mutationFn: async () => {
     while (!now.current.finished) update(await post<LiveT>(`/careers/${id}/live/advance`, { seconds: 7200 }))
     return post<{ fixtureId: number }>(`/careers/${id}/live/finish`)
   }, onMutate: () => setPlaying(false), onSuccess: async r => { await nav(`/career/${id}/report/${r.fixtureId}`); queryClient.removeQueries({ queryKey: [`/careers/${id}/live`] }); await worldChanged() }, onError: e => toast.error(e.message) })
-  const open = (d: 'tactics' | 'subs') => { setPlaying(false); setDialog(d) }
+  const open = (d: 'tactics' | 'subs') => { if (both) hold.mutate(true); else setPlaying(false); setDialog(d) }
+  const shut = () => { setDialog(null); if (both) hold.mutate(false) }
   const last = m.commentary.findLast(l => l.level !== 'DETAIL') ?? m.commentary.at(-1), started = m.clock > 0, breakTime = started && !playing && m.clock === 2700 && m.period === 2
   const nameOf = useMemo(() => { const all = new Map(m.sides.flatMap(s => [...s.players, ...s.bench]).map(p => [p.id, p.name])); return (pid: number) => all.get(pid) ?? 'Substituted player' }, [m.sides])
   return (
@@ -78,9 +89,11 @@ function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
         <Scorers m={m} name={nameOf} />
         <div className="flex flex-wrap items-center gap-2 border-t border-line bg-raise px-3 py-2">
           {m.finished ? <Button onClick={() => finish.mutate()} disabled={finish.isPending}>{finish.isPending && <Loader2 className="animate-spin" />}Finish and see the report<ArrowRight /></Button>
-            : <Button onClick={() => setPlaying(p => !p)} className="min-w-32">{playing ? <><Pause />Pause</> : <><Play />{breakTime ? 'Start second half' : started ? 'Resume' : 'Kick off'}</>}</Button>}
-          <Segmented label="Match speed" value={mode} onChange={setMode} options={(Object.keys(MODES) as Mode[]).map(k => ({ value: k, label: MODES[k].label }))} />
-          <span className="ml-auto flex gap-2">{!m.finished && <><Button variant="secondary" onClick={() => open('tactics')}><Shield />Tactics</Button><Button variant="secondary" onClick={() => open('subs')}><Repeat2 />Substitutions <span className="text-muted-foreground">{me.subsUsed}/5</span></Button><Button variant="ghost" disabled={finish.isPending} onClick={() => finish.mutate()}>{finish.isPending ? <Loader2 className="animate-spin" /> : <FastForward />}Play to the end</Button></>}</span>
+            : follows ? <Button className="min-w-32" disabled={hold.isPending || !both!.running && !both!.stoppedByMe} onClick={() => hold.mutate(!both!.stoppedByMe)}>{both!.stoppedByMe ? <><Play />Resume</> : <><Pause />Pause</>}</Button>
+            : <Button onClick={() => { if (both?.stoppedByMe) hold.mutate(false); setPlaying(p => !p) }} className="min-w-32">{playing ? <><Pause />Pause</> : <><Play />{breakTime ? 'Start second half' : started ? 'Resume' : 'Kick off'}</>}</Button>}
+          {both && !m.finished && <span role="status" className="text-sm text-muted-foreground">{!both.bothHere ? 'Waiting for your friend to open the match' : both.stoppedByMe ? 'You stopped the match' : !both.running ? 'Your friend stopped the match' : follows ? 'The home side starts the match and sets the speed' : 'You control the clock'}</span>}
+          {!follows && <Segmented label="Match speed" value={mode} onChange={setMode} options={(Object.keys(MODES) as Mode[]).map(k => ({ value: k, label: MODES[k].label }))} />}
+          <span className="ml-auto flex gap-2">{!m.finished && <><Button variant="secondary" onClick={() => open('tactics')}><Shield />Tactics</Button><Button variant="secondary" onClick={() => open('subs')}><Repeat2 />Substitutions <span className="text-muted-foreground">{me.subsUsed}/5</span></Button>{!both && <Button variant="ghost" disabled={finish.isPending} onClick={() => finish.mutate()}>{finish.isPending ? <Loader2 className="animate-spin" /> : <FastForward />}Play to the end</Button>}</>}</span>
         </div>
       </section>
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(360px,1fr)]">
@@ -99,9 +112,9 @@ function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
           </div>
         </Panel>
       </div>
-      <Dialog open={dialog !== null} onOpenChange={o => !o && setDialog(null)}>
+      <Dialog open={dialog !== null} onOpenChange={o => !o && shut()}>
         <DialogContent className={cn('max-h-[94dvh] overflow-y-auto', dialog === 'tactics' ? 'sm:max-w-[1180px]' : 'sm:max-w-[860px]')}>
-          {dialog === 'tactics' && <TacticDialog id={id} side={me} color={f.homeId === me.clubId ? f.homePrimary : f.awayPrimary} done={v => { update(v); setDialog(null) }} />}
+          {dialog === 'tactics' && <TacticDialog id={id} side={me} color={f.homeId === me.clubId ? f.homePrimary : f.awayPrimary} done={v => { update(v); shut() }} />}
           {dialog === 'subs' && <SubDialog id={id} side={me} update={update} />}
         </DialogContent>
       </Dialog>

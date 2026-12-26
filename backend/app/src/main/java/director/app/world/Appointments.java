@@ -27,10 +27,11 @@ public class Appointments {
         List<SquadPlayer> squad = squads.squad(c.id, c.clubId, c.today);
         Tactic t = ManagerBrain.baseTactic(ManagerBrain.Philosophy.valueOf(c.style), squad);
         var pick = SquadSelector.select(t, squad);
-        for (UserTactic o : tactics.findByCareerIdOrderById(c.id)) { tactics.delete(o); }
+        for (UserTactic o : tactics.findBySeatIdOrderById(c.seat)) { tactics.delete(o); }
         tactics.flush();
         UserTactic ut = new UserTactic();
         ut.careerId = c.id;
+        ut.seatId = c.seat;
         ut.name = "First choice";
         ut.active = true;
         ut.tactic = json.write(new Tactic("First choice", t.formation(), t.slots(), t.instructions()));

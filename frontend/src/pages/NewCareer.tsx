@@ -18,17 +18,24 @@ const ABOUT: Record<string, string> = {
   DIRECT: 'Get it forward early and fight for the second ball.', BALANCED: 'No extremes. Adapts to each opponent.', WING_PLAY: 'Width, overlaps and crosses.',
 }
 
-export function NewCareer() {
+export function NewCareer({ friends = false }: { friends?: boolean }) {
   const clubs = useApi<ClubChoice[]>('/clubs'), meta = useMeta(), media = useMedia(), nav = useNavigate()
+  const [places, setPlaces] = useState(friends ? 2 : 1), [same, setSame] = useState(true)
   const [league, setLeague] = useState(''), [id, setId] = useState<number | null>(null)
   const [manager, setManager] = useState(''), [nationality, setNationality] = useState(''), [style, setStyle] = useState('BALANCED')
   const leagues = useMemo(() => [...new Set(clubs.data?.map(c => c.league))], [clubs.data])
   const shown = league || leagues[0], club = clubs.data?.find(c => c.id === id)
-  const create = useMutation({ mutationFn: () => post<Career>('/careers', { name: `${manager.trim()} at ${club!.name}`, manager: manager.trim(), nationality: nationality.trim(), style, clubId: id }), onSuccess: c => nav(`/career/${c.id}`), onError: e => toast.error(e.message) })
+  const create = useMutation({ mutationFn: () => post<Career>('/careers', { name: friends ? `${manager.trim()} and friends` : `${manager.trim()} at ${club!.name}`, manager: manager.trim(), nationality: nationality.trim(), style, clubId: id, places, league: friends && same ? club!.leagueId : null }), onSuccess: c => nav(friends ? `/career/${c.id}/friends` : `/career/${c.id}`), onError: e => toast.error(e.message) })
   return (
     <div className="mx-auto max-w-[1400px] px-6 py-6">
       <Link to="/" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Saved careers</Link>
-      <h1 className="mb-5 text-4xl font-bold">Choose your club</h1>
+      <h1 className="mb-5 text-4xl font-bold">{friends ? 'Play with friends' : 'Choose your club'}</h1>
+      {friends && <div className="mb-5 flex flex-wrap items-end gap-x-8 gap-y-3 border border-line bg-card p-4">
+        <div><p className="mb-1 text-sm">Managers, you included</p><Segmented label="Number of managers" value={places} options={[2, 3, 4].map(n => ({ value: n, label: String(n) }))} onChange={setPlaces} /></div>
+        <div><p className="mb-1 text-sm">Your friends' clubs</p><Segmented label="Where friends play" value={same ? 'same' : 'any'} options={[{ value: 'same', label: 'In my league' }, { value: 'any', label: 'In any league' }]} onChange={v => setSame(v === 'same')} /></div>
+        <Button type="button" variant="secondary" disabled={!clubs.data} onClick={() => { const l = clubs.data!.filter(c => c.league === shown); setId(l[Math.floor(Math.random() * l.length)].id) }}>Draw my club at random</Button>
+        <p className="basis-full text-sm text-muted-foreground">Friends are given a random club when they join.</p>
+      </div>}
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <Load q={clubs}>{all => (
           <div>

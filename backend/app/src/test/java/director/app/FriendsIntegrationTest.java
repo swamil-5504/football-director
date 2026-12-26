@@ -1,0 +1,200 @@
+package director.app;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import director.app.match.LiveMatchService;
+import director.app.model.*;
+import director.app.world.*;
+import director.app.world.WorldService.Step;
+
+import org.junit.jupiter.api.*;
+import org.springframework.boot.SpringApplication;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.net.URI;
+import java.net.http.*;
+import java.util.*;
+
+/** Four friends, four clubs, one league. */
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class FriendsIntegrationTest {
+    static ConfigurableApplicationContext app;
+    static JdbcTemplate db;
+    static CareerService careers;
+    static WorldService world;
+    static LiveMatchService live;
+    static long id;
+    static String code;
+    static final List<Long> seats = new ArrayList<>();
+    static final List<String> keys = new ArrayList<>();
+
+    @BeforeAll static void start() {
+        System.setProperty("jdk.httpclient.allowRestrictedHeaders", "host");
+        app = SpringApplication.run(DirectorApplication.class, "--spring.datasource.url=" + TestDb.fresh("football_test_friends"), "--server.port=0");
+        db = app.getBean(JdbcTemplate.class);
+        careers = app.getBean(CareerService.class);
+        world = app.getBean(WorldService.class);
+        live = app.getBean(LiveMatchService.class);
+    }
+
+    @AfterAll static void stop() { Seats.asking(null); if (app != null) app.close(); }
+
+    static Career as(int i) { Seats.asking(seats.get(i)); return careers.get(id); }
+    static final String LAN = "192.168.1.20:8080";
+
+    static int count(String sql, Object... a) { return db.queryForObject(sql, Integer.class, a); }
+
+    @Test @Order(1) void friendsJoinTheSameLeague() {
+        Integer league = db.queryForObject("select id from competition where type = 'LEAGUE' and country = 'England' and tier = 1", Integer.class);
+        Career c = careers.create("Friends", "Host", "England", "BALANCED", db.queryForObject("select min(e.club_id) from initial_entry e where e.competition_id = ?", Long.class, league), 5L, 4, league);
+        id = c.id;
+        code = c.joinCode;
+        assertThrows(ApiException.class, () -> world.advance(id, Step.DAY), "nobody starts alone");
+        assertThrows(ApiException.class, () -> careers.join("WRONGONE", "X", "England", "BALANCED", null));
+        for (String n : List.of("Ana", "Ben", "Cem")) keys.add(careers.join(code.substring(0, 4) + "-" + code.substring(4).toLowerCase(), n, "England", "BALANCED", null).key());
+        assertThrows(ApiException.class, () -> careers.join(code, "Fifth", "England", "BALANCED", null), "the career is full");
+        seats.addAll(db.queryForList("select id from seat where career_id = ? order by id", Long.class, id));
+        assertEquals(4, count("select count(distinct e.club_id) from seat s join initial_entry e on e.club_id = s.club_id and e.competition_id = ? where s.career_id = ?", league, id));
+        assertEquals(0, count("select count(*) from manager m join seat s on s.career_id = m.career_id and s.club_id = m.club_id where m.career_id = ?", id), "no AI manager shares a club with a human");
+        for (int i = 0; i < 4; i++) {
+            Career me = as(i);
+            assertEquals(count("select count(*) from user_tactic where seat_id = ?", me.seat), 1);
+            assertTrue(app.getBean(StaffService.class).view(me).people().size() >= 8);
+            assertEquals(12, app.getBean(AcademyService.class).view(me).prospects().size());
+            assertEquals(me.clubId, app.getBean(ManagerService.class).job(me) == null ? null : me.clubId);
+        }
+        System.out.println(careers.table(as(1)));
+    }
+
+    @Test @Order(2) void whatIsPrivateStaysPrivate() {
+        long tactic = app.getBean(SquadService.class).active(as(0)).id;
+        Seats.asking(seats.get(1));
+        assertThrows(ApiException.class, () -> app.getBean(director.app.web.TacticController.class).activate(id, tactic));
+        var portal = app.getBean(director.app.web.CareerController.class).portal(id).toString();
+        assertTrue(portal.contains("Ana takes charge") && !portal.contains("Host takes charge") && portal.contains("appoint Ben"));
+        db.update("update seat set board_pressure = 0.9 where id = ?", seats.get(2));
+        assertEquals("In danger", app.getBean(ManagerService.class).job(as(2)).board());
+        assertNotEquals("In danger", app.getBean(ManagerService.class).job(as(1)).board());
+        db.update("update seat set board_pressure = 0.35 where id = ?", seats.get(2));
+    }
+
+    @Test @Order(3) void timeWaitsForEveryone() {
+        var today = as(0).today;
+        for (int i = 0; i < 3; i++) {
+            as(i);
+            var a = world.advance(id, i == 1 ? Step.DAY : Step.NEXT_MATCH);
+            assertEquals(3 - i, a.waitingFor().size());
+            assertEquals(today, careers.get(id).today);
+        }
+        as(3);
+        var a = world.advance(id, Step.WEEK);
+        assertEquals(today.plusDays(1), a.today(), "the shortest wish counts");
+        assertEquals(0, count("select count(*) from seat where career_id = ? and ready is not null", id));
+        assertThrows(ApiException.class, () -> world.advance(id, Step.SEASON_END));
+        assertThrows(ApiException.class, () -> careers.away(as(1), as(2).clubId, true));
+    }
+
+    static void onward() { for (int i = 0; i < 4; i++) { as(i); world.advance(id, Step.NEXT_MATCH); } }
+
+    @Test @Order(4) void friendsMeetInOneMatch() {
+        // Bring the first meeting of two friends forward to the opening day.
+        long a = as(0).clubId, b = as(1).clubId;
+        long meeting = db.queryForObject("select f.id from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.stage = 'LEAGUE' and f.home_id = ? and f.away_id = ?", Long.class, id, a, b);
+        var day = as(0).today.plusDays(2);
+        db.update("update fixture set match_date = ? where season_id in (select id from competition_season where career_id = ?) and match_date <= ? and (home_id in (?, ?) or away_id in (?, ?))", day.plusDays(200), id, day, a, b, a, b);
+        db.update("update fixture set match_date = ? where id = ?", day, meeting);
+        onward();
+        assertEquals(day, as(0).today);
+        assertThrows(ApiException.class, () -> { as(0); live.instant(id, meeting); }, "a match between friends is played together");
+        as(0);
+        var l = live.start(id, meeting, false);
+        double before = l.sim().clock();
+        live.advance(id, 60);
+        assertEquals(before, l.sim().clock(), "the clock waits for the friend");
+        as(1);
+        assertSame(l, live.start(id, meeting, false));
+        live.advance(id, 60);
+        assertEquals(before, l.sim().clock(), "only one screen drives the clock");
+        as(0);
+        live.advance(id, 60);
+        double moved = l.sim().clock();
+        assertTrue(moved > before);
+        as(1);
+        live.pause(id, true);
+        as(0);
+        live.pause(id, false);
+        live.advance(id, 60);
+        assertEquals(moved, l.sim().clock(), "the friend's pause holds");
+        as(1);
+        live.pause(id, false);
+        var controller = app.getBean(director.app.web.MatchController.class);
+        var view = controller.view(id);
+        assertEquals(1, view.mySide());
+        assertFalse(view.together().drives());
+        var bench = l.sim().bench(1).stream().filter(p -> p.position() != director.domain.Position.GK).findFirst().orElseThrow();
+        var off = l.sim().onPitch(1).stream().filter(p -> p.slot() > 0).findFirst().orElseThrow();
+        controller.sub(id, new director.app.web.MatchController.Sub(off.id(), bench.id()));
+        assertThrows(ApiException.class, () -> { as(0); controller.sub(id, new director.app.web.MatchController.Sub(off.id(), bench.id())); }, "nobody changes the other team");
+        as(0);
+        for (int i = 0; i < 40 && !l.sim().finished(); i++) live.advance(id, 600);
+        assertEquals(1, l.sim().substitutionsUsed(1));
+        // Both press the button at the end.
+        live.finish(id);
+        as(1);
+        assertThrows(ApiException.class, () -> live.finish(id));
+        assertEquals(1, count("select count(*) from match_result where fixture_id = ?", meeting));
+        assertEquals(2, count("select count(*) from news where kind = 'RESULT' and fixture_id = ?", meeting), "each reads about it");
+        assertEquals(2, count("select count(*) from news where kind = 'REPORT' and fixture_id = ?", meeting));
+    }
+
+    @Test @Order(5) void aSeasonTogetherGoesOn() {
+        long t = System.nanoTime();
+        int matches = 0;
+        // Someone has to leave: the assistant takes over that team.
+        careers.away(as(0), as(3).clubId, true);
+        for (int round = 0; round < 6; round++) {
+            for (int i = 0; i < 3; i++) {
+                Career c = as(i);
+                var due = db.queryForList("select f.id from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date <= ? and f.status = 'SCHEDULED' and (f.home_id = ? or f.away_id = ?)", Long.class, id, c.today, c.clubId, c.clubId);
+                for (long f : due) { matches++; try { live.instant(id, f); } catch (ApiException together) { live.start(id, f, false); as(i == 0 ? 1 : 0); for (int k = 0; k < 3; k++) { as(k); if (live.find(id).isPresent()) live.start(id, f, false); } for (int k = 0; k < 3; k++) { as(k); while (live.find(id).isPresent() && live.drives(careers.get(id), live.get(id)) && !live.get(id).sim().finished()) live.advance(id, 3000); } as(i); live.finish(id); } }
+            }
+            for (int i = 0; i < 3; i++) { as(i); world.advance(id, Step.NEXT_MATCH); }
+        }
+        System.out.printf("%d matches of friends, now %s (%.0f s)%n", matches, as(0).today, (System.nanoTime() - t) / 1e9);
+        assertTrue(matches >= 6);
+        assertTrue(count("select count(*) from match_result r join fixture f on f.id = r.fixture_id where f.home_id = ? or f.away_id = ?", as(3).clubId, as(3).clubId) >= 1, "the assistant plays for the absent friend");
+        for (int i = 0; i < 4; i++) {
+            Career c = as(i);
+            assertTrue(count("select count(*) from training_log l join career_player x on x.career_id = l.career_id and x.player_id = l.player_id where l.career_id = ? and x.club_id = ?", id, c.clubId) > 100, "every squad trains in detail");
+            app.getBean(MarketService.class).view(c);
+            app.getBean(MediaService.class).supporters(c);
+        }
+        // A bid from one friend to another waits for that friend's answer.
+        assertEquals(0, count("select count(*) from deal d join seat s on s.career_id = d.career_id and s.club_id = d.buyer where d.career_id = ?", id), "nobody buys players on a human's behalf");
+    }
+
+    @Test @Order(6) void theDoorIsOnlyOpenForThoseWhoJoined() throws Exception {
+        Seats.asking(null);
+        String base = "http://localhost:" + app.getEnvironment().getProperty("local.server.port");
+        // A visitor asks for this computer by its address in the network.
+        String net = base;
+        var web = HttpClient.newHttpClient();
+        java.util.function.BiFunction<String, String, Integer> get = (url, key) -> {
+            try { HttpRequest.Builder q; if (url.startsWith("net:")) q = HttpRequest.newBuilder(URI.create(url.substring(4))).header("Host", LAN); else q = HttpRequest.newBuilder(URI.create(url)); if (key != null) q.header("Cookie", "fd_seat=" + key); return web.send(q.build(), HttpResponse.BodyHandlers.discarding()).statusCode(); } catch (Exception e) { throw new RuntimeException(e); }
+        };
+        long solo = careers.create("Solo", "Host", "England", "BALANCED", db.queryForObject("select min(id) from club", Long.class), 9L).id;
+        assertEquals(200, get.apply(base + "/api/careers/" + solo + "/friends", null));
+        assertEquals(401, get.apply("net:" + net + "/api/careers/" + id + "/portal", null));
+        assertEquals(401, get.apply("net:" + net + "/api/careers/" + id + "/portal", "0123"));
+        assertEquals(200, get.apply("net:" + net + "/api/careers/" + id + "/portal", keys.getFirst()));
+        assertEquals(403, get.apply("net:" + net + "/api/careers/" + solo + "/portal", keys.getFirst()));
+        var mine = web.send(HttpRequest.newBuilder(URI.create(net + "/api/careers")).header("Host", LAN).header("Cookie", "fd_seat=" + keys.getFirst()).build(), HttpResponse.BodyHandlers.ofString()).body();
+        assertTrue(mine.contains("Ana") && !mine.contains("Solo") && !mine.contains("Host"));
+        assertEquals(403, web.send(HttpRequest.newBuilder(URI.create(net + "/api/careers/" + id)).header("Host", LAN).DELETE().header("Cookie", "fd_seat=" + keys.getFirst()).build(), HttpResponse.BodyHandlers.discarding()).statusCode());
+        assertEquals(403, web.send(HttpRequest.newBuilder(URI.create(net + "/api/careers/" + id + "/advance")).header("Host", LAN).header("Origin", "http://evil.example").header("Cookie", "fd_seat=" + keys.getFirst()).POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding()).statusCode());
+        int last = 0;
+        for (int i = 0; i < 14; i++) last = web.send(HttpRequest.newBuilder(URI.create(net + "/api/friends/join")).header("Host", LAN).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString("{\"code\":\"AAAA" + i + "\",\"manager\":\"M\",\"nationality\":\"England\",\"style\":\"BALANCED\"}")).build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+        assertEquals(429, last);
+    }
+}
