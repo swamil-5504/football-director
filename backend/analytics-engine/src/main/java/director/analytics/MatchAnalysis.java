@@ -14,8 +14,8 @@ public final class MatchAnalysis {
     public record TimelinePoint(double minute, double home, double away) {}
 
     private static final class P {
-        int goals, assists, shots, sot, keyPasses, passes, completed, progP, progC, crosses, drib, dribOk, tackles, inter, clear, recov, aer, aerWon, fouls, fouled, yel, red, off, errors, saves;
-        double xg, xa, prevented;
+        int goals, assists, shots, sot, keyPasses, passes, completed, progP, progC, crosses, drib, dribOk, tackles, inter, clear, recov, aer, aerWon, fouls, fouled, yel, red, off, errors, saves, pressed, pressedOk;
+        double xg, xa, prevented, threat;
         final int side;
         P(int side) { this.side = side; }
     }
@@ -41,6 +41,8 @@ public final class MatchAnalysis {
             switch (e.type()) {
                 case PASS, THROUGH_BALL, CROSS -> {
                     k[0]++; p.passes++;
+                    p.threat += Threat.added(e);
+                    if (e.pressure() >= .5) { p.pressed++; if (ok) p.pressedOk++; }
                     if (ok) { k[1]++; p.completed++; }
                     if (Math.hypot(e.endX() - e.x(), e.endY() - e.y()) > 32) k[2]++;
                     if (e.type() == EventType.CROSS) { k[3]++; p.crosses++; if (ok) k[4]++; }
@@ -54,7 +56,7 @@ public final class MatchAnalysis {
                     if (e.x() > 45) k[lane]++;
                     if (!ok && e.x() < 30 && e.outcome() == Outcome.INTERCEPTED) p.errors++;
                 }
-                case CARRY -> { if (progressiveMove(e, 7)) { k[8]++; p.progC++; } entries(e, k); }
+                case CARRY -> { p.threat += Threat.added(e); if (progressiveMove(e, 7)) { k[8]++; p.progC++; } entries(e, k); }
                 case DRIBBLE -> { k[13]++; p.drib++; if (ok) { k[14]++; p.dribOk++; } else if (e.x() < 30) p.errors++; }
                 case TACKLE -> { k[12]++; if (e.x() > 42) k[27]++; if (ok) { k[11]++; p.tackles++; } }
                 case INTERCEPTION -> { k[15]++; p.inter++; if (e.x() > 42) k[27]++; }
@@ -117,7 +119,7 @@ public final class MatchAnalysis {
             players.put(en.getKey(), new PlayerStats(en.getKey(), p.side, t.started(), round(t.minutes(), 0), rating, p.goals, p.assists, round(p.xg, 2), round(p.xa, 2), p.shots, p.sot,
                     p.keyPasses, p.passes, p.completed, p.progP, p.progC, p.crosses, p.drib, p.dribOk, p.tackles, p.inter, p.clear, p.recov, p.aer, p.aerWon, p.fouls, p.fouled,
                     p.yel, p.red, p.off, p.errors, p.saves, gk ? goals[1 - p.side] : 0, prevented, round(t.distanceKm(), 2), round(t.sprintKm(), 2), round(t.endCondition(), 3),
-                    round(t.avgX(), 1), round(t.avgY(), 1)));
+                    round(t.avgX(), 1), round(t.avgY(), 1), round(p.threat, 3), p.pressed, p.pressedOk));
         }
     }
 

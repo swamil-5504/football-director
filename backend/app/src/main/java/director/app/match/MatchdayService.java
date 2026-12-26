@@ -124,7 +124,7 @@ public class MatchdayService {
             for (PlayerStats s : p.analysis.players.values()) {
                 if (s.minutes() < 1) continue;
                 players.add(new Object[]{f.id(), f.seasonId(), s.player(), s.side() == 0 ? f.homeId() : f.awayId(), s.started(), (int) s.minutes(), s.rating(), s.goals(), s.assists(), s.xg(), s.xa(), s.shots(), s.shotsOnTarget(), s.keyPasses(), s.passes(), s.passesCompleted(),
-                        s.progressivePasses(), s.progressiveCarries(), s.dribbles(), s.dribblesCompleted(), s.tackles(), s.interceptions(), s.clearances(), s.aerials(), s.aerialsWon(), s.yellows(), s.reds(), s.saves(), s.goalsConceded(), s.goalsPrevented(), s.distanceKm()});
+                        s.progressivePasses(), s.progressiveCarries(), s.dribbles(), s.dribblesCompleted(), s.tackles(), s.interceptions(), s.clearances(), s.aerials(), s.aerialsWon(), s.yellows(), s.reds(), s.saves(), s.goalsConceded(), s.goalsPrevented(), s.distanceKm(), s.recoveries(), s.errors(), s.threat(), s.pressedPasses(), s.pressedCompleted()});
             }
             if (mine) for (MatchEvent e : p.result.events()) events.add(new Object[]{f.id(), e.seq(), e.period(), e.second(), e.side(), e.type().name(), e.outcome().name(), e.player() == 0 ? null : e.player(), e.other() == 0 ? null : e.other(),
                     e.x(), e.y(), e.endX(), e.endY(), e.xg(), e.pressure(), e.detail()});
@@ -133,7 +133,7 @@ public class MatchdayService {
         db.batchUpdate("insert into match_detail (fixture_id, seed, home_stats, away_stats, home_sheet, away_sheet, tracks, commands) values (?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb)", details);
         db.batchUpdate("""
                 insert into player_match (fixture_id, season_id, player_id, club_id, started, minutes, rating, goals, assists, xg, xa, shots, shots_on_target, key_passes, passes, passes_completed, progressive_passes, progressive_carries,
-                    dribbles, dribbles_completed, tackles, interceptions, clearances, aerials, aerials_won, yellows, reds, saves, conceded, goals_prevented, distance) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", players);
+                    dribbles, dribbles_completed, tackles, interceptions, clearances, aerials, aerials_won, yellows, reds, saves, conceded, goals_prevented, distance, recoveries, errors, threat, pressed_passes, pressed_completed) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", players);
         db.batchUpdate("insert into match_event (fixture_id, seq, period, second, side, type, outcome, player_id, other_id, x, y, end_x, end_y, xg, pressure, detail) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", events);
         for (Played p : matches) {
             FixtureRow f = p.match.fixture;
