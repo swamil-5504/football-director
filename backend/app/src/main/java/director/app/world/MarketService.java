@@ -663,12 +663,13 @@ public class MarketService {
 
     public record Search(String name, Position position, Integer minAge, Integer maxAge, Double minAbility, Double minPotential, Long maxValue, boolean listed, boolean free) {}
 
+    /** The best 100 matches, best first; the transfer list is given in full. */
     public List<Person> search(Career c, Search s) {
         Book b = new Book(c);
         var j = staff.judge(c);
         return b.players.values().stream().filter(p -> !Objects.equals(p.owner(), c.clubId)
                 && (s.name == null || p.name.toLowerCase(Locale.ROOT).contains(s.name.toLowerCase(Locale.ROOT))) && (s.position == null || p.positions.contains(s.position)) && (s.minAge == null || p.age >= s.minAge) && (s.maxAge == null || p.age <= s.maxAge)
-                && (s.minAbility == null || p.ability >= s.minAbility) && (s.minPotential == null || judged(p, j) >= s.minPotential) && (s.maxValue == null || p.value <= s.maxValue) && (!s.listed || !p.listed.equals("NO")) && (!s.free || p.club == null)).limit(100).map(p -> person(b, p, j)).toList();
+                && (s.minAbility == null || p.ability >= s.minAbility) && (s.minPotential == null || judged(p, j) >= s.minPotential) && (s.maxValue == null || p.value <= s.maxValue) && (!s.listed || !p.listed.equals("NO")) && (!s.free || p.club == null)).sorted(Comparator.comparingDouble(P::ability).reversed().thenComparing(P::id)).limit(s.listed ? Long.MAX_VALUE : 100).map(p -> person(b, p, j)).toList();
     }
 
     /**

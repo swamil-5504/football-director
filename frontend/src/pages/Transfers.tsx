@@ -9,13 +9,14 @@ import { Empty, Load, Panel, Segmented } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Money, Talks, Target } from '@/features/market/forms'
+import { TransferList } from '@/features/market/TransferList'
 import { selectClass } from '@/features/tactics/SlotEditor'
 import { call, post, queryClient, useApi, useMeta, worldChanged } from '@/lib/api'
 import { date, money, pct, shortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Deal, Market, MarketPerson, Registration, Squad } from '@/types/api'
 
-const TABS = ['Deals', 'Find players', 'Registration', 'Rumours']
+const TABS = ['Deals', 'Transfer list', 'Find players', 'Registration', 'Rumours']
 const STAGE: Record<string, string> = { OFFER: 'Offer made', COUNTERED: 'Club wants more', NEGOTIATION: 'Contract talks', AGREEMENT: 'Agreed, being completed', COMPLETED: 'Completed', COLLAPSED: 'Collapsed' }
 const closed = (d: Deal) => d.stage === 'COMPLETED' || d.stage === 'COLLAPSED'
 
@@ -25,12 +26,12 @@ export default function Transfers() {
     <div className="flex flex-wrap items-end gap-x-8 gap-y-2"><h1 className="mr-2 text-3xl font-bold">Transfers</h1><Segmented label="View" value={tab} onChange={setTab} options={TABS.map(v => ({ value: v, label: v }))} />
       <dl className="ml-auto flex flex-wrap gap-x-7 [&_dd]:text-xl [&_dd]:font-bold [&_dt]:text-xs [&_dt]:text-muted-foreground"><div><dt>Transfer window</dt><dd className={cn('num', m.windowOpen ? 'text-good' : 'text-muted-foreground')}>{m.windowOpen ? `Open, ${m.windowDays} ${m.windowDays === 1 ? 'day' : 'days'} left` : 'Closed'}</dd></div><div><dt>Transfer budget</dt><dd className="num">{money(m.transferBudget)}</dd></div>
         <div><dt>Weekly wages</dt><dd className={cn('num', m.wages > m.wageBudget && 'text-bad')}>{money(m.wages)} of {money(m.wageBudget)}</dd></div></dl></div>
-    {tab === 'Deals' && <Deals m={m} />}{tab === 'Find players' && <Find m={m} />}{tab === 'Registration' && <Register />}
+    {tab === 'Deals' && <Deals m={m} seeAll={() => setTab('Transfer list')} />}{tab === 'Transfer list' && <TransferList m={m} />}{tab === 'Find players' && <Find m={m} />}{tab === 'Registration' && <Register />}
     {tab === 'Rumours' && <Panel flush>{m.rumours.length ? <ul>{m.rumours.map((r, i) => <li key={i} className="flex gap-3 border-b border-line/60 px-3 py-2.5 last:border-0"><Face id={r.playerId} name={r.title} size={38} /><div className="min-w-0 flex-1"><PlayerLink id={r.playerId} className="font-semibold">{r.title}</PlayerLink><p className="text-sm text-muted-foreground">{r.body}</p></div><span className="shrink-0 text-right text-xs text-muted-foreground">{shortDate(r.day)}<span className="num block text-base text-foreground">{pct(r.certainty)} likely</span></span></li>)}</ul> : <Empty>No rumours yet. The papers start writing when clubs start talking.</Empty>}</Panel>}
   </div>}</Load>
 }
 
-function Deals({ m }: { m: Market }) {
+function Deals({ m, seeAll }: { m: Market; seeAll: () => void }) {
   const c = useClub(), [open, setOpen] = useState<Deal | null>(null), [talk, setTalk] = useState<Deal | null>(null), [ask, setAsk] = useState<{ id: number; fee: number } | null>(null)
   const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSuccess: async () => { setAsk(null); await worldChanged() }, onError: e => toast.error(e.message) })
   const base = `/careers/${c.id}/market`, reply = (d: Deal, r: string, asking?: number) => act.mutate(() => post(`${base}/deals/${d.id}/reply`, { reply: r, asking }))
@@ -47,7 +48,7 @@ function Deals({ m }: { m: Market }) {
     </div>
     {m.loans.length > 0 && <Panel flush title="Loans"><ul>{m.loans.map(l => { const ours = l.parent === c.club; return <li key={l.playerId} className="flex flex-wrap items-center gap-3 border-b border-line/60 px-3 py-2 text-sm last:border-0"><Face id={l.playerId} name={l.name} size={30} /><PlayerLink id={l.playerId} className="font-semibold">{l.name}</PlayerLink><span className="text-muted-foreground">{ours ? `at ${l.club}` : `from ${l.parent}`} until {date(l.until)}</span>{ours && l.terms.recall && m.windowOpen && <Button size="sm" variant="secondary" className="ml-auto" disabled={act.isPending} onClick={() => act.mutate(() => post(`${base}/loans/${l.playerId}/recall`))}>Recall</Button>}</li> })}</ul></Panel>}
     {done.length > 0 && <Panel flush title="Finished in the last 60 days"><ul>{done.map(d => row(d, null))}</ul></Panel>}
-    <div className="grid items-start gap-3 xl:grid-cols-2"><Expiring /><Listed /></div>
+    <div className="grid items-start gap-3 xl:grid-cols-2"><Expiring /><Listed seeAll={seeAll} /></div>
     {open && <Target player={open.player.id} deal={open} close={() => setOpen(null)} />}{talk && <Talks deal={talk} close={() => setTalk(null)} />}
   </>
 }
@@ -59,9 +60,9 @@ function Expiring() {
     {who && <Talks player={who} close={() => setWho(null)} />}</Panel>
 }
 
-function Listed() {
+function Listed({ seeAll }: { seeAll: () => void }) {
   const c = useClub(), [who, setWho] = useState<number | null>(null)
-  return <Panel flush title="Listed by other clubs"><Load q={useApi<MarketPerson[]>(`/careers/${c.id}/market/players?listed=true`)}>{l => l.length ? <ul className="max-h-[420px] overflow-y-auto">{[...l].sort((a, b) => b.ability - a.ability).slice(0, 30).map(p => <li key={p.id} className="flex items-center gap-3 border-b border-line/60 px-3 py-1.5 text-sm last:border-0"><Face id={p.id} name={p.name} size={30} /><span className="min-w-0 flex-1 truncate"><PlayerLink id={p.id} className="font-semibold">{p.name}</PlayerLink><span className="text-muted-foreground"> {p.club}</span></span><Pos value={p.positions.split(',')[0]} /><span className="num text-[17px] font-semibold" style={{ color: levelColor(p.ability) }}>{Math.round(p.ability)}</span><span className="w-20 text-right">{p.listed === 'LOAN' ? 'For loan' : money(p.value)}</span><Button size="sm" variant="secondary" onClick={() => setWho(p.id)}>Approach</Button></li>)}</ul> : <Empty>No club has listed a player yet.</Empty>}</Load>
+  return <Panel flush title="Listed by other clubs" action={<Button size="sm" variant="ghost" onClick={seeAll}>See all</Button>}><Load q={useApi<MarketPerson[]>(`/careers/${c.id}/market/players?listed=true`)}>{l => l.length ? <ul className="max-h-[420px] overflow-y-auto">{[...l].sort((a, b) => b.ability - a.ability).slice(0, 30).map(p => <li key={p.id} className="flex items-center gap-3 border-b border-line/60 px-3 py-1.5 text-sm last:border-0"><Face id={p.id} name={p.name} size={30} /><span className="min-w-0 flex-1 truncate"><PlayerLink id={p.id} className="font-semibold">{p.name}</PlayerLink><span className="text-muted-foreground"> {p.club}</span></span><Pos value={p.positions.split(',')[0]} /><span className="num text-[17px] font-semibold" style={{ color: levelColor(p.ability) }}>{Math.round(p.ability)}</span><span className="w-20 text-right">{p.listed === 'LOAN' ? 'For loan' : money(p.value)}</span><Button size="sm" variant="secondary" onClick={() => setWho(p.id)}>Approach</Button></li>)}</ul> : <Empty>No club has listed a player yet.</Empty>}</Load>
     {who && <Target player={who} close={() => setWho(null)} />}</Panel>
 }
 
@@ -91,7 +92,7 @@ function Find({ m }: { m: Market }) {
       {([['listed', 'Listed only'], ['free', 'Free agents']] as const).map(([k, l]) => <label key={k} className="flex h-8 items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={f[k] === 'true'} onChange={e => setF({ ...f, [k]: e.target.checked ? 'true' : '' })} />{l}</label>)}
       <Button type="submit">Search</Button><Button type="button" variant="ghost" onClick={() => { setF({}); setAsked({}) }}>Clear</Button></form>
     {!m.windowOpen && <p className="border-b border-line px-3 py-2 text-sm text-warn">The window is closed. Free agents may still be possible; the staff will say so when you approach a player.</p>}
-    <Load q={q}>{l => l.length ? <><DataTable key={query} rows={l} cols={table} rowKey={p => p.id} sort={{ id: 'ability', desc: true }} caption="Players of other clubs" />{l.length === 100 && <p className="px-3 py-2 text-xs text-muted-foreground">The first 100 matches are shown. Narrow the search to see others.</p>}</> : <Empty>Nobody fits. Widen the search.</Empty>}</Load>
+    <Load q={q}>{l => l.length ? <><DataTable key={query} rows={l.slice(0, 100)} cols={table} rowKey={p => p.id} sort={{ id: 'ability', desc: true }} caption="Players of other clubs" />{l.length >= 100 && <p className="px-3 py-2 text-xs text-muted-foreground">The best 100 matches are shown. Narrow the search to see others.</p>}</> : <Empty>Nobody fits. Widen the search.</Empty>}</Load>
     {target && <Target player={target} close={() => setTarget(null)} />}
   </Panel>
 }

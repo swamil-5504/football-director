@@ -119,6 +119,16 @@ class MarketIntegrationTest {
         noMoneyAppears();
     }
 
+    @Test @Order(5) void searchGivesTheBestMatchesAndTheWholeTransferList() {
+        var best = market.search(c(), new MarketService.Search(null, null, null, null, null, null, null, false, false));
+        assertEquals(100, best.size());
+        assertEquals(db.queryForObject("select max(ability) from career_player where career_id = ? and coalesce(parent_id, club_id, 0) <> ?", Double.class, career, c().clubId), best.getFirst().ability(), 1e-6);
+        db.update("update career_player set listed = 'SALE' where career_id = ? and player_id in (select player_id from career_player where career_id = ? and club_id <> ? and parent_id is null and listed = 'NO' order by player_id limit 150)", career, career, c().clubId);
+        var listed = market.search(c(), new MarketService.Search(null, null, null, null, null, null, null, true, false));
+        assertEquals(db.queryForObject("select count(*) from career_player where career_id = ? and listed <> 'NO' and coalesce(parent_id, club_id, 0) <> ?", Integer.class, career, c().clubId), listed.size());
+        for (int i = 1; i < listed.size(); i++) assertTrue(listed.get(i - 1).ability() >= listed.get(i).ability());
+    }
+
     @Test @Order(3) void otherClubsDoSensibleBusiness() {
         while (!c().today.isAfter(LocalDate.of(2026, 9, 3))) day();
         db.queryForList("select kind, stage, count(*) n, round(avg((offer->>'fee')::numeric)/1e6, 2) avg_fee, round(max((offer->>'fee')::numeric)/1e6, 1) max_fee from deal where career_id = ? group by 1, 2 order by 1, 2", career).forEach(x -> System.out.println("deals " + x));
