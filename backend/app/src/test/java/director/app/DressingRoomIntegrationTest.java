@@ -40,6 +40,12 @@ class DressingRoomIntegrationTest {
         return (f.homeId() == c().clubId ? p.home() : p.away()).execution().values().stream().mapToDouble(x -> (x.pressing() + x.transition() + x.defence()) / 3).average().orElseThrow();
     }
 
+    static void leaveOut(TacticController api, TacticController.View t, long star) {
+        var squad = app.getBean(SquadService.class).squad(career, c().clubId, c().today).stream().filter(p -> p.id() != star).toList();
+        var pick = director.world.squad.SquadSelector.select(t.tactic(), squad);
+        api.update(career, t.id(), new TacticController.Save(t.name(), t.tactic(), pick.starters().stream().map(p -> p.id()).toList(), pick.bench().stream().map(p -> p.id()).toList()));
+    }
+
     @Test void selectionAndWordsHaveConsequences() {
         var first = people.view(c());
         System.out.printf("start: cohesion %.2f %s, bonds %d%n", first.cohesion().value(), first.cohesion().reasons(), first.bonds().size());
@@ -52,14 +58,15 @@ class DressingRoomIntegrationTest {
         var t = api.list(career).stream().filter(TacticController.View::active).findFirst().orElseThrow();
         long star = first.players().stream().filter(p -> p.expects() == Status.STAR || p.expects() == Status.IMPORTANT).map(PeopleService.PlayerView::id)
                 .filter(id -> !db.queryForObject("select positions from player where id = ?", String.class, id).startsWith("GK")).findFirst().orElseThrow();
-        var squad = app.getBean(SquadService.class).squad(career, c().clubId, c().today).stream().filter(p -> p.id() != star).toList();
-        var pick = director.world.squad.SquadSelector.select(t.tactic(), squad);
-        api.update(career, t.id(), new TacticController.Save(t.name(), t.tactic(), pick.starters().stream().map(p -> p.id()).toList(), pick.bench().stream().map(p -> p.id()).toList()));
+        assertTrue(first.bonds().stream().noneMatch(b -> b.kind() == Squad.Bond.POOR || b.kind() == Squad.Bond.RIVALRY), "nobody starts with an enemy");
+        leaveOut(api, t, star);
 
         Long next = null;
         int played = 0;
         while (played < 9) {
             next = app.getBean(WorldService.class).advance(career, WorldService.Step.NEXT_MATCH).userFixture();
+            // Repeat the choice every time; otherwise the player comes in when a starter is injured.
+            leaveOut(api, t, star);
             if (played < 8) app.getBean(LiveMatchService.class).instant(career, next);
             played++;
         }

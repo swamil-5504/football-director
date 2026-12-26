@@ -23,7 +23,8 @@ public final class Squad {
     public enum Bond { CLOSE_FRIENDS, RESPECT, NEUTRAL, RIVALRY, POOR }
 
     /**
-     * -1 to 1. Chemistry is fixed, familiarity grows with time and matches together, and competition for one place strains hot tempers.
+     * -1 to 1. Chemistry is fixed, familiarity grows with time and matches together. Players may simply not be close, but a bad
+     * relationship always has a cause in the game: frustration, above all between rivals for one place, or an argument.
      *
      * @param adjust what has happened between these two, such as an argument
      */
@@ -33,14 +34,29 @@ public final class Squad {
         double alike = 1 - (Math.abs(a.personality.professionalism() - b.personality.professionalism()) + Math.abs(a.personality.ambition() - b.personality.ambition())) / 2;
         double together = Math.min(1, Math.min(a.months, b.months) / 30) * .6 + Math.min(1, Math.min(a.matches, b.matches) / 30.0) * .4;
         double v = -.17 + .20 * r.nextGaussian() + .35 * (alike - .7) + together * (.10 + .30 * social) + (a.nationality.equals(b.nationality) ? .07 : 0) + (Math.abs(a.age - b.age) < 4 ? .04 : 0);
-        if (a.line == b.line && Math.abs(a.ability - b.ability) < 3) v -= .16 * (1 - (a.personality.temperament() + b.personality.temperament()) / 2) + .10 * Math.max(a.mind.frustration(), b.mind.frustration());
-        return Math.clamp(v + adjust, -1, 1);
+        double hot = 1 - (a.personality.temperament() + b.personality.temperament()) / 2;
+        boolean rivals = rivals(a, b);
+        if (rivals) v -= .16 * hot;
+        double strain = Math.max(a.mind.frustration(), b.mind.frustration()) * (rivals ? .35 : .12) * (.4 + hot);
+        return Math.clamp(Math.max(DISTANT, v) - strain + adjust, -1, 1);
+    }
+
+    /** The coolest two players can be without a reason. */
+    private static final double DISTANT = -.12, BAD = -.22;
+
+    /** They compete for the same place. */
+    private static boolean rivals(Person a, Person b) { return a.line == b.line && Math.abs(a.ability - b.ability) < 3; }
+
+    private static String cause(Person a, Person b) {
+        Person x = a.mind.frustration() >= b.mind.frustration() ? a : b;
+        if (x.mind.frustration() < .15) return "An earlier disagreement has not been forgotten.";
+        return rivals(a, b) ? "Both want the same place in the team, and " + x.name + " is frustrated about playing time." : x.name + " is frustrated about playing time, and it is affecting the group.";
     }
 
     public static Bond bond(Person a, Person b, double affinity) {
         if (affinity > .48) return Bond.CLOSE_FRIENDS;
         if (affinity > .30) return Bond.RESPECT;
-        if (affinity < -.22) return a.line == b.line && Math.abs(a.ability - b.ability) < 3 ? Bond.RIVALRY : Bond.POOR;
+        if (affinity < BAD) return rivals(a, b) ? Bond.RIVALRY : Bond.POOR;
         return Bond.NEUTRAL;
     }
 
@@ -133,9 +149,9 @@ public final class Squad {
         for (int i = 0; i < squad.size(); i++) for (int j = i + 1; j < squad.size(); j++) {
             Person a = squad.get(i), b = squad.get(j);
             double v = bonds.of(a, b);
-            if (v > -.25) continue;
+            if (v >= BAD) continue;
             double heat = (2 - a.personality.temperament() - b.personality.temperament()) / 2 + .5 * Math.max(a.mind.frustration(), b.mind.frustration());
-            if (maybe(out, recent, rng, .008 * heat, Kind.ARGUMENT, a, b, a.name + " and " + b.name + " argue in training", bond(a, b, v) == Bond.RIVALRY ? "Both want the same place in the team." : "The two have never got on.", -.08, -.03)) {
+            if (maybe(out, recent, rng, .008 * heat, Kind.ARGUMENT, a, b, a.name + " and " + b.name + " argue in training", cause(a, b), -.08, -.03)) {
                 squad.stream().filter(x -> x != a && x != b && influence.get(x.id) > .6 && x.personality.temperament() > .45 && bonds.of(x, a) > -.1 && bonds.of(x, b) > -.1).max(Comparator.comparingDouble(x -> influence.get(x.id)))
                         .ifPresent(x -> { if (rng.nextDouble() < .5 + .4 * x.personality.leadership()) out.add(new Event(Kind.LEADER_CALMS, a.id, b.id, x.name + " settles a dispute", x.name + " sat down with " + a.name + " and " + b.name + ".", .11, .02)); });
             }

@@ -111,6 +111,19 @@ class PeopleTest {
         assertEquals(Squad.affinity(l.get(3), l.get(9), 0), Squad.affinity(l.get(9), l.get(3), 0), 1e-12);
     }
 
+    @Test void badRelationshipsNeedACause() {
+        var l = team(36, .7);
+        for (Person a : l) for (Person b : l) if (a != b) assertFalse(Set.of(Bond.POOR, Bond.RIVALRY).contains(Squad.bond(a, b, Squad.affinity(a, b, 0))), "nobody starts with an enemy");
+        int bad = 0;
+        for (Person a : l) {
+            var angry = new Person(a.id(), a.name(), a.age(), a.nationality(), a.line(), a.ability(), FIERY, new Mind(.4, .8, .1, null, null), .4, a.status(), a.matches(), a.months(), a.known(), a.rating(), a.years());
+            for (Person b : l) if (a != b && Squad.affinity(angry, b, 0) < -.22) bad++;
+        }
+        System.out.println("bad relationships if each player in turn is badly frustrated: " + bad);
+        assertTrue(bad > 0 && bad < l.size() * 6);
+        assertTrue(Squad.affinity(l.get(3), l.get(9), -.4) < Squad.affinity(l.get(3), l.get(9), 0), "arguments leave a mark");
+    }
+
     @Test void eventsHaveCausesAndAreNotRepeated() {
         var calm = team(36, .7);
         int quiet = 0;
