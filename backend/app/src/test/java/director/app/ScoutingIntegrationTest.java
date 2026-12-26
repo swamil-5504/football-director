@@ -60,7 +60,9 @@ class ScoutingIntegrationTest {
         assertEquals(played, v.report().formation());
 
         var before = mine(f);
-        var moves = v.report().suggestions().isEmpty() ? List.of(Move.ATTACK_LEFT) : v.report().suggestions().stream().map(Scout.Suggestion::move).toList();
+        // The suggestions, and what the manager adds until there is enough to rehearse for a difference to show.
+        List<Move> moves = new java.util.ArrayList<>(v.report().suggestions().stream().map(Scout.Suggestion::move).toList());
+        for (Move m : Move.values()) if (moves.size() < 3 && !moves.contains(m) && moves.stream().noneMatch(m::clashes)) moves.add(m);
         long star = v.players().stream().filter(p -> p.key()).findFirst().orElse(v.players().getFirst()).id();
         assertThrows(ApiException.class, () -> scouting.prepare(c(), f, List.of(Move.ATTACK_LEFT, Move.ATTACK_RIGHT), null));
         assertThrows(ApiException.class, () -> scouting.prepare(c(), f, List.of(), before.starters().getFirst().id()));
