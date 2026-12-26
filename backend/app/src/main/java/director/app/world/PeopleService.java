@@ -43,7 +43,7 @@ public class PeopleService {
     private static Personality personality(Career c, long player, Attributes a) { return Personality.of(a, c.seed * 31 + player); }
 
     private Room room(Career c) {
-        UserTactic t = squads.active(c.id);
+        UserTactic t = squads.active(c);
         Map<Long, Understanding> known = training.understanding(t.id);
         record Raw(long id, String name, LocalDate dob, String nation, Position pos, Attributes a, double ability, double condition, double morale, LocalDate injured, int banned, int yellows, LocalDate joined, LocalDate contract, String mind, int matches, double rating) {}
         List<Raw> raw = db.query("""
@@ -80,7 +80,7 @@ public class PeopleService {
 
     private void refresh(Career c) {
         Room r = room(c);
-        db.update("update career set cohesion = ? where id = ?", Squad.cohesion(r.people(), r.influence, r::affinity).value(), c.id);
+        db.update("update seat set cohesion = ? where id = ?", Squad.cohesion(r.people(), r.influence, r::affinity).value(), c.seat);
     }
 
     // ------------------------------------------------------------------ time passing
@@ -118,8 +118,8 @@ public class PeopleService {
             minds.add(new Object[]{json.write(s.mind()), 0.0, c.id, p.id()});
         }
         Set<String> recent = new HashSet<>();
-        db.query("select kind, player_id from dressing_event where career_id = ? and day > ?", rs -> { recent.add(rs.getString(1) + ":" + rs.getLong(2)); }, c.id, c.today.minusDays(42));
-        double upheaval = db.queryForObject("select upheaval from career where id = ?", Double.class, c.id);
+        db.query("select kind, player_id from dressing_event where seat_id = ? and day > ?", rs -> { recent.add(rs.getString(1) + ":" + rs.getLong(2)); }, c.seat, c.today.minusDays(42));
+        double upheaval = db.queryForObject("select upheaval from seat where id = ?", Double.class, c.seat);
         for (var e : Squad.week(r.people(), r.influence, r::affinity, upheaval, recent, new SplittableRandom(c.seed * 131 + c.today.toEpochDay()))) {
             event(c, e.kind().name(), e.player(), e.other(), e.title(), e.body());
             morale.merge(e.player(), e.morale(), Double::sum);
@@ -127,13 +127,13 @@ public class PeopleService {
         }
         for (Object[] m : minds) m[1] = morale.getOrDefault((Long) m[3], 0.0);
         feel(c, minds);
-        db.update("update bond set adjust = adjust * 0.97 where career_id = ?", c.id);
-        db.update("update career set upheaval = upheaval * 0.7 where id = ?", c.id);
+        if (c.first()) db.update("update bond set adjust = adjust * 0.97 where career_id = ?", c.id);
+        db.update("update seat set upheaval = upheaval * 0.7 where id = ?", c.seat);
         refresh(c);
     }
 
     private void event(Career c, String kind, long player, Long other, String title, String body) {
-        db.update("insert into dressing_event (career_id, day, kind, player_id, other_id, title, body) values (?,?,?,?,?,?,?)", c.id, c.today, kind, player, other, title, body);
+        db.update("insert into dressing_event (career_id, seat_id, day, kind, player_id, other_id, title, body) values (?,?,?,?,?,?,?,?)", c.id, c.seat, c.today, kind, player, other, title, body);
         news.add(c, "DRESSING_ROOM", title, body, null, "player:" + player);
     }
 
@@ -192,6 +192,6 @@ public class PeopleService {
         double weeks = started == null ? 0 : ChronoUnit.DAYS.between(started, c.today) / 7.0;
         return new View(Squad.cohesion(people, r.influence, r::affinity), people.stream().sorted(Comparator.comparingDouble(p -> -r.influence.get(p.id()))).map(p -> new PlayerView(p.id(), p.name(), p.age(), ranks.get(p.id()), p.status(), p.status().share, p.mind().playing(), mood(p.mind()), trust(p.mind()), p.morale(),
                 p.personality().assess(Math.clamp(.25 + weeks / 30, 0, 1), c.seed + p.id()), p.mind().promise() == null ? null : p.mind().promise().until(), p.mind().promise() == null ? null : p.mind().promise().share())).toList(),
-                bonds, sql.rows("select id, day, kind, player_id, other_id, title, body from dressing_event where career_id = ? order by id desc limit 30", c.id));
+                bonds, sql.rows("select id, day, kind, player_id, other_id, title, body from dressing_event where seat_id = ? order by id desc limit 30", c.seat));
     }
 }

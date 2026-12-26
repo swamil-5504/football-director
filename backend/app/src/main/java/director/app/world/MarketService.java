@@ -74,11 +74,11 @@ public class MarketService {
         Book(Career c) {
             this.c = c;
             var leagues = registration.leagues(c);
-            db.query("select k.id, k.name, k.reputation, f.balance, f.transfer_budget, f.wage_budget, s.philosophy, s.identity::text identity, m.convictions::text convictions, (select manager_reputation from career where id = f.career_id) mine from club_finance f join club k on k.id = f.club_id join club_state s on s.career_id = f.career_id and s.club_id = k.id left join manager m on m.career_id = f.career_id and m.club_id = k.id where f.career_id = ? order by k.id", rs -> {
+            db.query("select k.id, k.name, k.reputation, f.balance, f.transfer_budget, f.wage_budget, s.philosophy, s.identity::text identity, m.convictions::text convictions, (select manager_reputation from seat where career_id = f.career_id and club_id = k.id) mine from club_finance f join club k on k.id = f.club_id join club_state s on s.career_id = f.career_id and s.club_id = k.id left join manager m on m.career_id = f.career_id and m.club_id = k.id where f.career_id = ? order by k.id", rs -> {
                 long id = rs.getLong(1);
                 Manager m = rs.getString("convictions") == null ? null : json.read(rs.getString("convictions"), Manager.class);
-                double rep = id == c.clubId && rs.getObject("mine") != null ? rs.getDouble("mine") : m == null ? 66 : m.reputation();
-                if (leagues.containsKey(id)) clubs.put(id, new K(id, rs.getString(2), rs.getDouble(3), leagues.get(id), Philosophy.valueOf(id == c.clubId ? c.style : rs.getString(7)), rs.getLong(4), rs.getLong(5), rs.getLong(6), Math.clamp((rep - 52) / 28, 0, 1), rs.getString("identity") == null ? null : json.read(rs.getString("identity"), Board.Identity.class), m == null ? Manager.Transfers.BALANCED : m.transfers(), m == null ? .5 : m.youth()));
+                double rep = c.human(id) && rs.getObject("mine") != null ? rs.getDouble("mine") : m == null ? 66 : m.reputation();
+                if (leagues.containsKey(id)) clubs.put(id, new K(id, rs.getString(2), rs.getDouble(3), leagues.get(id), Philosophy.valueOf(c.at(id).map(Career.Seat::style).orElse(rs.getString(7))), rs.getLong(4), rs.getLong(5), rs.getLong(6), Math.clamp((rep - 52) / 28, 0, 1), rs.getString("identity") == null ? null : json.read(rs.getString("identity"), Board.Identity.class), m == null ? Manager.Transfers.BALANCED : m.transfers(), m == null ? .5 : m.youth()));
             }, c.id);
             db.query("select x.*, p.name, p.dob, p.nationality, p.nationality2, p.positions, p.caps, coalesce(x.joined, p.joined) since from career_player x join player p on p.id = x.player_id where x.career_id = ? and not x.retired order by x.ability desc, x.player_id", rs -> {
                 Attributes a = json.attributes(rs.getString("attributes"));
@@ -217,7 +217,7 @@ public class MarketService {
         var r = new SplittableRandom(c.seed * 7_919 + c.today.toEpochDay());
         if (busy > 0) { deals(b, r); b = new Book(c); }
         if (renewals) renew(b, r);
-        if (open) for (K k : b.clubs.values()) if (k.id != c.clubId && k.league.rules().open(c.today) && Math.floorMod(k.id + c.today.toEpochDay(), 5) == 0) think(b, k, r);
+        if (open) for (K k : b.clubs.values()) if (!c.human(k.id) && k.league.rules().open(c.today) && Math.floorMod(k.id + c.today.toEpochDay(), 5) == 0) think(b, k, r);
         if (b.clubs.values().stream().map(k -> k.league.rules()).distinct().anyMatch(x -> x.daysLeft(c.today) == 0)) registration.submit(c, b.clubs.keySet());
     }
 
@@ -244,16 +244,16 @@ public class MarketService {
             int size = b.squad(k.id).size();
             // Weakest first, so that a small squad keeps its best.
             for (P p : b.squad(k.id).reversed()) if (!p.until.isAfter(c.today)) {
-                boolean must = size <= (k.id == c.clubId ? 16 : 22) || p.pos() == Position.GK && b.squad(k.id).stream().filter(x -> x.pos() == Position.GK && x.until.isAfter(c.today)).count() < 2;
+                boolean must = size <= (c.human(k.id) ? 16 : 22) || p.pos() == Position.GK && b.squad(k.id).stream().filter(x -> x.pos() == Position.GK && x.until.isAfter(c.today)).count() < 2;
                 if (must) {
                     db.update("update career_player set contract_until = ? where career_id = ? and player_id = ?", LocalDate.of(c.today.getYear() + 1, 6, 30), c.id, p.id);
-                    if (k.id == c.clubId) news.add(c, "CONTRACT", p.name + " stays one more year", "Your squad would have been too small, so the club used a one-year extension.", null, "player:" + p.id);
+                    news.to(c, k.id, "CONTRACT", p.name + " stays one more year", "Your squad would have been too small, so the club used a one-year extension.", null, "player:" + p.id);
                     continue;
                 }
                 size--;
                 leave(c, p);
                 db.update("update career_player set club_id = null, shirt = null, joined = null, listed = 'NO', mind = '{}', terms = '{}', sell_on = 0, sell_on_club = null, registered = false where career_id = ? and player_id = ?", c.id, p.id);
-                if (k.id == c.clubId) news.add(c, "CONTRACT", p.name + " leaves on a free transfer", "The contract ran out.", null, "player:" + p.id);
+                news.to(c, k.id, "CONTRACT", p.name + " leaves on a free transfer", "The contract ran out.", null, "player:" + p.id);
             }
         }
         values(c);
@@ -294,7 +294,7 @@ public class MarketService {
 
     private void end(Book b, D d, String reason, SplittableRandom r) {
         stage(b, d, "COLLAPSED", 0, reason, r);
-        if (d.buyer == b.c.clubId || Objects.equals(d.seller, b.c.clubId)) news.add(b.c, "TRANSFER", "Talks over " + b.player(d.player).name + " have ended", reason, null, "deal:" + d.id);
+        for (Long k : Arrays.asList(d.buyer, d.seller)) news.to(b.c, k, "TRANSFER", "Talks over " + b.player(d.player).name + " have ended", reason, null, "deal:" + d.id);
         // Failed talks cool the relationship a little.
         if (d.stage.equals("NEGOTIATION")) relate(b, b.player(d.player), d.buyer, -.05);
     }
@@ -309,13 +309,13 @@ public class MarketService {
         for (D d : find(c, OPEN + " and respond_on <= ?", c.today)) {
             P p = b.player(d.player);
             K buyer = b.clubs.get(d.buyer);
-            boolean mine = d.buyer == c.clubId;
+            boolean mine = c.human(d.buyer);
             if (!Objects.equals(p.owner(), d.seller)) { end(b, d, p.name + " has joined another club.", r); continue; }
             Optional<String> no = b.forbidden(p, buyer, d.kind.equals("LOAN"));
             if (no.isPresent()) { end(b, d, no.get() + ".", r); continue; }
             switch (d.stage) {
                 case "OFFER" -> {
-                    if (Objects.equals(d.seller, c.clubId)) { end(b, d, buyer.name + " got no answer and looked elsewhere.", r); continue; }
+                    if (c.human(d.seller)) { end(b, d, buyer.name + " got no answer and looked elsewhere.", r); continue; }
                     if (d.kind.equals("LOAN")) {
                         String answer = lend(b, p, buyer, d.loan);
                         if (answer != null) end(b, d, answer, r); else agreed(b, d, p, buyer, r);
@@ -327,12 +327,12 @@ public class MarketService {
                     else {
                         db.update("update deal set asking = ?, rounds = rounds + 1 where id = ?", x.asking(), d.id);
                         stage(b, d, "COUNTERED", mine ? 10 : 1, x.reason(), r);
-                        if (mine) news.add(c, "TRANSFER", b.clubs.get(d.seller).name + " want more for " + p.name, x.reason() + " They ask for about " + euros(x.asking()) + ".", null, "deal:" + d.id);
+                        if (mine) news.to(c, d.buyer, "TRANSFER", b.clubs.get(d.seller).name + " want more for " + p.name, x.reason() + " They ask for about " + euros(x.asking()) + ".", null, "deal:" + d.id);
                     }
                 }
                 case "COUNTERED" -> {
                     if (mine) { end(b, d, "Your club did not improve the offer in time.", r); continue; }
-                    boolean fromUser = Objects.equals(d.seller, c.clubId);
+                    boolean fromUser = c.human(d.seller);
                     // What the buyer is ready to pay: the going rate, or a little more for someone they really need.
                     double top = Math.min(buyer.budget, Sale.asking(b.sale(p)) * 1.12);
                     if (d.asking > top) { end(b, d, "The price is too high for " + buyer.name + ".", r); continue; }
@@ -366,11 +366,11 @@ public class MarketService {
     }
 
     private void agreed(Book b, D d, P p, K buyer, SplittableRandom r) {
-        boolean mine = d.buyer == b.c.clubId;
+        boolean mine = b.c.human(d.buyer);
         db.update("update deal set demand = ?::jsonb, rounds = 0 where id = ?", json.write(b.demand(p, buyer, b.role(p, buyer.id))), d.id);
         stage(b, d, "NEGOTIATION", mine ? 14 : 1, "", r);
-        if (mine) news.add(b.c, "TRANSFER", b.clubs.get(d.seller).name + " accept your offer for " + p.name, "You can now discuss terms with the player and " + b.agent(p).name() + ".", null, "deal:" + d.id);
-        else if (Objects.equals(d.seller, b.c.clubId)) news.add(b.c, "TRANSFER", buyer.name + " are talking to " + p.name, "The clubs have agreed. The player now decides.", null, "deal:" + d.id);
+        if (mine) news.to(b.c, d.buyer, "TRANSFER", b.clubs.get(d.seller).name + " accept your offer for " + p.name, "You can now discuss terms with the player and " + b.agent(p).name() + ".", null, "deal:" + d.id);
+        news.to(b.c, d.seller, "TRANSFER", buyer.name + " are talking to " + p.name, "The clubs have agreed. The player now decides.", null, "deal:" + d.id);
     }
 
     private record Got(Contract terms, double score, String reason) {}
@@ -412,12 +412,16 @@ public class MarketService {
 
     /** Removes traces at the old club that would otherwise point to someone who is gone. */
     private void leave(Career c, P p) {
-        if (!Objects.equals(p.club, c.clubId)) return;
-        for (var t : db.query("select id, starters, bench from user_tactic where career_id = ?", (rs, i) -> new Object[]{rs.getLong(1), rs.getArray(2).getArray(), rs.getArray(3).getArray()}, c.id)) {
+        if (!c.human(p.club)) return;
+        c.as(p.club, () -> forget(c, p));
+    }
+
+    private void forget(Career c, P p) {
+        for (var t : db.query("select id, starters, bench from user_tactic where seat_id = ?", (rs, i) -> new Object[]{rs.getLong(1), rs.getArray(2).getArray(), rs.getArray(3).getArray()}, c.seat)) {
             Long[] xi = (Long[]) t[1], bench = (Long[]) t[2];
             db.update("update user_tactic set starters = ?, bench = ? where id = ?", Arrays.stream(xi).map(x -> Objects.equals(x, p.id) ? null : x).toArray(Long[]::new), Arrays.stream(bench).filter(x -> !Objects.equals(x, p.id)).toArray(Long[]::new), t[0]);
         }
-        db.update("delete from tactic_understanding where player_id = ? and tactic_id in (select id from user_tactic where career_id = ?)", p.id, c.id);
+        db.update("delete from tactic_understanding where player_id = ? and tactic_id in (select id from user_tactic where seat_id = ?)", p.id, c.seat);
         db.update("delete from bond where career_id = ? and (a = ? or b = ?)", c.id, p.id, p.id);
         training.upheaval(c, .02);
     }
@@ -432,7 +436,7 @@ public class MarketService {
     private void arrive(Career c, P p, long club, Long parent, Status role) {
         leave(c, p);
         // A role promised in the contract is a promise like any other.
-        Mind mind = new Mind(.6, 0, role.share, club == c.clubId && role.share >= .3 ? new Mind.Promise(c.today.plusDays(120), role.share, 0, 0) : null, null);
+        Mind mind = new Mind(.6, 0, role.share, c.human(club) && role.share >= .3 ? new Mind.Promise(c.today.plusDays(120), role.share, 0, 0) : null, null);
         db.update("update career_player set club_id = ?, parent_id = ?, shirt = ?, joined = ?, mind = ?::jsonb, listed = 'NO', registered = false, morale = greatest(morale, 0.75) where career_id = ? and player_id = ?", club, parent, shirt(c, club), c.today, json.write(mind), c.id, p.id);
     }
 
@@ -453,9 +457,9 @@ public class MarketService {
         stage(b, d, "COMPLETED", 0, "", r);
         relate(b, p, d.buyer, .08);
         registration.submit(c, d.seller == null ? List.of(d.buyer) : List.of(d.buyer, d.seller));
-        if (d.buyer == c.clubId && db.queryForObject("select own_registration from career where id = ?", Boolean.class, c.id)) news.add(c, "TRANSFER", p.name + " is not registered yet", "You manage the squad list yourself. Add the player before the window closes.", null, "player:" + p.id);
-        if (d.buyer == c.clubId) news.add(c, "TRANSFER", p.name + " joins your club", d.kind.equals("LOAN") ? "On loan until " + NewsService.day(d.loan.until()) + "." : (d.offer == null ? "The player arrives without a fee" : "The fee is " + euros(d.offer.fee())) + ". The contract runs for " + t.years() + (t.years() == 1 ? " year." : " years."), null, "deal:" + d.id);
-        else if (Objects.equals(d.seller, c.clubId)) news.add(c, "TRANSFER", p.name + " joins " + to.name, d.kind.equals("LOAN") ? "On loan until " + NewsService.day(d.loan.until()) + "." : "The fee is " + euros(d.offer.fee()) + ".", null, "deal:" + d.id);
+        if (Boolean.TRUE.equals(db.queryForObject("select bool_or(own_registration) from seat where career_id = ? and club_id = ?", Boolean.class, c.id, d.buyer))) news.to(c, d.buyer, "TRANSFER", p.name + " is not registered yet", "You manage the squad list yourself. Add the player before the window closes.", null, "player:" + p.id);
+        news.to(c, d.buyer, "TRANSFER", p.name + " joins your club", d.kind.equals("LOAN") ? "On loan until " + NewsService.day(d.loan.until()) + "." : (d.offer == null ? "The player arrives without a fee" : "The fee is " + euros(d.offer.fee())) + ". The contract runs for " + t.years() + (t.years() == 1 ? " year." : " years."), null, "deal:" + d.id);
+        news.to(c, d.seller, "TRANSFER", p.name + " joins " + to.name, d.kind.equals("LOAN") ? "On loan until " + NewsService.day(d.loan.until()) + "." : "The fee is " + euros(d.offer.fee()) + ".", null, "deal:" + d.id);
     }
 
     private void transferMoney(Book b, P p, Long seller, long buyer, Sale.Offer o, Contract t) {
@@ -498,7 +502,7 @@ public class MarketService {
         String outcome = "RETURNED";
         Long price = l.terms.option();
         if (planned && price != null && price <= club.budget || planned && l.terms.obligation()) {
-            boolean wanted = l.terms.obligation() || l.club != c.clubId && b.role(p, l.club).share >= .55 && price <= Sale.asking(b.sale(p));
+            boolean wanted = l.terms.obligation() || !c.human(l.club) && b.role(p, l.club).share >= .55 && price <= Sale.asking(b.sale(p));
             var got = wanted ? settleTerms(b, p, club, false) : null;
             // An obligation was agreed by everyone in advance, so the player's present wage simply continues.
             Contract t = got != null && got.terms != null ? got.terms : l.terms.obligation() ? Contract.plain(p.wage, 3, b.role(p, l.club)) : null;
@@ -515,7 +519,7 @@ public class MarketService {
             db.update("update career_player set mind = '{}' where career_id = ? and player_id = ?", c.id, p.id);
         }
         registration.submit(c, List.of(l.parent, l.club));
-        if (l.parent == c.clubId || l.club == c.clubId) news.add(c, "TRANSFER", outcome.equals("BOUGHT") ? club.name + " buy " + p.name : p.name + " returns to " + parent.name, "The loan at " + club.name + " has ended.", null, "player:" + p.id);
+        for (long k : new long[]{l.parent, l.club}) news.to(c, k, "TRANSFER", outcome.equals("BOUGHT") ? club.name + " buy " + p.name : p.name + " returns to " + parent.name, "The loan at " + club.name + " has ended.", null, "player:" + p.id);
     }
 
     /** Monthly look at playing time. Owners call players back in a window if the agreement is not kept. */
@@ -526,7 +530,7 @@ public class MarketService {
         for (L l : open) {
             P p = b.player(l.player);
             if (b.share(p) >= l.terms.minShare() * .7) continue;
-            if (l.parent == c.clubId) news.add(c, "LOAN", p.name + " is hardly playing on loan", b.clubs.get(l.club).name + " agreed to " + Math.round(l.terms.minShare() * 100) + "% of the minutes. It is " + Math.round(b.share(p) * 100) + "% so far.", null, "player:" + p.id);
+            if (c.human(l.parent)) news.to(c, l.parent, "LOAN", p.name + " is hardly playing on loan", b.clubs.get(l.club).name + " agreed to " + Math.round(l.terms.minShare() * 100) + "% of the minutes. It is " + Math.round(b.share(p) * 100) + "% so far.", null, "player:" + p.id);
             else if (l.terms.recall() && b.clubs.get(l.parent).league.rules().open(c.today)) endLoan(c, l, false);
         }
     }
@@ -575,7 +579,7 @@ public class MarketService {
             boolean loan = p.club != null && p.listed.equals("LOAN");
             long price = p.club == null || loan ? 0 : Sale.asking(b.sale(p));
             if (price > k.budget * .8) continue;
-            double score = (p.ability - now) * .5 + (p.age <= 24 ? (.05 + .45 * k.future()) * (p.potential - p.ability) : p.age >= 31 ? -.8 * (p.age - 30) : 0) + 3 * (fit(k.style, p) - .7) - 3.0 * k.thrift() * price / Math.max(1, k.budget) + (p.listed.equals("NO") ? 0 : .8) + (p.club != null && p.club != c.clubId && b.clubs.get(p.club).league.country().equals(k.league.country()) ? .5 : 0) + (k.self != null && k.self.recruitment() == Board.Recruitment.LOCAL && p.nat.equals(k.league.country()) ? 1.2 : 0) + 1.5 * r.nextDouble();
+            double score = (p.ability - now) * .5 + (p.age <= 24 ? (.05 + .45 * k.future()) * (p.potential - p.ability) : p.age >= 31 ? -.8 * (p.age - 30) : 0) + 3 * (fit(k.style, p) - .7) - 3.0 * k.thrift() * price / Math.max(1, k.budget) + (p.listed.equals("NO") ? 0 : .8) + (p.club != null && !c.human(p.club) && b.clubs.get(p.club).league.country().equals(k.league.country()) ? .5 : 0) + (k.self != null && k.self.recruitment() == Board.Recruitment.LOCAL && p.nat.equals(k.league.country()) ? 1.2 : 0) + 1.5 * r.nextDouble();
             if (score <= top) continue;
             // Expensive questions last: would the player come at all, and is it allowed?
             Status role = b.role(p, k.id);
@@ -587,8 +591,8 @@ public class MarketService {
         if (!find(c, "player_id = ? and buyer = ? and created > ?", p.id, k.id, c.today.minusDays(120)).isEmpty()) return;
         long asking = p.club == null || borrow ? 0 : Sale.asking(b.sale(p)), fee = Math.round(asking * (.78 + .22 * r.nextDouble()) / 25_000) * 25_000;
         Loan loan = borrow ? new Loan(0, p.wage > 15000 ? .6 : 1, .4, endOfSeason(c), true, null, false, "Regular senior football") : null;
-        D d = open(c, p, k.id, p.club == null ? "FREE" : borrow ? "LOAN" : "TRANSFER", p.club == null || borrow ? null : new Sale.Offer(fee, fee > k.budget / 3 ? 1 : 0, 0, 0, p.age <= 21 ? .1 : 0), loan, Objects.equals(p.club, c.clubId) ? 7 : 2);
-        if (Objects.equals(p.club, c.clubId)) news.add(c, "TRANSFER", k.name + (borrow ? " want to borrow " : " make an offer for ") + p.name, borrow ? "They would pay " + Math.round(loan.wageShare() * 100) + "% of the wages and expect the player to feature regularly." : "They offer " + euros(fee) + ". You have a week to answer.", null, "player:" + p.id);
+        D d = open(c, p, k.id, p.club == null ? "FREE" : borrow ? "LOAN" : "TRANSFER", p.club == null || borrow ? null : new Sale.Offer(fee, fee > k.budget / 3 ? 1 : 0, 0, 0, p.age <= 21 ? .1 : 0), loan, c.human(p.club) ? 7 : 2);
+        news.to(c, p.club, "TRANSFER", k.name + (borrow ? " want to borrow " : " make an offer for ") + p.name, loan != null ? "They would pay " + Math.round(loan.wageShare() * 100) + "% of the wages and expect the player to feature regularly." : "They offer " + euros(fee) + ". You have a week to answer.", null, "player:" + p.id);
         if (p.club == null) agreedFree(b, d, p, k, r);
         else leak(b, d, r.nextInt(3) == 0 ? Stage.MONITORING : Stage.OFFER, r);
     }
@@ -602,12 +606,12 @@ public class MarketService {
 
     private void agreedFree(Book b, D d, P p, K k, SplittableRandom r) {
         db.update("update deal set demand = ?::jsonb where id = ?", json.write(b.demand(p, k, b.role(p, k.id))), d.id);
-        stage(b, d, "NEGOTIATION", d.buyer == b.c.clubId ? 14 : 1, "", r);
+        stage(b, d, "NEGOTIATION", b.c.human(d.buyer) ? 14 : 1, "", r);
     }
 
     /** From January clubs extend with players they want to keep. */
     private void renew(Book b, SplittableRandom r) {
-        for (K k : b.clubs.values()) if (k.id != b.c.clubId) for (P p : b.squad(k.id)) {
+        for (K k : b.clubs.values()) if (!b.c.human(k.id)) for (P p : b.squad(k.id)) {
             double years = b.years(p);
             if (p.parent != null || years > 1.05 || years < 0) continue;
             Status s = b.role(p, k.id);
@@ -720,12 +724,19 @@ public class MarketService {
         if (cost > me.budget) throw ApiException.conflict("That is more than your transfer budget of " + euros(me.budget));
         if (old != null) {
             if (!old.stage.equals("COUNTERED") && !old.stage.equals("OFFER")) throw ApiException.conflict("The clubs have already agreed");
-            db.update("update deal set offer = ?::jsonb, loan = ?::jsonb, kind = ?, stage = 'OFFER', changed = ?, respond_on = ? where id = ?", offer == null ? null : json.write(offer), loan == null ? null : json.write(loan), loan == null ? "TRANSFER" : "LOAN", c.today, c.today.plusDays(1), old.id);
+            db.update("update deal set offer = ?::jsonb, loan = ?::jsonb, kind = ?, stage = 'OFFER', changed = ?, respond_on = ? where id = ?", offer == null ? null : json.write(offer), loan == null ? null : json.write(loan), loan == null ? "TRANSFER" : "LOAN", c.today, c.today.plusDays(c.human(p.owner()) ? 7 : 1), old.id);
+            asked(b, p, me, offer, true);
             return old.id;
         }
-        D d = open(c, p, c.clubId, loan == null ? "TRANSFER" : "LOAN", offer, loan, 1);
+        D d = open(c, p, c.clubId, loan == null ? "TRANSFER" : "LOAN", offer, loan, c.human(p.owner()) ? 7 : 1);
+        asked(b, p, me, offer, false);
         leak(b, d, Stage.OFFER, null);
         return d.id;
+    }
+
+    /** Another human owns the player and has a week to answer. */
+    private void asked(Book b, P p, K buyer, Sale.Offer o, boolean again) {
+        news.to(b.c, p.owner(), "TRANSFER", buyer.name + (o == null ? " want to borrow " : again ? " improve their offer for " : " make an offer for ") + p.name, (o == null ? "The terms are under Transfers." : "They offer " + euros(o.fee()) + ".") + " You have a week to answer.", null, "player:" + p.id);
     }
 
     /** Offers a contract to a player whose club has agreed, or to a free agent. */
@@ -769,7 +780,8 @@ public class MarketService {
         switch (reply) {
             case ACCEPT -> { b.forbidden(p, b.clubs.get(d.buyer), d.loan != null).ifPresent(x -> { throw ApiException.conflict(x); }); agreed(b, d, p, b.clubs.get(d.buyer), null); }
             case REJECT -> {
-                stage(b, d, "COLLAPSED", 0, "Your club said no.", null);
+                stage(b, d, "COLLAPSED", 0, c.human(d.buyer) ? b.clubs.get(d.seller).name + " said no." : "Your club said no.", null);
+                news.to(c, d.buyer, "TRANSFER", b.clubs.get(d.seller).name + " refuse your offer for " + p.name, "The talks have ended.", null, "deal:" + d.id);
                 // A player who would have liked to go remembers it.
                 double keen = b.view(p, b.clubs.get(d.buyer), Talks.fairWage(p.ability), b.role(p, d.buyer)).total() - b.stay(p);
                 if (keen > .15 && p.mind.trust() > 0) db.update("update career_player set mind = jsonb_set(mind, '{trust}', to_jsonb(greatest(0, ? - 0.06)::numeric)), morale = greatest(0, morale - 0.05) where career_id = ? and player_id = ? and mind ?? 'trust'", p.mind.trust(), c.id, p.id);
@@ -778,7 +790,8 @@ public class MarketService {
                 if (d.loan != null) throw ApiException.invalid("A loan request can only be accepted or refused");
                 if (asking == null || asking <= d.offer.fee()) throw ApiException.invalid("Ask for more than the offer");
                 db.update("update deal set asking = ? where id = ?", asking, d.id);
-                stage(b, d, "COUNTERED", 1, "", null);
+                stage(b, d, "COUNTERED", c.human(d.buyer) ? 10 : 1, "", null);
+                news.to(c, d.buyer, "TRANSFER", b.clubs.get(d.seller).name + " want more for " + p.name, "They ask for about " + euros(asking) + ".", null, "deal:" + d.id);
             }
         }
     }
@@ -788,7 +801,8 @@ public class MarketService {
         D d = owned(c, deal);
         if (d.buyer != c.clubId || Set.of("COMPLETED", "COLLAPSED").contains(d.stage)) throw ApiException.conflict("There is nothing to withdraw");
         Book b = new Book(c);
-        stage(b, d, "COLLAPSED", 0, "Your club withdrew.", null);
+        stage(b, d, "COLLAPSED", 0, d.seller != null && c.human(d.seller) ? b.clubs.get(d.buyer).name + " withdrew." : "Your club withdrew.", null);
+        if (d.seller != null) news.to(c, d.seller, "TRANSFER", b.clubs.get(d.buyer).name + " withdraw from the talks over " + b.player(d.player).name, "The player stays.", null, "deal:" + d.id);
         // Pulling out after a handshake is remembered.
         relate(b, b.player(d.player), c.clubId, d.stage.equals("AGREEMENT") ? -.25 : -.03);
     }

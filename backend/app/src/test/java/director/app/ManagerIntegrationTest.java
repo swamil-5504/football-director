@@ -90,7 +90,7 @@ class ManagerIntegrationTest {
     @Test @Order(4) void theUserCanChangeClubs() {
         long old = c().clubId, wanted = db.queryForObject("select club_id from club_state s join club k on k.id = s.club_id where career_id = ? and club_id <> ? order by k.reputation desc limit 1", Long.class, career, old), modest = db.queryForObject("select k.id from club k join club_state s on s.club_id = k.id and s.career_id = ? where k.country = 'England' and k.id <> ? order by k.reputation limit 1", Long.class, career, old);
         for (long k : List.of(wanted, modest)) { db.update("update manager set club_id = null where career_id = ? and club_id = ?", career, k); db.update("insert into vacancy (career_id, club_id, since, fill_on) values (?,?,?,?) on conflict do nothing", career, k, c().today, c().today.plusDays(10)); }
-        db.update("update career set manager_reputation = 66, board_pressure = 0.3 where id = ?", career);
+        db.update("update seat set manager_reputation = 66, board_pressure = 0.3 where career_id = ?", career);
         assertFalse(managers.apply(c(), wanted).offered());
         assertThrows(ApiException.class, () -> managers.accept(c(), wanted));
         assertTrue(managers.apply(c(), modest).offered());

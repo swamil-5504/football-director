@@ -28,9 +28,10 @@ public class ManagerService {
     private final NewsService news;
     private final ScoutingService scouting;
     private final Appointments appointments;
+    private final Seats seats;
     private final MediaDesk media;
 
-    public ManagerService(JdbcTemplate db, Json json, Sql sql, NewsService news, ScoutingService scouting, Appointments appointments, MediaDesk media) { this.db = db; this.json = json; this.sql = sql; this.news = news; this.scouting = scouting; this.appointments = appointments; this.media = media; }
+    public ManagerService(JdbcTemplate db, Json json, Sql sql, NewsService news, ScoutingService scouting, Appointments appointments, Seats seats, MediaDesk media) { this.db = db; this.json = json; this.sql = sql; this.news = news; this.scouting = scouting; this.appointments = appointments; this.seats = seats; this.media = media; }
 
     /** @param club null while without a job */
     public record Boss(long id, Long club, Manager who, LocalDate since, LocalDate until, double pressure) {}
@@ -45,13 +46,13 @@ public class ManagerService {
     public void begin(Career c) {
         if (db.queryForObject("select count(*) from manager where career_id = ?", Integer.class, c.id) > 0) return;
         var r = new SplittableRandom(c.seed * 877 + 3);
-        Set<String> used = new HashSet<>(List.of(c.managerName));
-        db.update("update career set manager_reputation = (select reputation - 4 from club where id = ?), club_since = ? where id = ?", c.clubId, c.today, c.id);
+        Set<String> used = c.seats.stream().map(Career.Seat::managerName).collect(Collectors.toCollection(HashSet::new));
+db.update("update seat set manager_reputation = (select reputation - 4 from club where id = seat.club_id), club_since = ? where career_id = ? and manager_reputation is null", c.today, c.id);
         record Row(long id, String country, double rep, String philosophy, double rank, double wealth) {}
         for (Row k : db.query("select k.id, k.country, k.reputation, s.philosophy, percent_rank() over (partition by e.competition_id order by k.reputation) rank, percent_rank() over (order by coalesce(f.balance, 0)) wealth from club k join club_state s on s.club_id = k.id and s.career_id = ? join initial_entry e on e.club_id = k.id join competition q on q.id = e.competition_id and q.type = 'LEAGUE' left join club_finance f on f.career_id = s.career_id and f.club_id = k.id order by k.id",
                 (rs, i) -> new Row(rs.getLong(1), rs.getString(2), rs.getDouble(3), rs.getString(4), rs.getDouble(5), rs.getDouble(6)), c.id)) {
             db.update("update club_state set identity = ?::jsonb where career_id = ? and club_id = ?", json.write(Board.identity(k.rank, k.wealth, r)), c.id, k.id);
-            if (k.id == c.clubId) continue;
+            if (c.human(k.id)) continue;
             Manager m = Manager.create(Names.next(k.country, r, used), k.country, Philosophy.valueOf(k.philosophy), k.rep + 2.5 * r.nextGaussian(), r);
             add(c, m, k.id, c.today.minusDays(60 + r.nextInt(1400)), LocalDate.of(c.seasonYear + 1 + r.nextInt(3), 6, 30));
         }
@@ -100,8 +101,11 @@ public class ManagerService {
     public Bench bench(Career c, Set<Long> clubs) { return new Bench(c, clubs); }
 
     private List<Move> against(Career c, FixtureRow f, Manager m, long club) {
-        if (f.homeId() != c.clubId && f.awayId() != c.clubId || m.adaptability() < .3) return List.of();
-        return ideas(scouting.seenByRivals(c, f, club), m).stream().map(Scout.Suggestion::move).toList();
+        if (!c.human(f.homeId()) && !c.human(f.awayId()) || m.adaptability() < .3) return List.of();
+        // They watch the human team they are about to meet.
+        var them = c.at(f.homeId() == club ? f.awayId() : f.homeId());
+        if (them.isEmpty()) return List.of();
+        return ideas(c.from(them.get(), () -> scouting.seenByRivals(c, f, club)), m).stream().map(Scout.Suggestion::move).toList();
     }
 
     private static List<Scout.Suggestion> ideas(Scout.Report r, Manager m) {
@@ -156,14 +160,7 @@ public class ManagerService {
         for (Place p : table(c)) {
             if (p.club % 4 != turn) continue;
             boolean danger = p.danger && p.expected < p.clubs - 3;
-            if (p.club == c.clubId) {
-                double before = db.queryForObject("select board_pressure from career where id = ?", Double.class, c.id), now = Math.clamp(Board.pressure(before, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger) + .12 * (.55 - p.standing), 0, 1);
-                db.update("update career set board_pressure = ?, season_target = ? where id = ?", now, p.expected, c.id);
-                if (now > .7 && before <= .7) news.add(c, "BOARD", "The board is losing patience", "They expected " + SeasonService.ordinal(p.expected) + " place. You are " + SeasonService.ordinal(p.position) + ".", null, "board:" + c.today);
-                else if (now > .55 && before <= .55) news.add(c, "BOARD", "The board is concerned", "Results are below what they expect: around " + SeasonService.ordinal(p.expected) + " place.", null, "board:" + c.today);
-                else if (now < .25 && before >= .25) news.add(c, "BOARD", "The board is delighted", "You are ahead of expectations.", null, "board:" + c.today);
-                continue;
-            }
+            if (c.human(p.club)) { c.as(p.club, () -> judge(c, p, danger)); continue; }
             Boss b = all.get(p.club);
             if (b == null) continue;
             double now = Math.clamp(Board.pressure(b.pressure, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger) + .12 * (.55 - p.standing), 0, 1);
@@ -171,6 +168,14 @@ public class ManagerService {
             db.update("update manager set pressure = ? where id = ?", now, b.id);
             if (c.today.getMonthValue() != 6 && r.nextDouble() < Board.dismissal(now, p.played, (int) ChronoUnit.WEEKS.between(b.since, c.today), p.id.patience())) leave(c, b, "DISMISSED", "They were " + SeasonService.ordinal(p.position) + "; the club expected around " + SeasonService.ordinal(p.expected) + " place.", r, 1.2);
         }
+    }
+
+    private void judge(Career c, Place p, boolean danger) {
+        double before = db.queryForObject("select board_pressure from seat where id = ?", Double.class, c.seat), now = Math.clamp(Board.pressure(before, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger) + .12 * (.55 - p.standing), 0, 1);
+        db.update("update seat set board_pressure = ?, season_target = ? where id = ?", now, p.expected, c.seat);
+        if (now > .7 && before <= .7) news.add(c, "BOARD", "The board is losing patience", "They expected " + SeasonService.ordinal(p.expected) + " place. You are " + SeasonService.ordinal(p.position) + ".", null, "board:" + c.today);
+        else if (now > .55 && before <= .55) news.add(c, "BOARD", "The board is concerned", "Results are below what they expect: around " + SeasonService.ordinal(p.expected) + " place.", null, "board:" + c.today);
+        else if (now < .25 && before >= .25) news.add(c, "BOARD", "The board is delighted", "You are ahead of expectations.", null, "board:" + c.today);
     }
 
     private String club(long id) { return db.queryForObject("select name from club where id = ?", String.class, id); }
@@ -271,17 +276,19 @@ public class ManagerService {
         to.entrySet().stream().max(Map.Entry.comparingByValue()).filter(e -> e.getValue() >= 3).ifPresent(e -> news.add(c, "TREND", e.getKey().label + " is spreading", e.getValue() + " more managers want to play this way after its success last season.", null, "trend:" + (c.seasonYear - 1)));
         db.update("update manager set pressure = 0.35 where career_id = ?", c.id);
         db.batchUpdate("update manager set pressure = ? where id = ? and club_id is not null and since < ?", verdicts.entrySet().stream().map(e -> new Object[]{e.getValue(), e.getKey(), c.today}).toList());
-        End mine = ends.get(c.clubId);
-        if (mine != null) {
-            var me = db.queryForMap("select season_target, coalesce(club_since, created_at::date) since from career where id = ?", c.id);
-            var id = identity(c, c.clubId);
-            // Judged by the target the board named during the season.
-            int target = me.get("season_target") == null ? Board.expected(rank.get(c.clubId), mine.clubs, id.ambition()) : ((Number) me.get("season_target")).intValue();
-            boolean longEnough = ((java.sql.Date) me.get("since")).toLocalDate().isBefore(c.today.minusDays(180));
-            double verdict = longEnough ? Board.verdict(mine.position, target, mine.clubs, id.patience()) : .35;
-            news.add(c, "BOARD", verdict > .52 ? "The board is disappointed with the season" : verdict < .25 ? "The board praises the season" : "The board has reviewed the season", "They expected around " + SeasonService.ordinal(target) + " place. The team finished " + SeasonService.ordinal(mine.position) + "." + (verdict > .52 ? " They expect a better start next season." : ""), null, "board:" + c.today);
-            db.update("update career set manager_reputation = greatest(45, least(92, coalesce(manager_reputation, 65) + ?)), board_pressure = ? where id = ?", Board.season(mine.position, target, mine.clubs, mine.trophy, mine.up, mine.down), verdict, c.id);
-        }
+        c.each(() -> {
+            End mine = ends.get(c.clubId);
+            if (mine != null) {
+                var me = db.queryForMap("select season_target, coalesce(club_since, date '2000-01-01') since from seat where id = ?", c.seat);
+                var id = identity(c, c.clubId);
+                // Judged by the target the board named during the season.
+                int target = me.get("season_target") == null ? Board.expected(rank.get(c.clubId), mine.clubs, id.ambition()) : ((Number) me.get("season_target")).intValue();
+                boolean longEnough = ((java.sql.Date) me.get("since")).toLocalDate().isBefore(c.today.minusDays(180));
+                double verdict = longEnough ? Board.verdict(mine.position, target, mine.clubs, id.patience()) : .35;
+                news.add(c, "BOARD", verdict > .52 ? "The board is disappointed with the season" : verdict < .25 ? "The board praises the season" : "The board has reviewed the season", "They expected around " + SeasonService.ordinal(target) + " place. The team finished " + SeasonService.ordinal(mine.position) + "." + (verdict > .52 ? " They expect a better start next season." : ""), null, "board:" + c.today);
+                db.update("update seat set manager_reputation = greatest(45, least(92, coalesce(manager_reputation, 65) + ?)), board_pressure = ? where id = ?", Board.season(mine.position, target, mine.clubs, mine.trophy, mine.up, mine.down), verdict, c.seat);
+            }
+        });
     }
 
     // ------------------------------------------------------------------ screens
@@ -303,7 +310,7 @@ public class ManagerService {
 
     public MyJob job(Career c) {
         begin(c);
-        var m = db.queryForMap("select manager_reputation, board_pressure, coalesce(club_since, created_at::date) since from career where id = ?", c.id);
+        var m = db.queryForMap("select manager_reputation, board_pressure, coalesce(club_since, date '2000-01-01') since from seat where id = ?", c.seat);
         Place p = table(c).stream().filter(x -> x.club == c.clubId).findFirst().orElseThrow();
         return new MyJob(((Number) m.get("manager_reputation")).doubleValue(), mood(((Number) m.get("board_pressure")).doubleValue()), p.expected, p.position, p.id, ((java.sql.Date) m.get("since")).toLocalDate(), sql.rows("""
                 select g.id manager_id, g.name manager, k.name club, count(*) matches, sum((x.mine > x.theirs)::int) wins, sum((x.mine = x.theirs)::int) draws, sum((x.mine < x.theirs)::int) losses
@@ -313,11 +320,23 @@ public class ManagerService {
                 where g.career_id = ? group by g.id, k.name having count(*) >= 2 order by count(*) desc, abs(sum((x.mine > x.theirs)::int) - sum((x.mine < x.theirs)::int)) limit 5""", c.clubId, c.clubId, m.get("since"), c.clubId, c.clubId, c.id));
     }
 
+    /** The AI manager makes room for a human who joins the career. */
+    void makeRoom(Career c, long club) {
+        db.update("delete from vacancy where career_id = ? and club_id = ?", c.id, club);
+        for (Boss b : bosses(c, "club_id = ?", club)) {
+            db.update("insert into manager_history (career_id, manager_id, club_id, since, until, reason, note) values (?,?,?,?,?,'MOVED','Made room for a new manager.')", c.id, b.id, club, b.since, c.today);
+            db.update("update manager set club_id = null, contract_until = null, since = ?, pressure = 0.35 where id = ?", c.today, b.id);
+        }
+        db.update("update deal set stage = 'COLLAPSED', reason = 'The manager left.', changed = ? where career_id = ? and (buyer = ? or seller = ?) and stage not in ('COMPLETED', 'COLLAPSED')", c.today, c.id, club, club);
+        db.update("update seat set manager_reputation = (select reputation - 4 from club where id = seat.club_id), club_since = ? where id = ?", c.today, c.seat);
+        db.update("update club_state set philosophy = ?, manager_standing = 0.55 where career_id = ? and club_id = ?", c.style, c.id, club);
+    }
+
     public Board.Identity identityOf(Career c, long club) { return identity(c, club); }
 
     public List<Map<String, Object>> trends(Career c) { return sql.rows("select season_year, philosophy, managers, success from tactical_trend where career_id = ? order by season_year desc, success desc", c.id); }
 
-    public List<Map<String, Object>> vacancies(Career c) { return sql.rows("select v.club_id, k.name club, k.reputation, v.since, v.fill_on, v.offered, v.asked from vacancy v join club k on k.id = v.club_id where v.career_id = ? order by k.reputation desc", c.id); }
+    public List<Map<String, Object>> vacancies(Career c) { return sql.rows("select v.club_id, k.name club, k.reputation, v.since, v.fill_on, v.offered and v.seat_id = ? offered, v.asked from vacancy v join club k on k.id = v.club_id where v.career_id = ? order by k.reputation desc", c.seat, c.id); }
 
     public record Reply(boolean offered, String reason) {}
 
@@ -325,10 +344,10 @@ public class ManagerService {
     public Reply apply(Career c, long club) {
         var v = db.queryForList("select asked from vacancy where career_id = ? and club_id = ?", Boolean.class, c.id, club).stream().findFirst().orElseThrow(() -> ApiException.notFound("Vacancy"));
         if (v) throw ApiException.conflict("You have already applied there");
-        db.update("update vacancy set asked = true where career_id = ? and club_id = ?", c.id, club);
-        double mine = db.queryForObject("select manager_reputation from career where id = ?", Double.class, c.id), rep = reputation(club);
+        db.update("update vacancy set asked = true, seat_id = ? where career_id = ? and club_id = ?", c.seat, c.id, club);
+        double mine = db.queryForObject("select manager_reputation from seat where id = ?", Double.class, c.seat), rep = reputation(club);
         if (mine < rep - 6) return new Reply(false, "The club is looking for a more experienced manager.");
-        if (db.queryForObject("select board_pressure from career where id = ?", Double.class, c.id) > .7) return new Reply(false, "Your recent results have put them off.");
+        if (db.queryForObject("select board_pressure from seat where id = ?", Double.class, c.seat) > .7) return new Reply(false, "Your recent results have put them off.");
         db.update("update vacancy set offered = true, fill_on = ? where career_id = ? and club_id = ?", c.today.plusDays(7), c.id, club);
         return new Reply(true, "The job is yours if you want it. They expect an answer within a week.");
     }
@@ -336,19 +355,19 @@ public class ManagerService {
     /** The user moves to another club. The old one looks for a successor like any other. */
     @Transactional
     public void accept(Career c, long club) {
-        if (db.queryForObject("select count(*) from vacancy where career_id = ? and club_id = ? and offered", Integer.class, c.id, club) == 0) throw ApiException.conflict("This club has not offered you the job");
+        if (db.queryForObject("select count(*) from vacancy where career_id = ? and club_id = ? and offered and seat_id = ?", Integer.class, c.id, club, c.seat) == 0) throw ApiException.conflict("This club has not offered you the job");
         if (db.queryForObject("select count(*) from live_match where career_id = ?", Integer.class, c.id) > 0) throw ApiException.conflict("Finish the match in progress first");
         long old = c.clubId;
-        db.update("insert into manager_history (career_id, club_id, since, until, reason) values (?,?,(select coalesce(club_since, ?) from career where id = ?),?,'MOVED')", c.id, old, c.today, c.id, c.today);
+        db.update("insert into manager_history (career_id, club_id, since, until, reason) values (?,?,(select coalesce(club_since, ?) from seat where id = ?),?,'MOVED')", c.id, old, c.today, c.seat, c.today);
         // Talks led by the user end with the job.
         db.update("update deal set stage = 'COLLAPSED', reason = 'The manager left.', changed = ? where career_id = ? and (buyer = ? or seller = ?) and stage not in ('COMPLETED', 'COLLAPSED')", c.today, c.id, old, old);
-        db.update("delete from set_piece_plan where career_id = ?", c.id);
-        db.update("delete from training_choice where career_id = ? and day >= ?", c.id, c.today);
-        db.update("delete from match_plan where career_id = ? and fixture_id in (select id from fixture where status = 'SCHEDULED')", c.id);
+        db.update("delete from set_piece_plan where seat_id = ?", c.seat);
+        db.update("delete from training_choice where seat_id = ? and day >= ?", c.seat, c.today);
+        db.update("delete from match_plan where seat_id = ? and fixture_id in (select id from fixture where status = 'SCHEDULED')", c.seat);
         db.update("update career_player set mind = '{}' where career_id = ? and club_id in (?, ?)", c.id, old, club);
         db.update("delete from vacancy where career_id = ? and club_id = ?", c.id, club);
-        c.clubId = club;
-        db.update("update career set club_id = ?, club_since = ?, board_pressure = 0.35, season_target = null, own_registration = false, upheaval = 0, bonding = 0, preparation = 0 where id = ?", club, c.today, c.id);
+        db.update("update seat set club_id = ?, club_since = ?, board_pressure = 0.35, season_target = null, own_registration = false, upheaval = 0, bonding = 0, preparation = 0 where id = ?", club, c.today, c.seat);
+        seats.look(c);
         db.update("update club_state set philosophy = ?, manager_standing = 0.55 where career_id = ? and club_id = ?", c.style, c.id, club);
         vacant(c, old, new SplittableRandom(c.seed + c.today.toEpochDay()));
         Tactic t = appointments.install(c, .5);

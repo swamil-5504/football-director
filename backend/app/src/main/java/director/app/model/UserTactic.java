@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 @Entity
 public class UserTactic {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) public Long id;
-    public Long careerId;
+    public Long careerId, seatId;
     public String name;
     public boolean active;
     @JdbcTypeCode(SqlTypes.JSON) public String tactic;

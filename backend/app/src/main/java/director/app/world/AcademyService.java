@@ -43,14 +43,15 @@ public class AcademyService {
     }
 
     private Map<Long, Club> clubs(Career c) {
-        double mine = staff.staff(c).coaches().stream().mapToDouble(Coach::youth).max().orElse(.1);
+        Map<Long, Double> mine = new HashMap<>();
+        c.each(() -> mine.put(c.clubId, staff.staff(c).coaches().stream().mapToDouble(Coach::youth).max().orElse(.1)));
         Map<Long, Club> m = new LinkedHashMap<>();
         db.query("select k.id, k.name, k.country, k.reputation, w.academy, w.academy_ready, w.identity::text identity from club_state w join club k on k.id = w.club_id where w.career_id = ? order by k.id", rs -> {
             double standing = Staff.usual(rs.getDouble("reputation"));
             var id = rs.getString("identity") == null ? null : json.read(rs.getString("identity"), Board.Identity.class);
             // The first look at an academy: the club's standing and how much it cares.
             double built = rs.getObject("academy") != null ? rs.getDouble("academy") : Math.clamp(.10 + .45 * standing + .40 * (id == null ? .5 : id.youth()), .1, .95);
-            m.put(rs.getLong("id"), new Club(rs.getLong("id"), rs.getString("name"), rs.getString("country"), standing, built, rs.getObject("academy_ready", LocalDate.class), rs.getLong("id") == c.clubId ? mine : standing, id));
+            m.put(rs.getLong("id"), new Club(rs.getLong("id"), rs.getString("name"), rs.getString("country"), standing, built, rs.getObject("academy_ready", LocalDate.class), mine.getOrDefault(rs.getLong("id"), standing), id));
         }, c.id);
         return m;
     }
@@ -73,7 +74,19 @@ public class AcademyService {
         var r = new SplittableRandom(c.seed * 1_213 + 5);
         List<Object[]> rows = new ArrayList<>();
         Set<String> used = names(c);
-        for (Club k : clubs.values()) for (int age = 16; age <= 18; age++) group(c, k, age, k.id == c.clubId ? 4 : 1, r, used, rows);
+        for (Club k : clubs.values()) for (int age = 16; age <= 18; age++) group(c, k, age, c.human(k.id) ? 4 : 1, r, used, rows);
+        insert(rows);
+    }
+
+    /** A club that gets a human manager follows more of its young players by name. */
+    void widen(Career c) {
+        begin(c);
+        if (young(c, "club_id = ?", c.clubId).size() >= 9) return;
+        List<Object[]> rows = new ArrayList<>();
+        var r = new SplittableRandom(c.seed * 1_213 + c.clubId);
+        Set<String> used = names(c);
+        Club k = clubs(c).get(c.clubId);
+        for (int age = 16; age <= 18; age++) group(c, k, age, 3, r, used, rows);
         insert(rows);
     }
 
@@ -82,7 +95,7 @@ public class AcademyService {
     /** At other clubs only the most promising of a group are followed by name. */
     private void group(Career c, Club k, int age, int keep, SplittableRandom r, Set<String> used, List<Object[]> rows) {
         List<Academy.Talent> l = new ArrayList<>();
-        for (int i = 0; i < (k.id == c.clubId ? keep : keep * 3 + 1); i++) l.add(Academy.talent(k.quality(), age, r));
+        for (int i = 0; i < (c.human(k.id) ? keep : keep * 3 + 1); i++) l.add(Academy.talent(k.quality(), age, r));
         l.stream().sorted(Comparator.comparingDouble(t -> -t.potential())).limit(keep).forEach(t -> rows.add(new Object[]{c.id, k.id, Names.next(k.country, r, used), k.country, c.today.minusYears(age).minusDays(r.nextInt(300)), t.position().name(), t.foot(), t.height(), json.write(t.attributes()), t.ability(), t.potential(), c.today}));
     }
 
@@ -95,14 +108,16 @@ public class AcademyService {
         if (c.today.getDayOfMonth() == 1) develop(c);
         db.query("select club_id from club_state where career_id = ? and academy_ready <= ?", (rs, i) -> rs.getLong(1), c.id, c.today).forEach(k -> {
             db.update("update club_state set academy = least(0.98, academy + 0.12), academy_ready = null where career_id = ? and club_id = ?", c.id, k);
-            if (k == c.clubId) news.add(c, "ACADEMY", "The new academy buildings are open", "Future groups will be stronger and young players learn faster.", null, "academy:" + k + ":" + c.today);
+            news.to(c, k, "ACADEMY", "The new academy buildings are open", "Future groups will be stronger and young players learn faster.", null, "academy:" + k + ":" + c.today);
         });
         if (now.equals(FAREWELL)) farewell(c);
         if (now.equals(INTAKE)) intake(c);
         // Whoever turns eighteen without a contract leaves in summer. Say so in time.
         if (now.equals(MonthDay.of(4, 20))) {
-            if (db.queryForObject("select academy_assistant from career where id = ?", Boolean.class, c.id)) assist(c);
-            for (Young y : young(c, "club_id = ? and contract_until is null", c.clubId)) if (y.age(summer(c)) >= 18) news.add(c, "ACADEMY", y.name + " has no contract", "The young player leaves on 30 June unless you offer one.", null, "prospect:" + y.id);
+            c.each(() -> {
+                if (db.queryForObject("select academy_assistant from seat where id = ?", Boolean.class, c.seat)) assist(c);
+                for (Young y : young(c, "club_id = ? and contract_until is null", c.clubId)) if (y.age(summer(c)) >= 18) news.add(c, "ACADEMY", y.name + " has no contract", "The young player leaves on 30 June unless you offer one.", null, "prospect:" + y.id);
+            });
         }
     }
 
@@ -113,11 +128,13 @@ public class AcademyService {
         List<Object[]> rows = new ArrayList<>();
         Set<String> used = names(c);
         var clubs = clubs(c);
-        for (Club k : clubs.values()) for (int i = 0, n = k.id == c.clubId ? 6 + r.nextInt(3) : 2; i < n; i++) group(c, k, 15 + r.nextInt(2), 1, r, used, rows);
+        for (Club k : clubs.values()) for (int i = 0, n = c.human(k.id) ? 6 + r.nextInt(3) : 2; i < n; i++) group(c, k, 15 + r.nextInt(2), 1, r, used, rows);
         insert(rows);
-        Club mine = clubs.get(c.clubId);
-        var mineNow = young(c, "club_id = ? and since = ?", c.clubId, c.today);
-        mineNow.stream().max(Comparator.comparingDouble(y -> judged(c, y, mine))).ifPresent(best -> news.add(c, "ACADEMY", mineNow.size() + " young players join your academy", "The coaches like " + best.name + " (" + best.position + ") most.", null, "prospect:" + best.id));
+        c.each(() -> {
+            Club mine = clubs.get(c.clubId);
+            var mineNow = young(c, "club_id = ? and since = ?", c.clubId, c.today);
+            mineNow.stream().max(Comparator.comparingDouble(y -> judged(c, y, mine))).ifPresent(best -> news.add(c, "ACADEMY", mineNow.size() + " young players join your academy", "The coaches like " + best.name + " (" + best.position + ") most.", null, "prospect:" + best.id));
+        });
     }
 
     /** The same training as everyone else's, with coaching that depends on the academy. */
@@ -165,7 +182,7 @@ public class AcademyService {
         Map<Long, Integer> sizes = new HashMap<>();
         db.query("select club_id, count(*) from career_player where career_id = ? and club_id is not null group by 1", rs -> { sizes.put(rs.getLong(1), rs.getInt(2)); }, c.id);
         var r = new SplittableRandom(c.seed * 3_301 + c.seasonYear);
-        for (Young y : young(c, "club_id <> ?", c.clubId).stream().sorted(Comparator.comparingDouble((Young y) -> -y.potential).thenComparingLong(Young::id)).toList()) {
+        for (Young y : young(c, "club_id <> all(?)", (Object) c.humans()).stream().sorted(Comparator.comparingDouble((Young y) -> -y.potential).thenComparingLong(Young::id)).toList()) {
             int age = y.age(c.today);
             if (age < 17) continue;
             if (sizes.getOrDefault(y.club, 0) < 29 && Academy.readyForFirstTeam(y.ability, y.potential, age, levels.getOrDefault(y.club, 70.0))) {
@@ -174,16 +191,18 @@ public class AcademyService {
                 if (y.potential >= 84) news.add(c, "YOUTH", y.name + " joins the first team of " + clubs.get(y.club).name, "The " + age + "-year-old comes from their own academy.", null, "player:" + id);
             } else if (age >= 20) db.update("delete from prospect where id = ?", y.id);
         }
-        for (Young y : young(c, "club_id = ?", c.clubId)) {
-            boolean signed = y.until != null && y.until.isAfter(c.today);
-            if (signed || y.until == null && y.age(c.today) < 18) continue;
-            // Good young players do not stay without a club for long.
-            var next = y.potential < 66 ? Optional.<Club>empty() : clubs.values().stream().filter(k -> k.id != c.clubId && k.country.equals(clubs.get(c.clubId).country) && levels.getOrDefault(k.id, 70.0) < y.potential + 4).max(Comparator.comparingDouble(k -> k.standing + .2 * k.facilities));
-            next.ifPresentOrElse(k -> db.update("update prospect set club_id = ?, wage = 0, contract_until = null, since = ? where id = ?", k.id, c.today, y.id), () -> db.update("delete from prospect where id = ?", y.id));
-            news.add(c, "ACADEMY", y.name + " leaves your academy", next.map(k -> "The young player joins " + k.name + ".").orElse("There was no contract for the coming season."), null, "prospect:" + y.id);
-        }
+        c.each(() -> {
+            for (Young y : young(c, "club_id = ?", c.clubId)) {
+                boolean signed = y.until != null && y.until.isAfter(c.today);
+                if (signed || y.until == null && y.age(c.today) < 18) continue;
+                // Good young players do not stay without a club for long.
+                var next = y.potential < 66 ? Optional.<Club>empty() : clubs.values().stream().filter(k -> !c.human(k.id) && k.country.equals(clubs.get(c.clubId).country) && levels.getOrDefault(k.id, 70.0) < y.potential + 4).max(Comparator.comparingDouble(k -> k.standing + .2 * k.facilities));
+                next.ifPresentOrElse(k -> db.update("update prospect set club_id = ?, wage = 0, contract_until = null, since = ? where id = ?", k.id, c.today, y.id), () -> db.update("delete from prospect where id = ?", y.id));
+                news.add(c, "ACADEMY", y.name + " leaves your academy", next.map(k -> "The young player joins " + k.name + ".").orElse("There was no contract for the coming season."), null, "prospect:" + y.id);
+            }
+        });
         // Clubs with money and a taste for youth extend their academies now and then.
-        for (Club k : clubs.values()) if (k.id != c.clubId && k.ready == null && k.facilities < .9 && k.identity != null && r.nextDouble() < .25 * k.identity.youth()) {
+        for (Club k : clubs.values()) if (!c.human(k.id) && k.ready == null && k.facilities < .9 && k.identity != null && r.nextDouble() < .25 * k.identity.youth()) {
             long cost = cost(c, k);
             if (balance(c, k.id) > 4 * cost) build(c, k.id, cost);
         }
@@ -207,7 +226,8 @@ public class AcademyService {
             n[0]--;
             if (keeper) n[1]--;
             db.update("update career_player set retiring = true where career_id = ? and player_id = ?", c.id, id);
-            if (club == c.clubId || rs.getDouble("ability") >= 82) news.add(c, "RETIREMENT", rs.getString("name") + " will retire in the summer", "The " + Period.between(rs.getObject("dob", LocalDate.class), c.today).getYears() + "-year-old of " + rs.getString("club") + " has announced it.", null, "player:" + id);
+            if (rs.getDouble("ability") >= 82) news.add(c, "RETIREMENT", rs.getString("name") + " will retire in the summer", "The " + Period.between(rs.getObject("dob", LocalDate.class), c.today).getYears() + "-year-old of " + rs.getString("club") + " has announced it.", null, "player:" + id);
+            else news.to(c, club, "RETIREMENT", rs.getString("name") + " will retire in the summer", "The " + Period.between(rs.getObject("dob", LocalDate.class), c.today).getYears() + "-year-old of " + rs.getString("club") + " has announced it.", null, "player:" + id);
         }, c.id, summer.minusYears(33));
     }
 
@@ -218,8 +238,10 @@ public class AcademyService {
         }, c.id, c.today.minusDays(20));
         Long[] ids = done.toArray(new Long[0]);
         db.update("update deal set stage = 'COLLAPSED', reason = 'The player has retired.', changed = ? where career_id = ? and player_id = any(?) and stage not in ('COMPLETED', 'COLLAPSED')", c.today, c.id, ids);
-        for (var row : db.queryForList("select x.player_id, p.name, (select count(*) from player_match m join competition_season s on s.id = m.season_id where s.career_id = x.career_id and m.player_id = x.player_id and m.club_id = x.club_id) apps from career_player x join player p on p.id = x.player_id where x.career_id = ? and x.club_id = ? and x.player_id = any(?)", c.id, c.clubId, ids))
-            news.add(c, "RETIREMENT", row.get("name") + " ends the career", "There were " + row.get("apps") + " matches for your club under you.", null, "player:" + row.get("player_id"));
+        c.each(() -> {
+            for (var row : db.queryForList("select x.player_id, p.name, (select count(*) from player_match m join competition_season s on s.id = m.season_id where s.career_id = x.career_id and m.player_id = x.player_id and m.club_id = x.club_id) apps from career_player x join player p on p.id = x.player_id where x.career_id = ? and x.club_id = ? and x.player_id = any(?)", c.id, c.clubId, ids))
+                news.add(c, "RETIREMENT", row.get("name") + " ends the career", "There were " + row.get("apps") + " matches for your club under you.", null, "player:" + row.get("player_id"));
+        });
         db.update("update career_player set retired = true, club_id = null, parent_id = null, shirt = null, listed = 'NO', registered = false, mind = '{}', terms = '{}', sell_on = 0, sell_on_club = null where career_id = ? and player_id = any(?)", c.id, ids);
     }
 
@@ -248,7 +270,7 @@ public class AcademyService {
         Club k = clubs(c).get(c.clubId);
         double level = levels(c).getOrDefault(c.clubId, 70.0);
         LocalDate next = c.today.withMonth(3).withDayOfMonth(15);
-        return new View(k.facilities, Math.clamp(.30 + .45 * k.standing, .1, .95), k.coaching, k.facilities >= .95 || k.ready != null ? null : cost(c, k), k.ready, next.isAfter(c.today) ? next : next.plusYears(1), db.queryForObject("select academy_assistant from career where id = ?", Boolean.class, c.id),
+        return new View(k.facilities, Math.clamp(.30 + .45 * k.standing, .1, .95), k.coaching, k.facilities >= .95 || k.ready != null ? null : cost(c, k), k.ready, next.isAfter(c.today) ? next : next.plusYears(1), db.queryForObject("select academy_assistant from seat where id = ?", Boolean.class, c.seat),
                 young(c, "club_id = ?", c.clubId).stream().map(y -> {
                     double judged = judged(c, y, k);
                     LocalDate free = y.dob.plusYears(18).minusDays(1), latest = summer(c).minusDays(1), end = LocalDate.of(free.getYear() + (free.getMonthValue() > 6 ? 1 : 0), 6, 30);
@@ -322,5 +344,5 @@ public class AcademyService {
     }
 
     @Transactional
-    public View assistant(Career c, boolean on) { db.update("update career set academy_assistant = ? where id = ?", on, c.id); return view(c); }
+    public View assistant(Career c, boolean on) { db.update("update seat set academy_assistant = ? where id = ?", on, c.seat); return view(c); }
 }

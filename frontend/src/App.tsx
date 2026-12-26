@@ -7,7 +7,9 @@ import { Competitions } from '@/pages/Competitions'
 import { Credits } from '@/pages/Credits'
 import { DressingRoom } from '@/pages/DressingRoom'
 import { Fixtures } from '@/pages/Fixtures'
+import { Friends } from '@/pages/Friends'
 import { Home } from '@/pages/Home'
+import { Join } from '@/pages/Join'
 import { NewCareer } from '@/pages/NewCareer'
 import { Player } from '@/pages/Player'
 import { Preview } from '@/pages/Preview'
@@ -34,6 +36,8 @@ export function App() {
       <Routes>
         <Route path="/" element={<Start />} />
         <Route path="/new" element={<NewCareer />} />
+        <Route path="/friends" element={<NewCareer friends />} />
+        <Route path="/join" element={<Join />} />
         <Route path="/career/:careerId" element={<Shell />}>
           <Route index element={<Home />} />
           <Route path="squad" element={<Squad />} />
@@ -55,6 +59,7 @@ export function App() {
           <Route path="data" element={<DataHub />} />
           <Route path="club/:clubId" element={<ClubPage />} />
           <Route path="player/:playerId" element={<Player />} />
+          <Route path="friends" element={<Friends />} />
           <Route path="credits" element={<Credits />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

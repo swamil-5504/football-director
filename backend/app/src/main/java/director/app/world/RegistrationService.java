@@ -56,10 +56,10 @@ public class RegistrationService {
     void submit(Career c, Collection<Long> clubs) {
         if (clubs.isEmpty()) return;
         var leagues = leagues(c);
-        boolean own = db.queryForObject("select own_registration from career where id = ?", Boolean.class, c.id);
+        Set<Long> own = new HashSet<>(db.queryForList("select club_id from seat where career_id = ? and own_registration", Long.class, c.id));
         List<Object[]> rows = new ArrayList<>();
         for (var e : people(c, leagues, clubs).entrySet()) {
-            if (!leagues.containsKey(e.getKey()) || own && e.getKey() == (long) c.clubId) continue;
+            if (!leagues.containsKey(e.getKey()) || own.contains(e.getKey())) continue;
             Set<Long> in = new HashSet<>();
             Registration.best(leagues.get(e.getKey()).rules, e.getValue()).forEach(p -> in.add(p.id()));
             for (Person p : e.getValue()) rows.add(new Object[]{in.contains(p.id()), c.id, p.id(), in.contains(p.id())});
@@ -77,7 +77,7 @@ public class RegistrationService {
         Rules r = leagues.get(c.clubId).rules;
         Set<Long> in = new HashSet<>(db.queryForList("select player_id from career_player where career_id = ? and club_id = ? and registered", Long.class, c.id, c.clubId));
         var all = people(c, leagues, List.of(c.clubId)).get(c.clubId);
-        return new View(r, db.queryForObject("select own_registration from career where id = ?", Boolean.class, c.id), r.daysLeft(c.today), all.stream().map(p -> new Entry(p.id(), p.name(), p.age(), p.homegrown(), p.national(), r.squad() > 0 && (r.exemptAge() == 0 || p.age() > r.exemptAge()), in.contains(p.id()))).toList(),
+        return new View(r, db.queryForObject("select own_registration from seat where id = ?", Boolean.class, c.seat), r.daysLeft(c.today), all.stream().map(p -> new Entry(p.id(), p.name(), p.age(), p.homegrown(), p.national(), r.squad() > 0 && (r.exemptAge() == 0 || p.age() > r.exemptAge()), in.contains(p.id()))).toList(),
                 Registration.problems(r, all.stream().filter(p -> in.contains(p.id())).toList()));
     }
 
@@ -88,7 +88,7 @@ public class RegistrationService {
         Rules r = leagues.get(c.clubId).rules;
         if (!r.open(c.today)) throw ApiException.conflict("The list can only change while the transfer window is open");
         if (players == null) {
-            db.update("update career set own_registration = false where id = ?", c.id);
+            db.update("update seat set own_registration = false where id = ?", c.seat);
             submit(c, List.of(c.clubId));
             return view(c);
         }
@@ -101,7 +101,7 @@ public class RegistrationService {
         if (!wrong.isEmpty()) throw ApiException.invalid(String.join(". ", wrong));
         if (list.size() < 14) throw ApiException.invalid("Register at least 14 players");
         db.update("update career_player set registered = player_id = any(?) where career_id = ? and club_id = ?", players.toArray(new Long[0]), c.id, c.clubId);
-        db.update("update career set own_registration = true where id = ?", c.id);
+        db.update("update seat set own_registration = true where id = ?", c.seat);
         return view(c);
     }
 }

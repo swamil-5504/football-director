@@ -55,7 +55,7 @@ public class CareerController {
     @GetMapping("/clubs")
     public List<Map<String, Object>> clubs() {
         return sql.rows("""
-                select c.id, c.name, c.code, c.country, c.stadium, c.capacity, c.founded, c.primary_color, c.secondary_color, c.reputation, k.name league, k.tier,
+                select c.id, c.name, c.code, c.country, c.stadium, c.capacity, c.founded, c.primary_color, c.secondary_color, c.reputation, k.id league_id, k.name league, k.tier,
                     count(p.id) players, count(p.id) filter (where p.source = 'GENERATED') generated,
                     rank() over (partition by k.id order by c.reputation desc) as league_rank
                 from club c join initial_entry e on e.club_id = c.id join competition k on k.id = e.competition_id and k.type = 'LEAGUE' join player p on p.club_id = c.id
@@ -63,20 +63,20 @@ public class CareerController {
                 group by c.id, k.id order by k.country, k.tier, c.name""");
     }
 
-    public record NewCareer(@Size(max = 60) String name, @NotBlank @Size(max = 60) String manager, @NotBlank @Size(max = 60) String nationality, @NotBlank String style, @NotNull Long clubId, Long seed) {}
+    public record NewCareer(@Size(max = 60) String name, @NotBlank @Size(max = 60) String manager, @NotBlank @Size(max = 60) String nationality, @NotBlank String style, @NotNull Long clubId, Long seed, Integer places, Integer league) {}
 
     @GetMapping("/careers")
     public List<Map<String, Object>> list() {
-        return sql.rows("select k.id, k.name, k.manager_name, k.today, k.season_year, k.played_at, c.name club, c.code, c.primary_color, c.secondary_color from career k join club c on c.id = k.club_id order by k.played_at desc");
+        return sql.rows("select k.id, k.name, k.places, e.manager_name, k.today, k.season_year, k.played_at, c.name club, c.code, c.primary_color, c.secondary_color from career k join seat e on e.career_id = k.id and (e.id = ? or ?::bigint is null and e.host) join club c on c.id = e.club_id order by k.played_at desc", Seats.asking(), Seats.asking());
     }
 
     @PostMapping("/careers")
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Object> create(@Valid @RequestBody NewCareer n) { return get(careers.create(n.name, n.manager, n.nationality, n.style, n.clubId, n.seed).id); }
+    public Map<String, Object> create(@Valid @RequestBody NewCareer n) { return get(careers.create(n.name, n.manager, n.nationality, n.style, n.clubId, n.seed, n.places == null ? 1 : n.places, n.league).id); }
 
     @GetMapping("/careers/{id}")
     public Map<String, Object> get(@PathVariable long id) {
-        Map<String, Object> m = sql.one("Career", "select k.id, k.name, k.manager_name, k.manager_nationality, k.style, k.today, k.season_year, k.club_id, c.name club, c.code, c.primary_color, c.secondary_color, c.stadium from career k join club c on c.id = k.club_id where k.id = ?", id);
+        Map<String, Object> m = sql.one("Career", "select k.id, k.name, k.places, e.manager_name, e.manager_nationality, e.style, k.today, k.season_year, e.club_id, c.name club, c.code, c.primary_color, c.secondary_color, c.stadium from career k join seat e on e.career_id = k.id join club c on c.id = e.club_id where k.id = ? and e.id = ?", id, careers.get(id).seat);
         m.put("seasonLabel", SeasonService.label((Integer) m.get("seasonYear")));
         m.put("liveFixture", live.find(id).map(l -> l.match().fixture().id()).orElse(null));
         // The match that blocks the calendar, if any.
@@ -113,9 +113,9 @@ public class CareerController {
         String mine = FIXTURES + " where s.career_id = ? and (f.home_id = ? or f.away_id = ?) ";
         m.put("upcoming", sql.rows(mine + "and f.status in ('SCHEDULED', 'POSTPONED') order by f.match_date limit 6", id, c.clubId, c.clubId));
         m.put("recent", sql.rows(mine + "and f.status = 'COMPLETED' order by f.match_date desc limit 6", id, c.clubId, c.clubId));
-        m.put("standing", sql.rows("select t.*, k.name competition, (select count(*) from league_standing x where x.season_id = t.season_id) clubs from league_standing t join competition_season s on s.id = t.season_id join competition k on k.id = s.competition_id where k.type = 'LEAGUE' and s.career_id = ? and s.season_year = ? and t.club_id = ?", id, c.seasonYear, c.clubId).stream().findFirst().orElse(null));
-        m.put("table", sql.rows("select t.position, t.club_id, t.played, t.goal_difference, t.official_points, t.form, k.name, k.code, k.primary_color, k.secondary_color from league_standing t join club k on k.id = t.club_id where t.season_id = (select t2.season_id from league_standing t2 join competition_season s on s.id = t2.season_id join competition q on q.id = s.competition_id where q.type = 'LEAGUE' and s.career_id = ? and s.season_year = ? and t2.club_id = ?) order by t.position, k.name", id, c.seasonYear, c.clubId));
-        m.put("news", sql.rows("select n.id, n.news_date, n.kind, n.title, n.body, n.fixture_id, n.source, j.name journalist, j.publication from news n left join journalist j on j.id = n.journalist_id where n.career_id = ? order by n.id desc limit 40", id));
+        m.put("standing", sql.rows("select t.*, k.name competition, (select count(*) from league_standing x where x.season_id = t.season_id) clubs from league_standing t join competition_season s on s.id = t.season_id join competition k on k.id = s.competition_id and k.type = 'LEAGUE' where s.career_id = ? and s.season_year = ? and t.club_id = ?", id, c.seasonYear, c.clubId).stream().findFirst().orElse(null));
+        m.put("table", sql.rows("select t.position, t.club_id, t.played, t.goal_difference, t.official_points, t.form, k.name, k.code, k.primary_color, k.secondary_color from league_standing t join club k on k.id = t.club_id where t.season_id = (select t2.season_id from league_standing t2 join competition_season s on s.id = t2.season_id join competition q on q.id = s.competition_id and q.type = 'LEAGUE' where s.career_id = ? and s.season_year = ? and t2.club_id = ?) order by t.position, k.name", id, c.seasonYear, c.clubId));
+        m.put("news", sql.rows("select n.id, n.news_date, n.kind, n.title, n.body, n.fixture_id, n.source, j.name journalist, j.publication from news n left join journalist j on j.id = n.journalist_id where n.career_id = ? and (n.seat_id is null or n.seat_id = ?) order by n.id desc limit 40", id, c.seat));
         m.put("absences", sql.rows("select p.id, p.name, p.positions, x.injury, x.injured_until, x.suspended_matches from career_player x join player p on p.id = x.player_id where x.career_id = ? and x.club_id = ? and (x.injured_until > ? or x.suspended_matches > 0) order by x.injured_until nulls last", id, c.clubId, c.today));
         m.put("squad", sql.one("Squad", "select count(*) players, avg(condition) condition, avg(morale) morale, count(*) filter (where condition < 0.8) tired from career_player where career_id = ? and club_id = ?", id, c.clubId));
         m.put("leaders", sql.rows("select p.id, p.name, sum(m.goals) goals, sum(m.assists) assists, round(avg(m.rating), 2) rating, count(*) apps from player_match m join player p on p.id = m.player_id join competition_season s on s.id = m.season_id where s.career_id = ? and s.season_year = ? and m.club_id = ? group by p.id order by avg(m.rating) desc limit 5", id, c.seasonYear, c.clubId));

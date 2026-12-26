@@ -89,7 +89,7 @@ public class SeasonService {
         }
         results.rebuild(s.id);
         for (Long id : entries) money.pay(c, id, "EUROPEAN_PRIZES", EuropeanPrizes.of(k.code).entry(), null, k.name + ": league phase");
-        if (entries.contains(c.clubId)) news.add(c, "CUP", "You are in the " + k.name, rules.phaseMatches() + " matches against different opponents, " + rules.phaseMatches() / 2 + " of them at home. The best " + rules.knockoutPlaces() + " go through.", null);
+        for (Long k1 : c.humans()) if (entries.contains(k1)) news.about(c, List.of(k1), "CUP", "You are in the " + k.name, rules.phaseMatches() + " matches against different opponents, " + rules.phaseMatches() / 2 + " of them at home. The best " + rules.knockoutPlaces() + " go through.");
     }
 
     /** After the league phase the top half meet the bottom half with the second leg at home; later rounds are drawn freely. */
@@ -104,7 +104,7 @@ public class SeasonService {
             for (Standing t : results.table(s, LeagueTable.Scope.ALL, Integer.MAX_VALUE)) money.pay(c, t.club(), "EUROPEAN_PRIZES", t.wins() * prizes.win() + t.draws() * prizes.draw(), null, k.name + ": match bonuses");
             List<Long> through = results.order(s.id).subList(0, rules.knockoutPlaces());
             ties = Knockout.seededDraw(through);
-            if (results.clubs(s.id).contains(c.clubId) && !through.contains(c.clubId)) news.add(c, "CUP", "Out of the " + k.name, "The league phase ended outside the top " + rules.knockoutPlaces() + ".", null);
+            for (Long k1 : c.humans()) if (results.clubs(s.id).contains(k1) && !through.contains(k1)) news.about(c, List.of(k1), "CUP", "Out of the " + k.name, "The league phase ended outside the top " + rules.knockoutPlaces() + ".");
         } else {
             Map<Integer, List<FixtureRow>> last = new TreeMap<>();
             for (FixtureRow f : played) if (f.round() == round) last.computeIfAbsent(f.tie(), x -> new ArrayList<>()).add(f);
@@ -137,7 +137,7 @@ public class SeasonService {
                 LocalDate d2 = day(s, k.code, ROUNDS[at + 1]).plusDays(second);
                 db.update(sql, s.id, round + 1, tie, 2, t[1], t[0], freeDate(c.id, d2.isBefore(d1.plusDays(5)) ? d1.plusDays(5) : d2, t[1], t[0]), EVENING, false);
             }
-            if (t[0] == c.clubId || t[1] == c.clubId) news.add(c, "CUP", k.name + ": " + roundName(left), clubs.findById(t[0]).orElseThrow().name + (last ? " v " : " meet ") + clubs.findById(t[1]).orElseThrow().name + (last ? "." : " over two legs."), null);
+            news.about(c, List.of(t[0], t[1]), "CUP", k.name + ": " + roundName(left), clubs.findById(t[0]).orElseThrow().name + (last ? " v " : " meet ") + clubs.findById(t[1]).orElseThrow().name + (last ? "." : " over two legs."));
         }
     }
 
@@ -201,7 +201,7 @@ public class SeasonService {
         for (long[] t : Knockout.draw(playing, c.seed * 17 + s.id * 101 + round)) {
             LocalDate d = freeDate(c.id, target, t[0], t[1]);
             db.update("insert into fixture (season_id, stage, round, tie, home_id, away_id, match_date, match_time, neutral) values (?, 'CUP', ?, ?, ?, ?, ?, ?, ?)", s.id, round, ++tie, t[0], t[1], d, last ? AFTERNOON : EVENING, last);
-            if (t[0] == c.clubId || t[1] == c.clubId) news.add(c, "CUP", s.name + " draw", clubs.findById(t[0]).orElseThrow().name + " v " + clubs.findById(t[1]).orElseThrow().name + (last ? " in the final." : "."), null);
+            news.about(c, List.of(t[0], t[1]), "CUP", s.name + " draw", clubs.findById(t[0]).orElseThrow().name + " v " + clubs.findById(t[1]).orElseThrow().name + (last ? " in the final." : "."));
         }
         db.update("update competition_season set current_matchday = ? where id = ?", round, s.id);
     }
@@ -308,7 +308,7 @@ public class SeasonService {
         String sql = "insert into fixture (season_id, stage, round, tie, leg, home_id, away_id, match_date, match_time) values (?,?,1,?,?,?,?,?,?)";
         db.update(sql, seasonId, stage, tie, 1, first, second, d1, EVENING);
         db.update(sql, seasonId, stage, tie, 2, second, first, d2, EVENING);
-        if (first == c.clubId || second == c.clubId) news.add(c, "PLAYOFF", "Play-off place confirmed", clubs.findById(first).orElseThrow().name + " meet " + clubs.findById(second).orElseThrow().name + " over two legs.", null);
+        news.about(c, List.of(first, second), "PLAYOFF", "Play-off place confirmed", clubs.findById(first).orElseThrow().name + " meet " + clubs.findById(second).orElseThrow().name + " over two legs.");
     }
 
     public record Moves(List<Long> playoffPromoted, List<Long> playoffRelegated) {}
@@ -348,7 +348,7 @@ public class SeasonService {
                 db.update("insert into season_history (season_id, club_id, final_position, played, wins, draws, losses, goals_for, goals_against, points, points_deducted, champion, promoted, relegated, qualification, route) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         l.id, club, row.get("position"), row.get("played"), row.get("wins"), row.get("draws"), row.get("losses"), row.get("goals_for"), row.get("goals_against"), row.get("official_points"), row.get("points_deducted"),
                         club == champion, order.contains(club) && up.contains(club), order.contains(club) && down.contains(club), q == null ? null : q.competition().name(), q == null ? null : q.route());
-                if (club == c.clubId) news.add(c, "SEASON", l.name + ": finished " + ordinal(((Number) row.get("position")).intValue()), q == null ? up.contains(club) ? "Promoted." : down.contains(club) ? "Relegated." : "" : "Qualified for the " + words(q.competition()) + " (" + q.route().toLowerCase() + ").", null);
+                news.about(c, List.of(club), "SEASON", l.name + ": finished " + ordinal(((Number) row.get("position")).intValue()), q == null ? up.contains(club) ? "Promoted." : down.contains(club) ? "Relegated." : "" : "Qualified for the " + words(q.competition()) + " (" + q.route().toLowerCase() + ").");
             }
             awards(l.id);
             l.winnerId = champion;

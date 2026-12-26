@@ -41,13 +41,16 @@ public class StaffService {
     /** Also covers careers from before staff had names, and a move to another club. */
     @Transactional
     public Staff staff(Career c) {
-        if (db.queryForObject("select count(*) from staff where career_id = ? and since <= ? and (club_id = ? or club_id is null)", Integer.class, c.id, c.today, c.clubId) == 0 || db.queryForObject("select count(*) from staff where career_id = ? and club_id <> ?", Integer.class, c.id, c.clubId) > 0) begin(c);
+        if (db.queryForObject("select count(*) from staff where career_id = ? and since <= ? and (club_id = ? or club_id is null)", Integer.class, c.id, c.today, c.clubId) == 0 || db.queryForObject("select count(*) from staff where career_id = ? and club_id <> all(?)", Integer.class, c.id, c.humans()) > 0) begin(c);
         return new Staff(rows(c, "club_id = ?", c.clubId).stream().map(Row::who).toList());
     }
 
+    /** A friend who joins finds a full staff at the club. */
+    void welcome(Career c) { if (rows(c, "club_id = ?", c.clubId).isEmpty()) begin(c); }
+
     private void begin(Career c) {
         // The people at the user's previous club stay there and leave the picture.
-        db.update("delete from staff where career_id = ? and club_id <> ?", c.id, c.clubId);
+        db.update("delete from staff where career_id = ? and club_id <> all(?)", c.id, c.humans());
         var r = new SplittableRandom(c.seed * 613 + c.clubId);
         String country = db.queryForObject("select country from club where id = ?", String.class, c.clubId);
         double level = usual(c);
@@ -92,7 +95,7 @@ public class StaffService {
     /** Called every night. */
     void day(Career c) {
         Staff s = staff(c);
-        var r = new SplittableRandom(c.seed * 7_561 + c.today.toEpochDay());
+        var r = new SplittableRandom(c.seed * 7_561 + c.today.toEpochDay() + (c.first() ? 0 : c.clubId * 97));
         // Good treatment wins days, poor treatment loses some. Never on the last day, so nobody is surprised overnight.
         double help = s.treatment();
         for (long p : db.queryForList("select player_id from career_player where career_id = ? and club_id = ? and injured_until > ? order by player_id", Long.class, c.id, c.clubId, c.today.plusDays(2)))
@@ -102,7 +105,7 @@ public class StaffService {
             news.add(c, "STAFF", x.who.name() + " leaves the club", "The contract of the " + x.who.role().label.toLowerCase() + " ran out.", null, "staff:" + x.who.id());
         }
         for (Row x : rows(c, "club_id = ? and contract_until = ?", c.clubId, c.today.plusDays(60))) news.add(c, "STAFF", x.who.name() + "'s contract is running out", "The " + x.who.role().label.toLowerCase() + " leaves in 60 days unless you agree a new one.", null, "staff:" + x.who.id());
-        if (c.today.getDayOfMonth() == 1) {
+        if (c.today.getDayOfMonth() == 1 && c.first()) {
             // Some of those looking for work find it elsewhere.
             for (Row x : rows(c, "club_id is null")) if (r.nextDouble() < .2) db.update("delete from staff where id = ?", x.who.id());
             fill(c, r);

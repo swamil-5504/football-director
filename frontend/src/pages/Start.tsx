@@ -1,14 +1,14 @@
 import { useMutation } from '@tanstack/react-query'
-import { Plus, Trash2 } from 'lucide-react'
+import { LogIn, Plus, Trash2, Users } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 import { Crest } from '@/components/football'
 import { Empty, Load } from '@/components/ui-kit'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { call, useApi, useMedia, worldChanged } from '@/lib/api'
+import { ApiError, call, useApi, useMedia, worldChanged } from '@/lib/api'
 import { date } from '@/lib/format'
 import type { CareerCard, ClubChoice } from '@/types/api'
 
@@ -19,11 +19,15 @@ export function Start() {
   const del = useMutation({ mutationFn: (id: number) => call('DELETE', `/careers/${id}`), onSuccess: () => { setGone(null); void worldChanged(); toast('Career deleted') }, onError: e => toast.error(e.message) })
   const last = saves.data?.[0]
   const ground = clubs.data?.filter(c => media.data?.stadiums[c.id]).sort((a, b) => Number(b.name === last?.club) - Number(a.name === last?.club) || b.reputation - a.reputation)[0]
+  // A visitor from another computer who has not joined yet has nothing to choose here.
+  if (saves.error instanceof ApiError && saves.error.status === 401) return <Navigate to="/join" replace />
   return (
     <div className="grid min-h-dvh lg:grid-cols-[minmax(420px,34rem)_1fr]">
       <main className="z-10 flex flex-col gap-8 border-r border-line bg-background px-8 py-12 lg:px-12">
         <div><h1 className="text-[56px] font-bold leading-[0.95]">Football Director</h1><p className="mt-3 max-w-[44ch] text-muted-foreground">Real clubs, real squads and a match engine that plays every pass. Your tactics decide what happens.</p></div>
         <Link to="/new" className={buttonVariants({ size: 'lg', className: 'w-fit' })}><Plus />New career</Link>
+        <section aria-labelledby="friends" className="border border-line bg-card p-4"><h2 id="friends" className="text-xl font-semibold">Play with friends</h2><p className="mb-3 mt-1 text-sm text-muted-foreground">Two to four managers in the same football world, each with their own club, on the same Wi-Fi.</p>
+          <div className="flex flex-wrap gap-2"><Link to="/friends" className={buttonVariants({ variant: 'secondary' })}><Users />Start a shared career</Link><Link to="/join" className={buttonVariants({ variant: 'secondary' })}><LogIn />Join with a code</Link></div></section>
         <section aria-labelledby="saves"><h2 id="saves" className="mb-2 text-xl font-semibold">Saved careers</h2>
           <div className="border-t border-line"><Load q={saves}>{list => list.length === 0 ? <Empty>No careers yet. The game saves itself after every action once you start one.</Empty> : <ul>{list.map(c => (
             <li key={c.id} className="flex items-center border-b border-line hover:bg-accent/40">

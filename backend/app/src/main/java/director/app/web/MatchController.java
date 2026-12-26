@@ -39,13 +39,18 @@ public class MatchController {
 
     public record Shot(int seq, int side, int minute, long player, double x, double y, double xg, Outcome outcome) {}
 
+    /** @param drives this screen moves the clock, @param stoppedByMe whether this manager paused it */
+    public record Together(boolean drives, boolean running, boolean bothHere, boolean stoppedByMe) {}
+
     public record LiveView(long fixtureId, int mySide, boolean finished, double clock, int period, int homeGoals, int awayGoals, int possessionSide, double ballX, double ballY, List<LiveSide> sides,
-                           List<Commentary.Line> commentary, List<Double> momentum, List<Shot> shots, String weather) {}
+                           List<Commentary.Line> commentary, List<Double> momentum, List<Shot> shots, String weather, Together together) {}
 
     @GetMapping("/careers/{id}/live")
     public LiveView view(@PathVariable long id) { return view(id, live.get(id)); }
 
-    private LiveView view(long careerId, LiveMatchService.Live l) {
+    private LiveView view(long careerId, LiveMatchService.Live l) { return live.still(l, () -> look(careerId, l)); }
+
+    private LiveView look(long careerId, LiveMatchService.Live l) {
         Career c = careers.get(careerId);
         MatchSimulation sim = l.sim();
         var p = l.match();
@@ -62,7 +67,7 @@ public class MatchController {
             sides.add(new LiveSide(sheet.id(), sheet.name(), t, on, sim.bench(s).stream().map(b -> new BenchMan(b.id(), b.name(), b.shirt(), b.position().name(), b.condition())).toList(), sim.substitutionsUsed(s), a.teams[s]));
         }
         return new LiveView(p.fixture().id(), p.fixture().homeId() == c.clubId ? 0 : 1, sim.finished(), sim.clock(), sim.period(), sim.goals(0), sim.goals(1), sim.possessionSide(), sim.ballX(), sim.ballY(), sides,
-                new Commentary(names, p.home().name(), p.away().name()).write(sim.events()), a.momentum(5), shots(sim.events()), p.context().weather().name());
+                new Commentary(names, p.home().name(), p.away().name()).write(sim.events()), a.momentum(5), shots(sim.events()), p.context().weather().name(), LiveMatchService.both(c, p.fixture()) ? new Together(live.drives(c, l), LiveMatchService.runs(c, l), l.present().size() > 1, l.paused()[0] == c.seat) : null);
     }
 
     public record Start(@NotNull Long fixtureId, Boolean assistant) {}
@@ -82,6 +87,11 @@ public class MatchController {
 
     @PostMapping("/careers/{id}/live/substitution")
     public LiveView sub(@PathVariable long id, @RequestBody Sub s) { return view(id, live.command(id, new Command.Substitute(side(id), s.off, s.on))); }
+
+    public record Pause(boolean stop) {}
+
+    @PostMapping("/careers/{id}/live/pause")
+    public LiveView pause(@PathVariable long id, @RequestBody Pause p) { return view(id, live.pause(id, p.stop)); }
 
     @PostMapping("/careers/{id}/live/finish")
     public Map<String, Object> finish(@PathVariable long id) { return Map.of("fixtureId", live.finish(id)); }
@@ -113,7 +123,7 @@ public class MatchController {
         TeamStats hs = json.read(db.queryForObject("select home_stats::text from match_detail where fixture_id = ?", String.class, fixtureId), TeamStats.class);
         MatchAnalysis an = new MatchAnalysis(events, new double[]{hs.possession(), 100 - hs.possession()}, tracks);
         Map<Long, String> names = names(h, a);
-        long user = db.queryForObject("select c.club_id from career c join competition_season s on s.career_id = c.id join fixture f on f.season_id = s.id where f.id = ?", Long.class, fixtureId);
+        long user = careers.get(db.queryForObject("select s.career_id from competition_season s join fixture f on f.season_id = s.id where f.id = ?", Long.class, fixtureId)).clubId;
         int mine = h.id() == user ? 0 : 1;
         m.put("mySide", mine);
         m.put("commentary", new Commentary(names, h.name(), a.name()).write(events));
