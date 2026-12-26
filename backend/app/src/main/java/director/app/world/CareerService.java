@@ -78,6 +78,7 @@ public class CareerService {
         market.begin(c);
         managers.begin(c);
         media.begin(c);
+        staff.welcome(c);
         Tactic t = appointments.install(c, .75);
         news.add(c, "CLUB", c.managerName + " takes charge of " + club.name, "Your assistant has suggested a " + t.formation() + " based on the squad and your preferred style. Review it before the first match.", null);
         return c;

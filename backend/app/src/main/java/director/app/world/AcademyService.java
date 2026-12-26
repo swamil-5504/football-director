@@ -81,6 +81,7 @@ public class AcademyService {
     /** A club that gets a human manager follows more of its young players by name. */
     void widen(Career c) {
         begin(c);
+        if (young(c, "club_id = ?", c.clubId).size() >= 9) return;
         List<Object[]> rows = new ArrayList<>();
         var r = new SplittableRandom(c.seed * 1_213 + c.clubId);
         Set<String> used = names(c);

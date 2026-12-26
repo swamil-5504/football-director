@@ -45,7 +45,7 @@ class PlayableLoopTest {
     @Test void createManageSimulateSaveRestartAndContinue() {
         boot();
         JsonNode clubs = get("/api/clubs");
-        assertEquals(80, clubs.size());
+        assertEquals(138, clubs.size());
         long club = 0;
         for (JsonNode c : clubs) { assertTrue(c.get("players").asInt() >= 20, c.toString()); if (c.get("code").asString().equals("ARS")) club = c.get("id").asLong(); }
 

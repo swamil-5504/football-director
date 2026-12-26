@@ -724,12 +724,19 @@ public class MarketService {
         if (cost > me.budget) throw ApiException.conflict("That is more than your transfer budget of " + euros(me.budget));
         if (old != null) {
             if (!old.stage.equals("COUNTERED") && !old.stage.equals("OFFER")) throw ApiException.conflict("The clubs have already agreed");
-            db.update("update deal set offer = ?::jsonb, loan = ?::jsonb, kind = ?, stage = 'OFFER', changed = ?, respond_on = ? where id = ?", offer == null ? null : json.write(offer), loan == null ? null : json.write(loan), loan == null ? "TRANSFER" : "LOAN", c.today, c.today.plusDays(1), old.id);
+            db.update("update deal set offer = ?::jsonb, loan = ?::jsonb, kind = ?, stage = 'OFFER', changed = ?, respond_on = ? where id = ?", offer == null ? null : json.write(offer), loan == null ? null : json.write(loan), loan == null ? "TRANSFER" : "LOAN", c.today, c.today.plusDays(c.human(p.owner()) ? 7 : 1), old.id);
+            asked(b, p, me, offer, true);
             return old.id;
         }
-        D d = open(c, p, c.clubId, loan == null ? "TRANSFER" : "LOAN", offer, loan, 1);
+        D d = open(c, p, c.clubId, loan == null ? "TRANSFER" : "LOAN", offer, loan, c.human(p.owner()) ? 7 : 1);
+        asked(b, p, me, offer, false);
         leak(b, d, Stage.OFFER, null);
         return d.id;
+    }
+
+    /** Another human owns the player and has a week to answer. */
+    private void asked(Book b, P p, K buyer, Sale.Offer o, boolean again) {
+        news.to(b.c, p.owner(), "TRANSFER", buyer.name + (o == null ? " want to borrow " : again ? " improve their offer for " : " make an offer for ") + p.name, (o == null ? "The terms are under Transfers." : "They offer " + euros(o.fee()) + ".") + " You have a week to answer.", null, "player:" + p.id);
     }
 
     /** Offers a contract to a player whose club has agreed, or to a free agent. */
@@ -773,7 +780,8 @@ public class MarketService {
         switch (reply) {
             case ACCEPT -> { b.forbidden(p, b.clubs.get(d.buyer), d.loan != null).ifPresent(x -> { throw ApiException.conflict(x); }); agreed(b, d, p, b.clubs.get(d.buyer), null); }
             case REJECT -> {
-                stage(b, d, "COLLAPSED", 0, "Your club said no.", null);
+                stage(b, d, "COLLAPSED", 0, c.human(d.buyer) ? b.clubs.get(d.seller).name + " said no." : "Your club said no.", null);
+                news.to(c, d.buyer, "TRANSFER", b.clubs.get(d.seller).name + " refuse your offer for " + p.name, "The talks have ended.", null, "deal:" + d.id);
                 // A player who would have liked to go remembers it.
                 double keen = b.view(p, b.clubs.get(d.buyer), Talks.fairWage(p.ability), b.role(p, d.buyer)).total() - b.stay(p);
                 if (keen > .15 && p.mind.trust() > 0) db.update("update career_player set mind = jsonb_set(mind, '{trust}', to_jsonb(greatest(0, ? - 0.06)::numeric)), morale = greatest(0, morale - 0.05) where career_id = ? and player_id = ? and mind ?? 'trust'", p.mind.trust(), c.id, p.id);
@@ -782,7 +790,8 @@ public class MarketService {
                 if (d.loan != null) throw ApiException.invalid("A loan request can only be accepted or refused");
                 if (asking == null || asking <= d.offer.fee()) throw ApiException.invalid("Ask for more than the offer");
                 db.update("update deal set asking = ? where id = ?", asking, d.id);
-                stage(b, d, "COUNTERED", 1, "", null);
+                stage(b, d, "COUNTERED", c.human(d.buyer) ? 10 : 1, "", null);
+                news.to(c, d.buyer, "TRANSFER", b.clubs.get(d.seller).name + " want more for " + p.name, "They ask for about " + euros(asking) + ".", null, "deal:" + d.id);
             }
         }
     }
@@ -792,7 +801,8 @@ public class MarketService {
         D d = owned(c, deal);
         if (d.buyer != c.clubId || Set.of("COMPLETED", "COLLAPSED").contains(d.stage)) throw ApiException.conflict("There is nothing to withdraw");
         Book b = new Book(c);
-        stage(b, d, "COLLAPSED", 0, "Your club withdrew.", null);
+        stage(b, d, "COLLAPSED", 0, d.seller != null && c.human(d.seller) ? b.clubs.get(d.buyer).name + " withdrew." : "Your club withdrew.", null);
+        if (d.seller != null) news.to(c, d.seller, "TRANSFER", b.clubs.get(d.buyer).name + " withdraw from the talks over " + b.player(d.player).name, "The player stays.", null, "deal:" + d.id);
         // Pulling out after a handshake is remembered.
         relate(b, b.player(d.player), c.clubId, d.stage.equals("AGREEMENT") ? -.25 : -.03);
     }

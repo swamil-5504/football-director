@@ -226,7 +226,7 @@ public class MediaService {
     private Optional<FixtureRow> last(Career c, LocalDate before) { return db.query("select f.* from fixture f join competition_season s on s.id = f.season_id join match_result r on r.fixture_id = f.id where s.career_id = ? and (f.home_id = ? or f.away_id = ?) and f.match_date < ? order by f.match_date desc limit 1", ResultService.FIXTURE, c.id, c.clubId, c.clubId, before).stream().findFirst(); }
 
     private String standing(FixtureRow f, long club) {
-        return db.queryForList("select l.position from league_standing l join competition_season s on s.id = l.season_id join fixture f on f.id = ? join competition_season t on t.id = f.season_id where l.club_id = ? and s.career_id = t.career_id and s.season_year = t.season_year and l.played >= 3", Integer.class, f.id(), club).stream().findFirst().map(p -> SeasonService.ordinal(p) + " in the league").orElse(null);
+        return db.queryForList("select l.position from league_standing l join competition_season s on s.id = l.season_id join competition q on q.id = s.competition_id and q.type = 'LEAGUE' join fixture f on f.id = ? join competition_season t on t.id = f.season_id where l.club_id = ? and s.career_id = t.career_id and s.season_year = t.season_year and l.played >= 3", Integer.class, f.id(), club).stream().findFirst().map(p -> SeasonService.ordinal(p) + " in the league").orElse(null);
     }
 
     private void preview(Career c, FixtureRow f) {

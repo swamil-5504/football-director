@@ -61,7 +61,8 @@ class FriendsIntegrationTest {
             Career me = as(i);
             assertEquals(count("select count(*) from user_tactic where seat_id = ?", me.seat), 1);
             assertTrue(app.getBean(StaffService.class).view(me).people().size() >= 8);
-            assertEquals(12, app.getBean(AcademyService.class).view(me).prospects().size());
+            int young = app.getBean(AcademyService.class).view(me).prospects().size();
+            assertTrue(young >= 9 && young <= 15, young + " prospects");
             assertEquals(me.clubId, app.getBean(ManagerService.class).job(me) == null ? null : me.clubId);
         }
         System.out.println(careers.table(as(1)));
@@ -170,11 +171,35 @@ class FriendsIntegrationTest {
             app.getBean(MarketService.class).view(c);
             app.getBean(MediaService.class).supporters(c);
         }
-        // A bid from one friend to another waits for that friend's answer.
         assertEquals(0, count("select count(*) from deal d join seat s on s.career_id = d.career_id and s.club_id = d.buyer where d.career_id = ?", id), "nobody buys players on a human's behalf");
     }
 
-    @Test @Order(6) void theDoorIsOnlyOpenForThoseWhoJoined() throws Exception {
+    @Test @Order(6) void friendsTradeWithEachOther() {
+        var market = app.getBean(MarketService.class);
+        long buyer = as(0).clubId, seller = as(1).clubId;
+        db.update("update club_finance set transfer_budget = 300000000, wage_budget = 9000000, balance = 400000000 where career_id = ? and club_id = ?", id, buyer);
+        db.update("update career set today = ? where id = ?", java.time.LocalDate.of(as(0).seasonYear + 1, 1, 8), id);
+        long player = db.queryForObject("select x.player_id from career_player x join player p on p.id = x.player_id where x.career_id = ? and x.club_id = ? and x.parent_id is null and p.positions not like 'GK%' order by x.ability desc offset 12 limit 1", Long.class, id, seller);
+        long value = db.queryForObject("select value from career_player where career_id = ? and player_id = ?", Long.class, id, player);
+        long deal = market.bid(as(0), player, new director.world.market.Sale.Offer(value, 0, 0, 0, 0), null);
+        assertEquals(1, count("select count(*) from news where seat_id = ? and title like '%make an offer for%' and source = ?", seats.get(1), "player:" + player));
+        assertEquals(0, count("select count(*) from news where seat_id = ? and source = ?", seats.get(2), "player:" + player), "the others hear nothing");
+        assertThrows(ApiException.class, () -> market.reply(as(2), deal, MarketService.Reply.ACCEPT, null), "not their player");
+        assertThrows(ApiException.class, () -> market.reply(as(0), deal, MarketService.Reply.ACCEPT, null), "the buyer cannot accept");
+        // Three nights later the offer still waits for the friend's answer.
+        for (int i = 0; i < 3; i++) { db.update("update career set today = today + 1 where id = ?", id); Career c = as(0); c.nobody(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(market, "day", c)); }
+        assertEquals("OFFER", db.queryForObject("select stage from deal where id = ?", String.class, deal));
+        market.reply(as(1), deal, MarketService.Reply.COUNTER, value * 2);
+        assertEquals(1, count("select count(*) from news where seat_id = ? and title like '%want more for%' and source = ?", seats.get(0), "deal:" + deal));
+        market.bid(as(0), player, new director.world.market.Sale.Offer(value * 2, 0, 0, 0, 0), null);
+        market.reply(as(1), deal, MarketService.Reply.ACCEPT, null);
+        assertEquals("NEGOTIATION", db.queryForObject("select stage from deal where id = ?", String.class, deal));
+        assertEquals(1, count("select count(*) from news where seat_id = ? and title like '%accept your offer%' and source = ?", seats.get(0), "deal:" + deal));
+        market.withdraw(as(0), deal);
+        assertEquals(1, count("select count(*) from news where seat_id = ? and title like '%withdraw from the talks%'", seats.get(1)));
+    }
+
+    @Test @Order(7) void theDoorIsOnlyOpenForThoseWhoJoined() throws Exception {
         Seats.asking(null);
         String base = "http://localhost:" + app.getEnvironment().getProperty("local.server.port");
         // A visitor asks for this computer by its address in the network.
@@ -183,8 +208,9 @@ class FriendsIntegrationTest {
         java.util.function.BiFunction<String, String, Integer> get = (url, key) -> {
             try { HttpRequest.Builder q; if (url.startsWith("net:")) q = HttpRequest.newBuilder(URI.create(url.substring(4))).header("Host", LAN); else q = HttpRequest.newBuilder(URI.create(url)); if (key != null) q.header("Cookie", "fd_seat=" + key); return web.send(q.build(), HttpResponse.BodyHandlers.discarding()).statusCode(); } catch (Exception e) { throw new RuntimeException(e); }
         };
-        long solo = careers.create("Solo", "Host", "England", "BALANCED", db.queryForObject("select min(id) from club", Long.class), 9L).id;
+        long solo = careers.create("Solo", "Host", "England", "BALANCED", db.queryForObject("select min(e.club_id) from initial_entry e join competition k on k.id = e.competition_id and k.type = 'EUROPE'", Long.class), 9L).id;
         assertEquals(200, get.apply(base + "/api/careers/" + solo + "/friends", null));
+        assertEquals(200, get.apply(base + "/api/careers/" + solo + "/portal", null), "a club in Europe stands in two tables");
         assertEquals(401, get.apply("net:" + net + "/api/careers/" + id + "/portal", null));
         assertEquals(401, get.apply("net:" + net + "/api/careers/" + id + "/portal", "0123"));
         assertEquals(200, get.apply("net:" + net + "/api/careers/" + id + "/portal", keys.getFirst()));
