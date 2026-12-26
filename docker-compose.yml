@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:18
+    container_name: football-director-db
+    environment:
+      POSTGRES_DB: football
+      POSTGRES_USER: football
+      POSTGRES_PASSWORD: football
+    ports:
+      # Local only. 5433 avoids any PostgreSQL already installed on 5432.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - football-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U football -d football"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  football-data:
