@@ -252,7 +252,7 @@ public final class MatchSimulation {
         double back = threat(fx(1 - side, x), fy(1 - side, y));
         double behind = 0;
         for (Agent m : team[side].on) if (fx(side, m.x) < fx(side, x) - 2) behind++;
-        return team[side].plan.caution * (.0072 + .75 * back * (1.35 - .06 * behind));
+        return team[side].plan.caution * (.0072 + 1.25 * back * (1.35 - .06 * behind));
     }
 
     private void refreshAll() { for (Team t : team) { double b = t.boost(); for (Agent a : t.on) a.refresh(b); } }
@@ -338,11 +338,11 @@ public final class MatchSimulation {
                 x += a.wanderX;
                 y += a.wanderY;
                 // Playmakers come to the ball; everyone else keeps the shape.
-                double dx = bx - x, dy = by - y, d = Math.hypot(dx, dy);
+                double dx = bx - x, dy = by - y, d = dist(dx, dy);
                 if (role.magnet() > 0 && d > 12 && d < 40) { x += dx / d * 5 * role.magnet(); y += dy / d * 5 * role.magnet(); }
                 // Look for a pocket away from the closest opponent.
                 Agent near = nearest(1 - s, fxInv(s, x), fyInv(s, y));
-                double ox = x - fx(s, near.x), oy = y - fy(s, near.y), od = Math.hypot(ox, oy);
+                double ox = x - fx(s, near.x), oy = y - fy(s, near.y), od = dist(ox, oy);
                 if (od < 5) {
                     double shift = (5 - od) * (.60 + .10 * Math.clamp(a.z(OFF_THE_BALL), -2, 2));
                     x += ox / (od + .1) * shift * .6;
@@ -372,10 +372,10 @@ public final class MatchSimulation {
 
     /** Whether a player is one of the three closest to the ball and so responsible for giving a short option. */
     private boolean supporting(Team t, Agent a, double gx, double gy) {
-        double d = Math.hypot(a.x - gx, a.y - gy);
+        double d = dist(a.x - gx, a.y - gy);
         if (d > 27) return false;
         int closer = 0;
-        for (Agent m : t.on) if (m != a && m != owner && !m.keeper() && !(flight != null && m == flight.to) && Math.hypot(m.x - gx, m.y - gy) < d) closer++;
+        for (Agent m : t.on) if (m != a && m != owner && !m.keeper() && !(flight != null && m == flight.to) && dist(m.x - gx, m.y - gy) < d) closer++;
         return closer < 3;
     }
 
@@ -389,12 +389,12 @@ public final class MatchSimulation {
             double lane = 9, space = 9;
             for (Agent o : team[1 - t.side].on) {
                 double f = Math.clamp(((o.x - gx) * (px - gx) + (o.y - gy) * (py - gy)) / (len * len), 0, 1);
-                lane = Math.min(lane, Math.hypot(gx + (px - gx) * f - o.x, gy + (py - gy) * f - o.y) + (f < .2 ? 1.5 : 0));
-                space = Math.min(space, Math.hypot(px - o.x, py - o.y));
+                lane = Math.min(lane, dist(gx + (px - gx) * f - o.x, gy + (py - gy) * f - o.y) + (f < .2 ? 1.5 : 0));
+                space = Math.min(space, dist(px - o.x, py - o.y));
             }
             double crowd = 0;
-            for (Agent m : t.on) if (m != a && m != owner) crowd += Math.max(0, 8 - Math.hypot(m.x - px, m.y - py));
-            double score = 1.3 * Math.min(lane, 5) + Math.min(space, 7) - .16 * Math.hypot(px - shapeX, py - shapeY) - .45 * crowd - .05 * Math.hypot(px - a.x, py - a.y)
+            for (Agent m : t.on) if (m != a && m != owner) crowd += Math.max(0, 8 - dist(m.x - px, m.y - py));
+            double score = 1.3 * Math.min(lane, 5) + Math.min(space, 7) - .16 * dist(px - shapeX, py - shapeY) - .45 * crowd - .05 * dist(px - a.x, py - a.y)
                     + .05 * (fx(t.side, px) - fx(t.side, gx));
             if (score > best) { best = score; a.supportX = px; a.supportY = py; }
         }
@@ -429,12 +429,16 @@ public final class MatchSimulation {
             boolean engage = bx < plan.engageX || counterPress || bx < 36;
             if (engage) {
                 boolean trigger = plan.ti.triggerPress() && (by < 11 || by > 57 || flight != null && flight.pressure > .4);
-                n = 1 + (plan.ti.pressing() >= 4 ? 1 : 0) + (trigger ? 1 : 0) + (counterPress && plan.counterPressSeconds > 3 ? 1 : 0);
+                // Teams hunt in twos and threes high up; closer to their own goal a second man leaving the block opens a hole.
+                n = 1;
+                if (bx > 48) n += (plan.ti.pressing() >= 4 ? 1 : 0) + (trigger ? 1 : 0) + (counterPress && plan.counterPressSeconds > 3 ? 1 : 0);
                 if (bx < 25) n = Math.max(n, 2);
                 n = Math.min(n, 3);
             }
             choosePressers(t, gx, gy, n);
         }
+        // With no pressure on the ball a pass in behind is coming, so the back line gives ground.
+        boolean exposed = !dead && owner != null && flight == null && plan.defensiveLine(bx) > 30 && pressureOn(owner) < .2;
         for (Agent a : t.on) {
             if (flight != null && !dead && a == flight.to) { go(a, flight.x1, flight.y1, 1, dt); continue; }
             RoleProfile role = plan.role(a.slot);
@@ -446,7 +450,7 @@ public final class MatchSimulation {
                 double lead = .35;
                 double cx = owner != null && flight == null ? gx + owner.vx * lead : gx, cy = owner != null && flight == null ? gy + owner.vy * lead : gy;
                 double go = Math.clamp(plan.pressIntensity + .07 * role.press() + .04 * a.z(WORK_RATE) + (bx < 38 ? .35 : 0) + (counterPress ? .15 : 0) - .35 * a.lapse(Execution::pressing), .4, 1);
-                double ox = fxInv(s, 0) - cx, oy = 34 - cy, od = Math.max(1, Math.hypot(ox, oy));
+                double ox = fxInv(s, 0) - cx, oy = 34 - cy, od = Math.max(1, dist(ox, oy));
                 double stand = 1.5 - .1 * a.z(AGGRESSION);
                 go(a, cx + ox / od * stand, cy + oy / od * stand, go, dt);
                 continue;
@@ -459,6 +463,7 @@ public final class MatchSimulation {
                     continue;
                 }
             }
+            if (exposed && plan.slot(a.slot).x() < 32) x -= 5;
             x += a.wanderX * (.25 + .9 * a.lapse(Execution::defence));
             y += a.wanderY * .9 * a.lapse(Execution::defence);
             effort -= .22 * a.lapse(counterPress ? Execution::transition : Execution::defence);
@@ -471,8 +476,8 @@ public final class MatchSimulation {
                 double pull = plan.markingPull + .05 * a.z(MARKING);
                 if (plan.slot(a.slot).instructions().contains(PlayerInstruction.MARK_TIGHTER)) pull += .2;
                 boolean running = mark.runUntil > now;
-                double gdx = -mx, gdy = 34 - my, gd = Math.hypot(gdx, gdy);
-                double away = Math.hypot(mx - bx, my - by);
+                double gdx = -mx, gdy = 34 - my, gd = dist(gdx, gdy);
+                double away = dist(mx - bx, my - by);
                 double gap = 2.3 + Math.max(0, away - 7) * .17 + (plan.ti.marking() == Marking.MAN ? -.6 : 0);
                 if (mx < 25) gap = Math.min(gap, 1.3);
                 gap = Math.clamp(gap, 1, 7.5);
@@ -492,7 +497,7 @@ public final class MatchSimulation {
     }
 
     private void keeperPosition(Agent k, int s, double x, double bx, double by, double dt) {
-        double d = Math.hypot(bx, by - 34);
+        double d = dist(bx, by - 34);
         double out = Math.clamp(Math.min(x, d * .45), .8, 24);
         double ty = 34 + (by - 34) / Math.max(d, 1) * out;
         go(k, fxInv(s, out), fyInv(s, ty), d < 35 ? .7 : .4, dt);
@@ -521,11 +526,11 @@ public final class MatchSimulation {
         double d1 = 1e9, d2 = 1e9, d3 = 1e9;
         for (Agent a : team[side].on) {
             if (a == owner || a.slot == 0) continue;
-            double d = Math.hypot(a.x - gx, a.y - gy);
+            double d = dist(a.x - gx, a.y - gy);
             if (d < d1) { d3 = d2; a3 = a2; d2 = d1; a2 = a1; d1 = d; a1 = a; } else if (d < d2) { d3 = d2; a3 = a2; d2 = d; a2 = a; } else if (d < d3) { d3 = d; a3 = a; }
         }
         Agent r = rank == 1 ? a1 : rank == 2 ? a2 : a3;
-        return r != null && Math.hypot(r.x - gx, r.y - gy) < 24 ? r : null;
+        return r != null && dist(r.x - gx, r.y - gy) < 24 ? r : null;
     }
 
     private Agent markFor(Agent me, int side, double x, double y, double radius) {
@@ -533,7 +538,7 @@ public final class MatchSimulation {
         double bd = radius;
         for (Agent a : team[side].on) {
             if (a.slot == 0) continue;
-            double d = Math.hypot(a.x - x, a.y - y) - (a.runUntil > now ? 2.5 : 0);
+            double d = dist(a.x - x, a.y - y) - (a.runUntil > now ? 2.5 : 0);
             if (d < bd) { bd = d; best = a; }
         }
         return best;
@@ -551,7 +556,7 @@ public final class MatchSimulation {
 
     /** Moves towards a point. Effort is the share of top speed used when far away. */
     private void go(Agent a, double tx, double ty, double effort, double dt) {
-        double dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy);
+        double dx = tx - a.x, dy = ty - a.y, d = dist(dx, dy);
         double share = effort >= .8 ? effort : Math.min(effort, .16 + d * .036);
         if (a.beatenUntil > now) share *= .35;
         double v = a.topSpeed * share * (share > .6 && a.vx * dx + a.vy * dy < 4 ? a.quickness : 1);
@@ -592,18 +597,18 @@ public final class MatchSimulation {
         if (a.keeper() && inOwnBox(a)) return false;
         for (Agent d : team[1 - a.side].on) {
             if (d.beatenUntil > now || d.keeper() && !inOwnBox(d)) continue;
-            double dist = Math.hypot(d.x - a.x, d.y - a.y);
+            double dist = dist(d.x - a.x, d.y - a.y);
             if (dist > 2.1) continue;
             Team dt = team[d.side];
             boolean hard = dt.plan.slot(d.slot).instructions().contains(PlayerInstruction.TACKLE_HARDER);
-            double hazard = .15 + .017 * dt.plan.ti.pressing() + .03 * d.z(AGGRESSION) + (hard ? .12 : 0) - (d.yellows > 0 ? .08 : 0) + (carrying ? .10 : 0);
+            double hazard = .17 + .010 * dt.plan.ti.pressing() + .03 * d.z(AGGRESSION) + (hard ? .12 : 0) - (d.yellows > 0 ? .08 : 0) + (carrying ? .10 : 0);
             if (!hit(hazard * DT)) continue;
             double zd = .45 * d.z(TACKLING) + .2 * d.z(ANTICIPATION) + .15 * d.z(STRENGTH) + .1 * d.z(DEFENSIVE_AWARENESS) + .1 * d.z(AGILITY);
             double za = .4 * a.z(DRIBBLING) + .15 * a.z(BALANCE) + .15 * a.z(AGILITY) + .15 * a.z(FIRST_TOUCH) + .15 * a.z(STRENGTH);
             if (carrying) za += .1 * a.z(ACCELERATION);
             double nearGoal = fx(a.side, a.x);
             boolean box = nearGoal > 88.5 && Math.abs(a.y - 34) < 20.2;
-            double foul = (.17 + .025 * d.z(AGGRESSION) - .03 * zd + (hard ? .07 : 0)) * ctx.strictness() * (box ? .09 : 1) * (d.side == 0 && !ctx.neutralVenue() ? .95 : 1);
+            double foul = (.155 + .025 * d.z(AGGRESSION) - .03 * zd + (hard ? .07 : 0)) * ctx.strictness() * (box ? .09 : 1) * (d.side == 0 && !ctx.neutralVenue() ? .95 : 1);
             if (hit(foul)) { foul(d, a, box); return true; }
             if (hit(tackle(zd, za))) {
                 emit(EventType.TACKLE, Outcome.SUCCESS, d, a, d.x, d.y, carrying ? "dribble" : "");
@@ -708,7 +713,7 @@ public final class MatchSimulation {
         // Passes
         for (Agent m : t.on) {
             if (m == a) continue;
-            double mx = fx(s, m.x), my = fy(s, m.y), d = Math.hypot(m.x - a.x, m.y - a.y);
+            double mx = fx(s, m.x), my = fy(s, m.y), d = dist(m.x - a.x, m.y - a.y);
             if (d < 4 || d > 62) continue;
             if (m.keeper() && ax > 48) continue;
             boolean seemsOffside = mx > line + .25 + gauss(.8) && mx > 52.5 && !forcedShort;
@@ -717,7 +722,7 @@ public final class MatchSimulation {
                 if (forcedShort && (k != Kind.GROUND || d > 24)) continue;
                 double tx = m.x, ty = m.y;
                 switch (k) {
-                    case GROUND -> { if (d > 38) continue; double T = d / 15; tx += m.vx * T * .8; ty += m.vy * T * .8; }
+                    case GROUND -> { if (d > 38) continue; double T = d / 15; tx += m.vx * T * .8; ty += m.vy * T * .8; if (!m.keeper() && fx(s, tx) > line + 1 && line < 97) continue; /* that is a through ball */ }
                     case LOFTED -> { if (d < 20) continue; double T = d / 17; tx += m.vx * T * .6; ty += m.vy * T * .6; }
                     case THROUGH -> {
                         if (mx < line - 9 || mx < 45 || d > 42 || line > 97 || m.keeper()) continue;
@@ -750,7 +755,7 @@ public final class MatchSimulation {
                     default -> 0;
                 };
                 if (k == Kind.THROUGH) u += -.0064 + .003 * role.risk() + (ti.passIntoSpace() ? .0018 : 0);
-                if (k == Kind.CROSS) u += .010 + .005 * role.cross() + (ti.earlyCrosses() ? .007 : 0) - (ti.workBallIntoBox() ? .008 : 0);
+                if (k == Kind.CROSS) u += .017 + .005 * role.cross() + (ti.earlyCrosses() ? .007 : 0) - (ti.workBallIntoBox() ? .008 : 0);
                 if (k == Kind.LOFTED) {
                     u += .0035 * t.plan.role(m.slot).target() - .0012;
                     if (ti.playOutFromBack() && ax < 35) u -= .006;
@@ -792,7 +797,7 @@ public final class MatchSimulation {
 
         // Clearing the danger
         if (ax < 32 && pr > .35) {
-            double u = -.004 - (ti.playOutFromBack() ? .008 : 0) + (ti.playOutFromBack() ? 0 : .002) + .004 * (pr - .35) - .001 * role.risk() + gauss(noise);
+            double u = .002 - (ti.playOutFromBack() ? .008 : 0) + (ti.playOutFromBack() ? 0 : .002) + .004 * (pr - .35) - .001 * role.risk() + gauss(noise);
             if (u > best) { best = u; bestType = 4; }
         }
 
@@ -829,12 +834,14 @@ public final class MatchSimulation {
     }
 
     private double execution(Agent a, double tx, double ty, Kind k, double pressure) {
-        double d = Math.hypot(tx - a.x, ty - a.y);
-        double sp = Math.hypot(a.vx, a.vy);
+        double d = dist(tx - a.x, ty - a.y);
+        double sp = dist(a.vx, a.vy);
         double awkward = sp < 1 ? 0 : (1 - (a.vx * (tx - a.x) + a.vy * (ty - a.y)) / (sp * Math.max(d, .1))) / 2 * Math.min(1, sp / 6);
         double p = passExecution(passSkill(a, k), d, pressure, awkward, k == Kind.LOFTED || k == Kind.CROSS, k == Kind.CROSS);
         if (ctx.weather() == MatchContext.Weather.RAIN) p -= .012;
         if (ctx.weather() == MatchContext.Weather.WIND && k != Kind.GROUND) p -= .04;
+        // A ball into space must be weighted as well as aimed, which is hardest with an opponent on top of you.
+        if (k == Kind.THROUGH || k == Kind.LOFTED && fx(a.side, tx) > offsideLine(a.side) + 1) p *= throughWeight(passSkill(a, k), pressure);
         return p;
     }
 
@@ -858,7 +865,7 @@ public final class MatchSimulation {
             if (air && g < .85) continue;
             double px = a.x + dx * g, py = a.y + dy * g;
             double reach = o.keeper() && inOwnBox(o) ? 1.9 : 1.0;
-            double dist = Math.max(0, Math.hypot(px - o.x, py - o.y) - reach);
+            double dist = Math.max(0, dist(px - o.x, py - o.y) - reach);
             double t = react + dist / (o.topSpeed * (.72 + .02 * Math.min(dist, 12)));
             double ball = T * g;
             if (g > .97) ball = Math.max(ball, receiverTime) + (air ? .15 : .05);
@@ -874,7 +881,7 @@ public final class MatchSimulation {
 
     /** Overall chance that a pass finds its man, as a good reader of the game would judge it. */
     private double passChance(Agent a, Agent m, double tx, double ty, Kind k, double pressure) {
-        double d = Math.hypot(tx - a.x, ty - a.y), T = flightTime(d, k), rt = m.timeTo(tx, ty);
+        double d = dist(tx - a.x, ty - a.y), T = flightTime(d, k), rt = m.timeTo(tx, ty);
         double p = execution(a, tx, ty, k, pressure);
         for (Agent o : team[1 - a.side].on) {
             if (p < .04) break;
@@ -886,7 +893,7 @@ public final class MatchSimulation {
 
     private void pass(Agent a, Agent m, double tx, double ty, Kind k, double pr) {
         recordCarry(a);
-        double d = Math.hypot(tx - a.x, ty - a.y), T = flightTime(d, k), rt = m.timeTo(tx, ty);
+        double d = dist(tx - a.x, ty - a.y), T = flightTime(d, k), rt = m.timeTo(tx, ty);
         Flight f = new Flight();
         f.from = a;
         f.to = m;
@@ -947,7 +954,7 @@ public final class MatchSimulation {
                 if (fx(o.side, ex) < 24 && hit(.8) || hit(.3)) { clearHeader(o); return; }
             } else {
                 // Reading the lane is an interception; beating the receiver to the ball is a duel won.
-                if (Math.hypot(ex - f.reachedX, ey - f.reachedY) > 2.5) emit(EventType.INTERCEPTION, Outcome.SUCCESS, o, f.from, ex, ey, "");
+                if (dist(ex - f.reachedX, ey - f.reachedY) > 2.5) emit(EventType.INTERCEPTION, Outcome.SUCCESS, o, f.from, ex, ey, "");
                 if (hit(.13)) { out(ex, ey, s); return; }
                 if (hit(.14)) { loose(ex + gauss(5), ey + gauss(5), .6); return; }
             }
@@ -960,7 +967,7 @@ public final class MatchSimulation {
             return;
         }
         Agent m = f.to;
-        double gap = Math.hypot(m.x - ex, m.y - ey);
+        double gap = dist(m.x - ex, m.y - ey);
         if (f.misplaced && gap > 2 || gap > 3.5) {
             Agent w = quickest(ex, ey);
             passEvent(f, w.side == s ? Outcome.SUCCESS : Outcome.FAIL, ex, ey);
@@ -974,8 +981,8 @@ public final class MatchSimulation {
         double pr = pressureOn(m);
         if (air) {
             Agent d = nearest(1 - s, ex, ey);
-            if (d.keeper() && inOwnBox(d) && Math.hypot(d.x - ex, d.y - ey) < 3) { passEvent(f, Outcome.INTERCEPTED, ex, ey); emit(EventType.RECOVERY, Outcome.SUCCESS, d, f.from, ex, ey, "claim"); take(d, "claim"); return; }
-            if (!d.keeper() && Math.hypot(d.x - ex, d.y - ey) < 2.6) {
+            if (d.keeper() && inOwnBox(d) && dist(d.x - ex, d.y - ey) < 3) { passEvent(f, Outcome.INTERCEPTED, ex, ey); emit(EventType.RECOVERY, Outcome.SUCCESS, d, f.from, ex, ey, "claim"); take(d, "claim"); return; }
+            if (!d.keeper() && dist(d.x - ex, d.y - ey) < 2.6) {
                 double za = aerialSkill(m), zd = aerialSkill(d) + .2 * d.z(POSITIONING);
                 if (!hit(aerial(za, zd))) {
                     passEvent(f, Outcome.FAIL, ex, ey);
@@ -1052,7 +1059,7 @@ public final class MatchSimulation {
         Agent best = null;
         double bt = 1e9;
         for (Team t : team) for (Agent a : t.on) {
-            if (a.keeper() && Math.hypot(a.x - x, a.y - y) > 14) continue;
+            if (a.keeper() && dist(a.x - x, a.y - y) > 14) continue;
             double v = a.timeTo(x, y) + (a.beatenUntil > now ? 1 : 0) - .05 * a.z(ANTICIPATION);
             if (v < bt) { bt = v; best = a; }
         }
@@ -1078,7 +1085,7 @@ public final class MatchSimulation {
     }
 
     private void recordCarry(Agent a) {
-        if (Math.hypot(a.x - gotX, a.y - gotY) > 5) emit(EventType.CARRY, Outcome.SUCCESS, a.side, a.p.id(), 0, gotX, gotY, a.x, a.y, 0, 0, "");
+        if (dist(a.x - gotX, a.y - gotY) > 5) emit(EventType.CARRY, Outcome.SUCCESS, a.side, a.p.id(), 0, gotX, gotY, a.x, a.y, 0, 0, "");
         gotX = a.x;
         gotY = a.y;
     }
@@ -1121,7 +1128,7 @@ public final class MatchSimulation {
 
     /** Distance of a point from the line between the ball and the centre of the goal. */
     private static double lineOffset(double x, double y, double px, double py) {
-        double dx = 105 - x, dy = 34 - y, len = Math.max(.5, Math.hypot(dx, dy));
+        double dx = 105 - x, dy = 34 - y, len = Math.max(.5, dist(dx, dy));
         return ((px - x) * dy - (py - y) * dx) / len;
     }
 
@@ -1130,7 +1137,7 @@ public final class MatchSimulation {
         for (Agent o : team[1 - a.side].on) {
             if (o.keeper()) continue;
             double ox = fx(a.side, o.x), oy = fy(a.side, o.y);
-            double along = Math.hypot(ox - x, oy - y);
+            double along = dist(ox - x, oy - y);
             if (ox < x + .2 || along > d) continue;
             double off = Math.abs(lineOffset(x, y, ox, oy)), cone = .9 + 2.6 * along / d;
             if (off < cone) n += 1 - .5 * off / cone;
@@ -1228,7 +1235,7 @@ public final class MatchSimulation {
         double bd = 1e9;
         for (Agent a : team[side].on) {
             if (a.keeper()) continue;
-            double d = Math.hypot(a.x - x, a.y - y);
+            double d = dist(a.x - x, a.y - y);
             if (d < bd) { bd = d; best = a; }
         }
         return best;

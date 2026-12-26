@@ -46,6 +46,7 @@ class TacticsMatterTest {
 
     @Test void lowBlockGivesUpTheBallButNotGoodChances() {
         Batch low = duel(Formations.tactic("5-3-2", lowBlock()), base.with(outFromBack()), N), open = duel(base, base.with(outFromBack()), N);
+        System.out.printf("low block xG/shot against %.3f, open %.3f%n", low.avg(1, TeamStats::xg) / low.avg(1, TeamStats::shots), open.avg(1, TeamStats::xg) / open.avg(1, TeamStats::shots));
         assertTrue(low.avg(1, TeamStats::possession) > 60);
         assertTrue(low.avg(1, TeamStats::xg) / low.avg(1, TeamStats::shots) < .8 * open.avg(1, TeamStats::xg) / open.avg(1, TeamStats::shots));
     }

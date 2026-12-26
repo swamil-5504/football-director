@@ -9,6 +9,9 @@ public final class Models {
 
     public static double sigmoid(double v) { return 1 / (1 + Math.exp(-v)); }
 
+    /** Plain distance. Math.hypot guards against overflow, which costs a lot and cannot happen on a pitch. */
+    public static double dist(double dx, double dy) { return Math.sqrt(dx * dx + dy * dy); }
+
     /** Angle in radians subtended by the goal mouth, in the attacking frame. */
     public static double goalAngle(double x, double y) {
         double dx = Math.max(.3, 105 - x);
@@ -16,7 +19,7 @@ public final class Models {
         return Math.abs(a);
     }
 
-    public static double goalDistance(double x, double y) { return Math.hypot(105 - x, 34 - y); }
+    public static double goalDistance(double x, double y) { return dist(105 - x, 34 - y); }
 
     /**
      * Possession value of having the ball at a point: the chance of scoring soon from there for a typical attack.
@@ -36,6 +39,9 @@ public final class Models {
         if (cross) l -= .95;
         return sigmoid(l);
     }
+
+    /** Chance of weighting a ball into space correctly, on top of striking it cleanly. */
+    public static double throughWeight(double skill, double pressure) { return sigmoid(1.6 + .45 * skill - 1.6 * pressure); }
 
     /**
      * Chance that one defender cuts out a ball at a point on its path.

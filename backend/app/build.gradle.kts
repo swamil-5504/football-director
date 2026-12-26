@@ -13,3 +13,10 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
 }
+// The committed open data travels inside the application.
+tasks.processResources {
+    from("../../data/imports") { into("data/imports") }
+    from("../../data/corrections") { into("data/corrections") }
+}
+// Each test class uses its own database, so they can run side by side.
+tasks.test { maxParallelForks = 2 }

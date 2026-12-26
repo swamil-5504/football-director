@@ -1,0 +1,16 @@
+spring:
+  application.name: football-director
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/football?reWriteBatchedInserts=true}
+    username: ${DB_USER:football}
+    password: ${DB_PASSWORD:football}
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate
+    properties.hibernate.jdbc.batch_size: 100
+server:
+  # Local single-player game: never listen beyond this computer.
+  address: 127.0.0.1
+  port: ${PORT:8080}
+management.endpoints.web.exposure.include: health
+logging.level.org.hibernate.orm.connections.pooling: warn
