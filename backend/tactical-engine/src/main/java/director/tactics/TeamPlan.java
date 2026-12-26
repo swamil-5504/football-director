@@ -74,16 +74,16 @@ public final class TeamPlan {
         directness = switch (ti.passing()) { case SHORT -> -1; case MIXED -> 0; case DIRECT -> 1; } + .1 * ti.mentality();
         tempo = Math.clamp(.5 + .17 * (ti.tempo() - 3) + .03 * ti.mentality(), 0, 1);
         caution = 1 - .13 * ti.mentality();
-        engageX = switch (ti.block()) { case LOW -> 48; case MID -> 68; case HIGH -> 100; };
-        pressIntensity = .46 + .1 * ti.pressing() + (ti.block() == Block.HIGH ? .04 : 0);
+        engageX = switch (ti.block()) { case LOW -> 48; case MID -> 68; case HIGH -> 84; };
+        pressIntensity = .43 + .09 * ti.pressing();
         extraPressers = (ti.pressing() >= 4 ? 1 : 0) + (ti.triggerPress() ? 1 : 0);
         markingPull = switch (ti.marking()) { case ZONAL -> .3; case MIXED -> .5; case MAN -> .85; };
         counterPressSeconds = switch (ti.onLoss()) { case COUNTER_PRESS -> 6; case BALANCED -> 2.5; case REGROUP -> 0; };
         counterSeconds = switch (ti.onWin()) { case COUNTER -> 9; case BALANCED -> 4.5; case HOLD_SHAPE -> 0; };
         double behaviour = switch (ti.lineBehaviour()) { case HOLD -> 0; case STEP_UP -> 3; case DROP_OFF -> -3; };
-        lineMax = switch (ti.line()) { case DEEP -> 31; case STANDARD -> 40; case HIGH -> 50; } + behaviour + ti.mentality();
-        lineGap = switch (ti.line()) { case DEEP -> 24; case STANDARD -> 19; case HIGH -> 15; } - behaviour * .5;
-        blockLength = switch (ti.block()) { case LOW -> 22; case MID -> 27; case HIGH -> 32; };
+        lineMax = switch (ti.line()) { case DEEP -> 31; case STANDARD -> 40; case HIGH -> 47; } + behaviour + ti.mentality();
+        lineGap = switch (ti.line()) { case DEEP -> 24; case STANDARD -> 19; case HIGH -> 16; } - behaviour * .5;
+        blockLength = switch (ti.block()) { case LOW -> 19; case MID -> 27; case HIGH -> 32; };
     }
 
     public RoleProfile role(int slot) { return roles[slot]; }
@@ -91,7 +91,14 @@ public final class TeamPlan {
     public TacticSlot slot(int i) { return tactic.slots().get(i); }
 
     /** Height of the last line when the opponent has the ball at own-frame x. */
-    public double defensiveLine(double ballX) { return Math.clamp(ballX - lineGap * Math.clamp(ballX / 45, .35, 1), 6, lineMax); }
+    public double defensiveLine(double ballX) {
+        // Near their own box all teams defend it; how high they like to stand only shows further out.
+        double gap = 19 + (lineGap - 19) * Math.clamp((ballX - 30) / 25, 0, 1);
+        return Math.clamp(ballX - gap * Math.clamp(ballX / 45, .35, 1), 6, lineMax);
+    }
+
+    /** Distance from the last line to the forwards: long when pressing, compact once pushed back. */
+    private double block(double ballX) { double deep = Math.min(blockLength, 23); return deep + (blockLength - deep) * Math.clamp((ballX - 30) / 30, 0, 1); }
 
     /** Target x for a slot. */
     public double targetX(int i, Phase phase, double bx) {
@@ -116,7 +123,7 @@ public final class TeamPlan {
                 double go = tactic.slots().get(i).duty() == Duty.ATTACK ? 6 : 0;
                 yield Math.clamp(back + d * (front - back) + r.attackDepth() * .4 + go + r.runs() * 6, 8, 99);
             }
-            case DEFEND -> Math.clamp(defensiveLine(bx) + Math.max(0, d) * blockLength + r.defendDepth() * Math.clamp(bx / 40, .2, 1), 4, 80);
+            case DEFEND -> Math.clamp(defensiveLine(bx) + Math.max(0, d) * block(bx) + r.defendDepth() * Math.clamp(bx / 40, .2, 1), 4, 80);
             case HIGH_PRESS -> Math.clamp(defensiveLine(bx) + Math.max(0, d) * (Math.max(bx - 4 - defensiveLine(bx), 30)) + r.defendDepth(), 6, 96);
         };
     }

@@ -106,7 +106,8 @@ class ExecutionTest {
         Learner who = Learner.of(s.starters().get(5).attributes());
         Understanding fresh = Understanding.uniform(.85).after(T433, 5, now, 5), later = fresh;
         for (int i = 0; i < 10; i++) later = RecruitmentFit.week(later, who, Complexity.of(now, 0), .7, .9);
-        Tally first = play(knowing(s, fresh), rival), settled = play(knowing(s, later), rival);
+        // The effect is about 0.1 xG a match, so it takes many matches to see it above the noise.
+        Tally first = play(knowing(s, fresh), rival, 1200), settled = play(knowing(s, later), rival, 1200);
         System.out.printf(Locale.ROOT, "understanding after change %.2f, ten weeks later %.2f%n", fresh.average(), later.average());
         log("3-5-2, first match after switching", first);
         log("3-5-2, ten weeks later", settled);

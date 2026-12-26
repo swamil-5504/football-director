@@ -25,7 +25,7 @@ final class Agent {
     final double dayForm;
     double suitability = 1;
     /** How much football a lapse is worth. Calibrated so that familiarity matters less than a clear gap in quality. */
-    private static final double LAPSE_WEIGHT = .5;
+    private static final double LAPSE_WEIGHT = .8;
     /** Null when the team sheet says nothing about this player. */
     Execution execution;
     private final double[] z = new double[ATTRS.length];
@@ -60,7 +60,7 @@ final class Agent {
 
     /** Seconds to cover a distance flat out, including reaction. */
     double timeTo(double tx, double ty) {
-        double d = Math.hypot(tx - x, ty - y);
+        double d = Models.dist(tx - x, ty - y);
         double burst = Math.min(d, 9), rest = d - burst;
         return burst / (topSpeed * quickness) + rest / topSpeed;
     }
