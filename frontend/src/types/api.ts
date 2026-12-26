@@ -138,3 +138,8 @@ export interface RivalPlan { manager: string; changes: { title: string; why: str
 export interface Conference { id: Id; stage: 'BEFORE' | 'AFTER'; fixtureId: Id; day: string; questions: { number: number; journalist: string; publication: string; topic: string; text: string; player: Id | null }[]; answers: { number: number; tone: string; reaction: string }[] | null }
 export interface Supporters { mood: string; manager: string; ticket: number; reasons: string[]; rivals: { clubId: Id; club: string; strength: number; name: string }[] }
 export interface Journalist { id: Id; name: string; publication: string; reputation: number; favourite: string | null; manner: string; follows: string | null; relation: string }
+
+// Staff
+export interface StaffPerson { id: Id; name: string; age: number; country: string; role: string; job: string; skills: Record<string, number>; level: number; wage: number; since: string | null; contractUntil: string | null }
+export interface StaffView { people: StaffPerson[]; places: { role: string; job: string; taken: number; places: number }[]; areas: { name: string; quality: number; usual: number; effect: string }[]; advice: string | null; weeklyWages: number; available: StaffPerson[] }
+export interface StaffAnswer { verdict: 'ACCEPT' | 'WANTS_MORE' | 'REFUSES'; wage: number; reason: string }

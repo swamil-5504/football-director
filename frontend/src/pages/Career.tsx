@@ -12,9 +12,9 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { post, useApi, worldChanged } from '@/lib/api'
-import { date, ordinal, shortDate, words } from '@/lib/format'
+import { date, ordinal, shortDate, signed, words } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { Job, ManagerProfile, ManagerSpell, Trend, Vacancy } from '@/types/api'
+import type { Job, ManagerProfile, ManagerSpell, Portal, Trend, Vacancy } from '@/types/api'
 
 const TABS = ['Your job', 'Vacancies', 'Managers', 'Tactical trends'] as const
 export const boardTone = (s: string) => (s === 'In danger' ? 'text-bad' : s === 'Under pressure' ? 'text-warn' : s === 'Without a club' ? 'text-muted-foreground' : 'text-good')
@@ -27,11 +27,11 @@ export default function CareerPage() {
 }
 
 function MyJob() {
-  const c = useClub()
+  const c = useClub(), played = useApi<Portal>(`/careers/${c.id}/portal`).data?.standing?.played ?? 0
   return <Load q={useApi<Job>(`/careers/${c.id}/job`)}>{j => <>
     <dl className="grid grid-cols-2 border border-line bg-card lg:grid-cols-4 [&>div]:border-line [&>div]:px-4 [&>div]:py-3 [&>div+div]:border-l [&_dd]:text-3xl [&_dd]:font-bold [&_dt]:text-sm [&_dt]:text-muted-foreground">
       <div><dt>Board</dt><dd className={cn('num', boardTone(j.board))}>{j.board}</dd></div>
-      <div><dt>League position</dt><dd className="num">{ordinal(j.position)}</dd></div>
+      <div><dt>League position</dt><dd className="num">{played ? ordinal(j.position) : <span className="text-xl font-semibold text-muted-foreground">No match yet</span>}</dd></div>
       <div><dt>The board expects</dt><dd className="num">{ordinal(j.expected)} <span className="font-sans text-xs font-normal text-muted-foreground">or better</span></dd></div>
       <div><dt>Your reputation</dt><dd className="num">{Math.round(j.reputation)} <span className="font-sans text-xs font-normal text-muted-foreground">of 100</span></dd></div></dl>
     <div className="grid items-start gap-3 xl:grid-cols-2">
@@ -74,5 +74,5 @@ function Profile({ m }: { m: ManagerProfile }) {
 function Trends() {
   const c = useClub()
   return <Load q={useApi<Trend[]>(`/careers/${c.id}/trends`)}>{ts => ts.length ? <div className="grid items-start gap-3 lg:grid-cols-2">{Object.entries(Object.groupBy(ts, t => t.seasonYear)).sort((a, b) => Number(b[0]) - Number(a[0])).map(([y, rows]) => <Panel key={y} flush title={`Season ${y}/${String(Number(y) + 1).slice(2)}`}><table className="w-full text-sm"><thead className="text-xs text-muted-foreground"><tr className="border-b border-line [&>th]:h-8 [&>th]:px-3 [&>th]:text-right [&>th]:font-medium"><th className="!text-left">Style</th><th>Managers</th><th title="Points won compared with what the squads promised">Success</th></tr></thead>
-    <tbody>{rows!.map(t => <tr key={t.philosophy} className="border-b border-line/60 last:border-0 [&>td]:h-9 [&>td]:px-3 [&>td]:text-right"><td className="!text-left font-medium">{words(t.philosophy)}</td><td>{t.managers}</td><td className={cn('num text-[16px] font-semibold', t.success > .01 ? 'text-good' : t.success < -.01 ? 'text-bad' : '')}>{t.success > 0 ? '+' : ''}{t.success.toFixed(2)}</td></tr>)}</tbody></table></Panel>)}</div> : <Panel><Empty>Trends appear after the first full season. Managers then copy what worked for others.</Empty></Panel>}</Load>
+    <tbody>{rows!.map(t => <tr key={t.philosophy} className="border-b border-line/60 last:border-0 [&>td]:h-9 [&>td]:px-3 [&>td]:text-right"><td className="!text-left font-medium">{words(t.philosophy)}</td><td>{t.managers}</td><td className={cn('num text-[16px] font-semibold', t.success > .01 ? 'text-good' : t.success < -.01 ? 'text-bad' : '')}>{signed(t.success, 2)}</td></tr>)}</tbody></table></Panel>)}</div> : <Panel><Empty>Trends appear after the first full season. Managers then copy what worked for others.</Empty></Panel>}</Load>
 }
