@@ -217,6 +217,14 @@ class FriendsIntegrationTest {
         assertEquals(401, get.apply("net:" + net + "/api/careers/" + id + "/portal", "0123"));
         assertEquals(200, get.apply("net:" + net + "/api/careers/" + id + "/portal", keys.getFirst()));
         assertEquals(403, get.apply("net:" + net + "/api/careers/" + solo + "/portal", keys.getFirst()));
+        // Every screen opens for a friend, with a match tomorrow so the press is there too.
+        long friend = as(1).clubId;
+        Seats.asking(null);
+        long next = db.queryForObject("select f.id from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.status = 'SCHEDULED' and (f.home_id = ? or f.away_id = ?) order by f.match_date, f.id limit 1", Long.class, id, friend, friend);
+        db.update("update fixture set match_date = (select today + 1 from career where id = ?) where id = ?", id, next);
+        long player = db.queryForObject("select min(player_id) from career_player where career_id = ? and club_id = ?", Long.class, id, friend);
+        for (String page : java.util.List.of("", "/portal", "/fixtures", "/squad", "/players/" + player, "/opposition/" + next, "/scouting/" + next, "/academy", "/staff", "/tactics", "/training", "/set-pieces", "/dressing-room", "/managers", "/clubs/" + friend + "/identity", "/trends", "/job", "/vacancies", "/market", "/market/players", "/finances", "/registration", "/supporters", "/press", "/journalists", "/friends", "/analytics/team", "/analytics/players"))
+            assertEquals(200, get.apply("net:" + net + "/api/careers/" + id + page, keys.getFirst()), page);
         var mine = web.send(HttpRequest.newBuilder(URI.create(net + "/api/careers")).header("Host", LAN).header("Cookie", "fd_seat=" + keys.getFirst()).build(), HttpResponse.BodyHandlers.ofString()).body();
         assertTrue(mine.contains("Ana") && !mine.contains("Solo") && !mine.contains("Host"));
         assertEquals(403, web.send(HttpRequest.newBuilder(URI.create(net + "/api/careers/" + id)).header("Host", LAN).DELETE().header("Cookie", "fd_seat=" + keys.getFirst()).build(), HttpResponse.BodyHandlers.discarding()).statusCode());

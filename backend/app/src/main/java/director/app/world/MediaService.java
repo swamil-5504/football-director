@@ -291,7 +291,7 @@ public class MediaService {
         db.query("select * from journalist where career_id = ?", rs -> { who.put(rs.getLong("id"), new Journalist(rs.getLong("id"), rs.getString("name"), rs.getString("publication"), 0, Topic.MATCH, Manner.SOBER, 0)); }, c.id);
         return db.query("select * from press_conference where seat_id = ? and fixture_id = ? and stage = ?", (rs, i) -> new Conference(rs.getLong("id"), stage, fixture, rs.getObject("day", LocalDate.class),
                 Arrays.stream(json.read(rs.getString("questions"), Question[].class)).map(q -> new Asked(q.number(), who.get(q.journalist()).name(), who.get(q.journalist()).publication(), q.topic().name(), q.text(), q.player())).toList(),
-                rs.getString("answers") == null ? null : List.of(json.read(rs.getString("answers"), Answered[].class))), c.id, fixture, stage).getFirst();
+                rs.getString("answers") == null ? null : List.of(json.read(rs.getString("answers"), Answered[].class))), c.seat, fixture, stage).getFirst();
     }
 
     private List<Fact> facts(Career c, FixtureRow f, boolean after) {
