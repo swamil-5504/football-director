@@ -33,7 +33,10 @@ public class ReferenceImport implements ApplicationRunner {
     private static final LocalDate AS_OF = LocalDate.of(2026, 7, 1);
 
     /** Raise when the files in data/imports gain leagues or clubs. */
-    private static final int EDITION = 2;
+    private static final int EDITION = 3;
+
+    /** Reserve sides in the second divisions, with their first teams: Celta Fortuna and Real Sociedad B. */
+    private static final Map<String, String> RESERVES = Map.of("Q2311865", "Q8749", "Q1067750", "Q10315");
 
     private final JdbcTemplate db;
     private final Json json;
@@ -83,8 +86,9 @@ public class ReferenceImport implements ApplicationRunner {
             clubIds.put(c.get("id"), id);
             clubs.put(c.get("id"), c);
             squads.put(c.get("id"), new ArrayList<>());
-            db.update("insert into initial_entry select id, ? from competition where code = ? or (type = 'CUP' and country = ?)", id, c.get("league"), c.get("country"));
+            db.update("insert into initial_entry select id, ? from competition where code = ? or (type = 'CUP' and country = ? and not ?)", id, c.get("league"), c.get("country"), RESERVES.containsKey(c.get("id")));
         }
+        RESERVES.forEach((side, first) -> db.update("update club set parent_club_id = ? where id = ?", Objects.requireNonNull(clubIds.get(first)), Objects.requireNonNull(clubIds.get(side))));
         for (var r : Csv.read("data/imports/players.csv")) {
             r.putAll(playerFix.getOrDefault(r.get("id"), Map.of()));
             P p = valid(r);
@@ -159,20 +163,23 @@ public class ReferenceImport implements ApplicationRunner {
         int g2 = competition("GER2", "2. Bundesliga", "Germany", "LEAGUE", 2, CompetitionRules.league(german, List.of(new Zone(1, 2, Kind.PROMOTION), new Zone(3, 3, Kind.PROMOTION_PLAYOFF))));
         competition("ENGCUP", "FA Cup", "England", "CUP", null, CompetitionRules.knockout(1, 1, Kind.EUROPA_LEAGUE));
         competition("GERCUP", "DFB-Pokal", "Germany", "CUP", null, CompetitionRules.knockout(1, 1, Kind.EUROPA_LEAGUE));
-        // The second divisions of these countries are not in the game yet, so nobody goes down.
-        competition("ESP1", "La Liga", "Spain", "LEAGUE", 1, CompetitionRules.league(spanish, extra));
-        competition("ITA1", "Serie A", "Italy", "LEAGUE", 1, CompetitionRules.league(italian, europe));
-        competition("FRA1", "Ligue 1", "France", "LEAGUE", 1, CompetitionRules.league(french, europe));
+        // Simplified: the real Italian play-offs admit up to eight clubs, and the French ones let the fourth and fifth challenge the third.
+        int s1 = competition("ESP1", "La Liga", "Spain", "LEAGUE", 1, CompetitionRules.league(spanish, plus(extra, new Zone(18, 20, Kind.RELEGATION))));
+        int s2 = competition("ESP2", "Segunda División", "Spain", "LEAGUE", 2, CompetitionRules.league(spanish, List.of(new Zone(1, 2, Kind.PROMOTION), new Zone(3, 6, Kind.PROMOTION_PLAYOFF))));
+        int i1 = competition("ITA1", "Serie A", "Italy", "LEAGUE", 1, CompetitionRules.league(italian, plus(europe, new Zone(18, 20, Kind.RELEGATION))));
+        int i2 = competition("ITA2", "Serie B", "Italy", "LEAGUE", 2, CompetitionRules.league(italian, List.of(new Zone(1, 2, Kind.PROMOTION), new Zone(3, 6, Kind.PROMOTION_PLAYOFF))));
+        int f1 = competition("FRA1", "Ligue 1", "France", "LEAGUE", 1, CompetitionRules.league(french, plus(europe, new Zone(16, 16, Kind.RELEGATION_PLAYOFF), new Zone(17, 18, Kind.RELEGATION))));
+        int f2 = competition("FRA2", "Ligue 2", "France", "LEAGUE", 2, CompetitionRules.league(french, List.of(new Zone(1, 2, Kind.PROMOTION), new Zone(3, 3, Kind.PROMOTION_PLAYOFF))));
         competition("ESPCUP", "Copa del Rey", "Spain", "CUP", null, CompetitionRules.knockout(1, 1, Kind.EUROPA_LEAGUE));
         competition("ITACUP", "Coppa Italia", "Italy", "CUP", null, CompetitionRules.knockout(1, 1, Kind.EUROPA_LEAGUE));
         competition("FRACUP", "Coupe de France", "France", "CUP", null, CompetitionRules.knockout(1, 1, Kind.EUROPA_LEAGUE));
         competition("UCL", "Champions League", "Europe", "EUROPE", null, CompetitionRules.phase(8, 16, uefa));
         competition("UEL", "Europa League", "Europe", "EUROPE", null, CompetitionRules.phase(6, 8, uefa));
         competition("UECL", "Conference League", "Europe", "EUROPE", null, CompetitionRules.phase(6, 4, uefa));
-        db.update("update competition set lower_id = ? where id = ?", e2, e1);
-        db.update("update competition set upper_id = ? where id = ?", e1, e2);
-        db.update("update competition set lower_id = ? where id = ?", g2, g1);
-        db.update("update competition set upper_id = ? where id = ?", g1, g2);
+        for (int[] pair : new int[][]{{e1, e2}, {g1, g2}, {s1, s2}, {i1, i2}, {f1, f2}}) {
+            db.update("update competition set lower_id = ? where id = ?", pair[1], pair[0]);
+            db.update("update competition set upper_id = ? where id = ?", pair[0], pair[1]);
+        }
     }
 
     private static List<Zone> plus(List<Zone> a, Zone... b) { var l = new ArrayList<>(a); l.addAll(List.of(b)); return l; }

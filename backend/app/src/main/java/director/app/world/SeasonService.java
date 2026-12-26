@@ -277,7 +277,7 @@ public class SeasonService {
         if (down.isPresent()) { // upper club against lower club over two legs
             if (open(upper.id, LEAGUE) + open(lower.id, LEAGUE) > 0) return false;
             if (stage(upper.id, RELEGATION).isEmpty()) {
-                long above = results.order(upper.id).get(down.get().from() - 1), below = results.order(lower.id).get(up.get().from() - 1);
+                long above = results.order(upper.id).get(down.get().from() - 1), below = climbers(lower.id).get(up.get().from() - 1);
                 db.update("insert into competition_registration values (?, ?, 'PLAYOFF')", upper.id, below);
                 twoLegs(c, upper.id, RELEGATION, 1, above, below);
                 return false;
@@ -288,7 +288,7 @@ public class SeasonService {
         List<FixtureRow> semis = stage(lower.id, SEMI);
         if (semis.isEmpty()) {
             int tie = 0;
-            for (long[] t : Knockout.seededDraw(Movement.at(results.order(lower.id), up.get()))) twoLegs(c, lower.id, SEMI, ++tie, t[0], t[1]);
+            for (long[] t : Knockout.seededDraw(Movement.at(climbers(lower.id), up.get()))) twoLegs(c, lower.id, SEMI, ++tie, t[0], t[1]);
             return false;
         }
         if (open(lower.id, SEMI) > 0) return false;
@@ -366,8 +366,13 @@ public class SeasonService {
 
     private Movement.Outcome movement(CompetitionSeason upper, CompetitionSeason lower) {
         Moves m = playoffMoves(upper, lower);
-        return Movement.apply(results.rules(upper), results.order(upper.id), results.rules(lower), results.order(lower.id), m.playoffPromoted, m.playoffRelegated);
+        return Movement.apply(results.rules(upper), results.order(upper.id), results.rules(lower), results.order(lower.id), m.playoffPromoted, m.playoffRelegated, reserves());
     }
+
+    private Set<Long> reserves() { return new HashSet<>(db.queryForList("select id from club where parent_club_id is not null", Long.class)); }
+
+    /** The table of clubs that may go up. */
+    private List<Long> climbers(long season) { return Movement.eligible(results.order(season), reserves()); }
 
     @Transactional(readOnly = true)
     public boolean finished(Career c) { return seasons.findByCareerIdAndSeasonYearOrderByCompetitionId(c.id, c.seasonYear).stream().allMatch(s -> s.status.equals("COMPLETED")); }

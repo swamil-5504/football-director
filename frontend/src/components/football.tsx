@@ -68,3 +68,10 @@ export function Pos({ value }: { value: string }) {
   const c = GROUPS.find(([r]) => r.test(value))![1]
   return <span className="num inline-block min-w-8 rounded-[2px] border-l-[3px] bg-secondary px-1 text-center text-[13px] font-semibold leading-[18px]" style={{ borderColor: c }}>{value}</span>
 }
+
+/** An uncertain level: the bar runs from 40 to 99 and shows how far apart the estimates are. */
+export function Range({ low, high }: { low: number; high: number }) {
+  const at = (v: number) => (100 * (Math.max(40, v) - 40)) / 59, mid = (low + high) / 2
+  return <span className="inline-flex items-center gap-2"><span className="num w-[52px] text-[17px] font-semibold" style={{ color: levelColor(mid) }}>{low === high ? Math.round(low) : `${Math.round(low)}–${Math.round(high)}`}</span>
+    <span aria-hidden className="relative h-1.5 w-20 bg-line"><span className="absolute inset-y-0" style={{ left: `${at(low)}%`, width: `max(3px, ${at(high) - at(low)}%)`, background: levelColor(mid) }} /></span></span>
+}

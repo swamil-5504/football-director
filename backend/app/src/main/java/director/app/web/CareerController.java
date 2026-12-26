@@ -59,6 +59,7 @@ public class CareerController {
                     count(p.id) players, count(p.id) filter (where p.source = 'GENERATED') generated,
                     rank() over (partition by k.id order by c.reputation desc) as league_rank
                 from club c join initial_entry e on e.club_id = c.id join competition k on k.id = e.competition_id and k.type = 'LEAGUE' join player p on p.club_id = c.id
+                where c.parent_club_id is null
                 group by c.id, k.id order by k.country, k.tier, c.name""");
     }
 

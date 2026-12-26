@@ -259,7 +259,7 @@ public class AcademyService {
     }
 
     /** @param potential the coaches' expectation, @param wage what the player earns, or would ask for */
-    public record Prospect(long id, String name, int age, String nationality, Position position, String foot, int height, double ability, double potential, Attributes attributes, LocalDate since, int wage, LocalDate contractUntil, LocalDate leavesOn, String advice) {}
+    public record Prospect(long id, String name, int age, String nationality, Position position, String foot, int height, double ability, double potential, Map<Attr, Integer> attributes, LocalDate since, int wage, LocalDate contractUntil, LocalDate leavesOn, String advice) {}
 
     /** @param usual level of academies of similar clubs; all levels 0-1 */
     public record View(double level, double usual, double coaching, Long extensionCost, LocalDate extensionReady, LocalDate nextIntake, boolean assistant, List<Prospect> prospects) {}
@@ -276,8 +276,15 @@ public class AcademyService {
                     LocalDate free = y.dob.plusYears(18).minusDays(1), latest = summer(c).minusDays(1), end = LocalDate.of(free.getYear() + (free.getMonthValue() > 6 ? 1 : 0), 6, 30);
                     if (end.isBefore(latest)) end = latest;
                     String advice = y.ability >= level - 9 ? "Ready for the first team" : Academy.readyForFirstTeam(y.ability, judged, y.age(c.today), level) ? "Promote, then find a loan" : judged >= level - 2 ? "Keep: could become a regular player here" : judged >= level - 8 ? "Worth another year" : "Unlikely to make it here";
-                    return new Prospect(y.id, y.name, y.age(c.today), y.nationality, y.position, y.foot, y.height, y.ability, judged, y.attributes, y.since, y.until == null ? wants(y) : y.wage, y.until, y.until == null ? end : y.until, advice);
+                    return new Prospect(y.id, y.name, y.age(c.today), y.nationality, y.position, y.foot, y.height, y.ability, judged, useful(y), y.since, y.until == null ? wants(y) : y.wage, y.until, y.until == null ? end : y.until, advice);
                 }).sorted(Comparator.comparingDouble(p -> -p.potential)).toList());
+    }
+
+    /** Goalkeeping says nothing about outfield players. */
+    private static Map<Attr, Integer> useful(Young y) {
+        Map<Attr, Integer> m = y.attributes.asMap();
+        if (y.position != Position.GK) m.keySet().removeIf(a -> a.group == Attr.Group.GOALKEEPING);
+        return m;
     }
 
     private Young mine(Career c, long id) { return young(c, "id = ? and club_id = ?", id, c.clubId).stream().findFirst().orElseThrow(() -> ApiException.notFound("Young player")); }

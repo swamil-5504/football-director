@@ -213,6 +213,14 @@ class CompetitionTest {
 
     // --- promotion, relegation, qualification
 
+    @Test void aReserveSidePassesItsPromotionPlaceToTheNextClub() {
+        var upper = CompetitionRules.league(List.of(), List.of(new Zone(4, 4, Zone.Kind.RELEGATION)));
+        var lower = CompetitionRules.league(List.of(), List.of(new Zone(1, 1, Zone.Kind.PROMOTION)));
+        var m = Movement.apply(upper, List.of(1L, 2L, 3L, 4L), lower, List.of(5L, 6L, 7L, 8L), List.of(), List.of(), Set.of(5L));
+        assertEquals(List.of(6L), m.promoted());
+        assertEquals(Set.of(4L, 5L, 7L, 8L), Set.copyOf(m.lowerNext()));
+    }
+
     @Test void clubsMoveBetweenDivisionsWithoutBeingLost() {
         var upper = CompetitionRules.league(List.of(), List.of(new Zone(4, 4, Zone.Kind.RELEGATION)));
         var lower = CompetitionRules.league(List.of(), List.of(new Zone(1, 1, Zone.Kind.PROMOTION), new Zone(2, 3, Zone.Kind.PROMOTION_PLAYOFF)));

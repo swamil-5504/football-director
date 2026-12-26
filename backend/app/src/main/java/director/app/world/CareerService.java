@@ -51,6 +51,7 @@ public class CareerService {
     public Career create(String name, String manager, String nationality, String style, long clubId, Long seed, int places, Integer league) {
         if (places < 1 || places > 4) throw ApiException.invalid("A career has room for one to four managers");
         Club club = clubs.findById(clubId).orElseThrow(() -> ApiException.notFound("Club"));
+        if (db.queryForObject("select parent_club_id from club where id = ?", Long.class, clubId) != null) throw ApiException.invalid(club.name + " is a reserve side. Choose a first team");
         ManagerBrain.Philosophy ph = ManagerBrain.Philosophy.valueOf(style);
         Career c = new Career();
         c.name = name == null || name.isBlank() ? club.name : name.trim();

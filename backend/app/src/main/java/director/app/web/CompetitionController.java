@@ -61,6 +61,9 @@ public class CompetitionController {
     @GetMapping("/seasons/{id}/table/form")
     public Map<String, Object> form(@PathVariable long id, @RequestParam(defaultValue = "5") int last) { return tables(id, LeagueTable.Scope.ALL, Math.clamp(last, 1, 50)); }
 
+    /** Clubs that may not go up because they are another club's reserve side. */
+    private List<Long> reserves(long id) { return sql.rows("select c.id from competition_registration r join club c on c.id = r.club_id where r.season_id = ? and c.parent_club_id is not null", id).stream().map(c -> (Long) c.get("id")).toList(); }
+
     private Map<String, Object> tables(long id, LeagueTable.Scope scope, int last) {
         CompetitionSeason s = season(id);
         CompetitionRules rules = results.rules(s);
@@ -81,6 +84,7 @@ public class CompetitionController {
         m.put("matchday", s.currentMatchday);
         m.put("zones", rules.zones());
         m.put("tieBreakers", rules.tieBreakers());
+        m.put("reserveSides", reserves(id));
         m.put("pointsRule", List.of(rules.pointsForWin(), rules.pointsForDraw(), rules.pointsForLoss()));
         m.put("rows", rows);
         m.put("adjustments", sql.rows("select a.*, c.name club from points_adjustment a join club c on c.id = a.club_id where a.season_id = ? order by a.id", id));
@@ -138,6 +142,7 @@ public class CompetitionController {
         boolean closed = s.status.equals("COMPLETED");
         Map<Long, String> europe = new HashMap<>();
         if (closed) for (var r : sql.rows("select club_id, qualification from season_history where season_id = ? and qualification is not null", id)) europe.put((Long) r.get("clubId"), (String) r.get("qualification"));
+        List<Long> reserves = reserves(id);
         List<RaceRow> rows = new ArrayList<>();
         for (Standing t : table) {
             Map<String, Race.Verdict> v = new LinkedHashMap<>();
@@ -148,6 +153,7 @@ public class CompetitionController {
                     if (closed) verdict = g.kind.name().equals(europe.get(t.club())) ? Race.Verdict.CONFIRMED : Race.Verdict.ELIMINATED;
                     else if (g.kind != Zone.Kind.CHAMPIONS_LEAGUE) verdict = switch (verdict) { case CONFIRMED -> Race.Verdict.LIKELY; case ELIMINATED -> outlook.get(t.club()).worstPosition() < g.from ? verdict : Race.Verdict.POSSIBLE; default -> verdict; };
                 }
+                if ((g.kind == Zone.Kind.PROMOTION || g.kind == Zone.Kind.PROMOTION_PLAYOFF) && reserves.contains(t.club())) verdict = Race.Verdict.ELIMINATED;
                 v.put(g.name, verdict);
                 if (g.kind != Zone.Kind.RELEGATION && g.kind != Zone.Kind.RELEGATION_PLAYOFF) need.put(g.name, Race.pointsToGuarantee(rules, table, left, t.club(), g.to));
             }

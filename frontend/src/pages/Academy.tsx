@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 
 import { DataTable, type Col } from '@/components/data-table'
 import { useClub } from '@/components/fixture'
-import { levelColor, Pos, Rating } from '@/components/football'
+import { levelColor, Pos } from '@/components/football'
 import { Empty, Load, Panel, Segmented } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -28,8 +28,8 @@ function Body({ a }: { a: AcademyView }) {
   const extend = useMutation({ mutationFn: () => post(`/careers/${c.id}/academy/extension`), onSuccess: async () => { await worldChanged(); toast.success('Building work on the academy has begun'); setAsk(null) }, onError: fail })
   const cols = useMemo<Col<Prospect>[]>(() => [
     { id: 'name', head: 'Name', value: x => x.name, ascending: true, cell: x => <button type="button" className="font-medium hover:underline" onClick={() => setPicked(x.id)}>{x.name}</button> }, { id: 'pos', head: 'Position', value: x => x.position, ascending: true, cell: x => <Pos value={x.position} /> },
-    { id: 'age', head: 'Age', value: x => x.age, align: 'right' }, { id: 'nat', head: 'Country', value: x => x.nationality, ascending: true }, { id: 'ability', head: 'Ability', value: x => x.ability, align: 'right', cell: x => <Rating value={x.ability} /> },
-    { id: 'potential', head: 'Potential', title: "The coaches' judgement", value: x => x.potential, align: 'right', cell: x => <Rating value={x.potential} /> },
+    { id: 'age', head: 'Age', value: x => x.age, align: 'right' }, { id: 'nat', head: 'Country', value: x => x.nationality, ascending: true }, { id: 'ability', head: 'Ability', value: x => x.ability, align: 'right', cell: x => <b className="num text-[17px]" style={{ color: levelColor(x.ability) }}>{Math.round(x.ability)}</b> },
+    { id: 'potential', head: 'Potential', title: "The coaches' judgement", value: x => x.potential, align: 'right', cell: x => <b className="num text-[17px]" style={{ color: levelColor(x.potential) }}>{Math.round(x.potential)}</b> },
     { id: 'contract', head: 'Contract', value: x => x.contractUntil ?? '', ascending: true, cell: x => (x.contractUntil ? date(x.contractUntil) : <span className="text-muted-foreground">{x.leavesOn ? `Leaves ${date(x.leavesOn)}` : 'None yet'}</span>) }], [])
   return <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_380px]"><div className="flex min-w-0 flex-col gap-3">
     <Panel flush title="Prospects" action={<label className="flex cursor-pointer items-center gap-2 text-xs"><input type="checkbox" className="accent-[var(--primary)]" checked={a.assistant} disabled={assistant.isPending} onChange={e => assistant.mutate(e.target.checked)} />The youth coach signs promising players each spring</label>}>

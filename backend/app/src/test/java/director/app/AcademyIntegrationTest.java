@@ -43,6 +43,7 @@ class AcademyIntegrationTest {
         System.out.printf("academy level %.2f (usual %.2f), extension %d%n", v.level(), v.usual(), v.extensionCost());
         v.prospects().stream().limit(4).forEach(p -> System.out.println("prospect " + p.name() + " " + p.age() + " " + p.position() + " " + p.ability() + "/" + p.potential() + " asks " + p.wage() + ", leaves " + p.leavesOn() + ": " + p.advice()));
         assertEquals(12, v.prospects().size());
+        assertTrue(v.prospects().stream().allMatch(p -> p.attributes().size() > 20 && p.attributes().values().stream().allMatch(a -> a > 0)));
         assertEquals(v, academy.view(c()));
         double before = db.queryForObject("select avg(ability) from prospect where career_id = ?", Double.class, career);
         long t = System.nanoTime();
