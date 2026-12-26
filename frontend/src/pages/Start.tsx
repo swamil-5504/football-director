@@ -25,9 +25,12 @@ export function Start() {
     <div className="grid min-h-dvh lg:grid-cols-[minmax(420px,34rem)_1fr]">
       <main className="z-10 flex flex-col gap-8 border-r border-line bg-background px-8 py-12 lg:px-12">
         <div><h1 className="text-[56px] font-bold leading-[0.95]">Football Director</h1><p className="mt-3 max-w-[44ch] text-muted-foreground">Real clubs, real squads and a match engine that plays every pass. Your tactics decide what happens.</p></div>
-        <Link to="/new" className={buttonVariants({ size: 'lg', className: 'w-fit' })}><Plus />New career</Link>
-        <section aria-labelledby="friends" className="border border-line bg-card p-4"><h2 id="friends" className="text-xl font-semibold">Play with friends</h2><p className="mb-3 mt-1 text-sm text-muted-foreground">Two to four managers in the same football world, each with their own club, on the same Wi-Fi.</p>
-          <div className="flex flex-wrap gap-2"><Link to="/friends" className={buttonVariants({ variant: 'secondary' })}><Users />Start a shared career</Link><Link to="/join" className={buttonVariants({ variant: 'secondary' })}><LogIn />Join with a code</Link></div></section>
+        <nav aria-label="Start playing" className="grid gap-3 sm:grid-cols-2">
+          <section aria-labelledby="solo" className="flex flex-col border border-line bg-card p-4"><h2 id="solo" className="text-2xl font-semibold">Career mode</h2><p className="mb-4 mt-1 text-sm text-muted-foreground">You against the computer. Pick any club and go your own way.</p>
+            <Link to="/new" className={buttonVariants({ size: 'lg', className: 'mt-auto w-full' })}><Plus />New career</Link></section>
+          <section aria-labelledby="friends" className="flex flex-col border border-line bg-card p-4"><h2 id="friends" className="text-2xl font-semibold">Play with friends</h2><p className="mb-4 mt-1 text-sm text-muted-foreground">Two to four managers in one football world, each with their own club, on the same Wi-Fi.</p>
+            <div className="mt-auto flex flex-col gap-2"><Link to="/friends" className={buttonVariants({ size: 'lg', className: 'w-full' })}><Users />Start a shared career</Link><Link to="/join" className={buttonVariants({ size: 'lg', variant: 'secondary', className: 'w-full' })}><LogIn />Join with a code</Link></div></section>
+        </nav>
         <section aria-labelledby="saves"><h2 id="saves" className="mb-2 text-xl font-semibold">Saved careers</h2>
           <div className="border-t border-line"><Load q={saves}>{list => list.length === 0 ? <Empty>No careers yet. The game saves itself after every action once you start one.</Empty> : <ul>{list.map(c => (
             <li key={c.id} className="flex items-center border-b border-line hover:bg-accent/40">
