@@ -7,7 +7,7 @@ export const money = (v: number) => (v >= 1e6 ? `€${(v / 1e6).toFixed(v >= 1e7
 export const pct = (v: number) => `${Math.round(v * 100)}%`
 export const signed = (v: number, dp = 0) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(dp)
 /** COUNTER_PRESS to "Counter press". */
-export const words = (s: string) => { const t = s.replace(/_/g, ' ').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1) }
+export const words = (s: string) => { const t = s.replace(/_/g, ' ').toLowerCase(); return (t.charAt(0).toUpperCase() + t.slice(1)).replace(/\b(Champions|Europa|Conference) league/, '$1 League') }
 export const ordinal = (n: number) => n + (Math.floor((n % 100) / 10) === 1 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th')
 export const surname = (n: string) => n.split(' ').slice(n.split(' ').length > 1 ? 1 : 0).join(' ')
 export const stageName = (f: { stage: string; round: number; leg: number }) => ({ LEAGUE: `Matchday ${f.round}`, CUP: `Round ${f.round}`, PLAYOFF_SEMI: `Play-off semi-final, leg ${f.leg}`, PLAYOFF_FINAL: 'Play-off final', RELEGATION_PLAYOFF: `Relegation play-off, leg ${f.leg}` })[f.stage] ?? words(f.stage)

@@ -22,6 +22,6 @@
 - The Championship and 2. Bundesliga fixture lists are generated where no free list exists.
 - Attributes, wages, values and contracts are estimates. No free source for them exists.
 - 801 players and 52 clubs have no freely licensed photo or badge. They get a silhouette or a drawn shield.
-- Engine averages that still differ from real football: more dribbles, sprints and transition chances, fewer crosses and clearances. Counterattacking teams score less than their real counterparts.
+- Engine averages that still differ from real football: more dribbles, sprints and transition chances, fewer crosses and clearances. Counterattacking teams have about 30% of the ball against equal opponents, less than in real football.
 - Wages are estimated well below what the richest real clubs pay.
 - A whole season takes several minutes, because every match in every league is simulated.

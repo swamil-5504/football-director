@@ -8,3 +8,7 @@ A tactic is eleven places on the pitch (position, role, duty, personal instructi
 - **Understanding** is learned per player and per area of the tactic through training and matches. Weak understanding means slower reactions and lapses.
 
 AI managers have a philosophy and adapt it to the opponent and to the state of the match.
+
+## Deep defending and counterattacks
+
+A low block leaves the first build-up alone and challenges from 62 m in front of its own goal, against 68 m for a mid block and 84 m for a high one. "Counter" after winning the ball makes a team want forward passes and carries three times as much while the break lasts, and forwards start their runs earlier. `BreakTrace` and `CounterProbe` in `sim-lab` measure both.

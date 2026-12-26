@@ -134,12 +134,21 @@ public class CompetitionController {
         targets.add(new Target("Title", null, 1, 1));
         for (Zone z : rules.zones()) targets.add(new Target(SeasonService.words(z.kind()), z.kind(), z.from(), z.to()));
         var outlook = Race.outlook(rules, table, left);
+        // The domestic cup can move European places, so those are only certain once the season is closed.
+        boolean closed = s.status.equals("COMPLETED");
+        Map<Long, String> europe = new HashMap<>();
+        if (closed) for (var r : sql.rows("select club_id, qualification from season_history where season_id = ? and qualification is not null", id)) europe.put((Long) r.get("clubId"), (String) r.get("qualification"));
         List<RaceRow> rows = new ArrayList<>();
         for (Standing t : table) {
             Map<String, Race.Verdict> v = new LinkedHashMap<>();
             Map<String, Integer> need = new LinkedHashMap<>();
             for (Target g : targets) {
-                v.put(g.name, Race.verdict(outlook.get(t.club()), t.position(), g.from, g.to, cushion(table, t, g)));
+                Race.Verdict verdict = Race.verdict(outlook.get(t.club()), t.position(), g.from, g.to, cushion(table, t, g));
+                if (g.kind != null && g.kind.ordinal() <= Zone.Kind.CONFERENCE_LEAGUE.ordinal()) {
+                    if (closed) verdict = g.kind.name().equals(europe.get(t.club())) ? Race.Verdict.CONFIRMED : Race.Verdict.ELIMINATED;
+                    else if (g.kind != Zone.Kind.CHAMPIONS_LEAGUE) verdict = switch (verdict) { case CONFIRMED -> Race.Verdict.LIKELY; case ELIMINATED -> outlook.get(t.club()).worstPosition() < g.from ? verdict : Race.Verdict.POSSIBLE; default -> verdict; };
+                }
+                v.put(g.name, verdict);
                 if (g.kind != Zone.Kind.RELEGATION && g.kind != Zone.Kind.RELEGATION_PLAYOFF) need.put(g.name, Race.pointsToGuarantee(rules, table, left, t.club(), g.to));
             }
             rows.add(new RaceRow(outlook.get(t.club()), names.get(t.club()), t.position(), v, need));

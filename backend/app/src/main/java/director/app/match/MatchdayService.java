@@ -198,7 +198,7 @@ public class MatchdayService {
             long club = t.side() == 0 ? p.match.fixture.homeId() : p.match.fixture.awayId();
             if (club == c.clubId && (injury != null || ban > 0)) {
                 String name = db.queryForObject("select name from player where id = ?", String.class, t.player());
-                news.add(c, injury != null ? "INJURY" : "SUSPENSION", injury != null ? name + " injured" : name + " suspended", injury != null ? injury + ". Expected back " + until + "." : "Misses the next " + (ban == 1 ? "match." : ban + " matches."), p.match.fixture.id());
+                news.add(c, injury != null ? "INJURY" : "SUSPENSION", injury != null ? name + " injured" : name + " suspended", injury != null ? injury + ". Expected back " + NewsService.day(until) + "." : "Misses the next " + (ban == 1 ? "match." : ban + " matches."), p.match.fixture.id());
             }
         }
     }

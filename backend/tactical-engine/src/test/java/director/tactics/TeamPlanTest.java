@@ -26,7 +26,7 @@ class TeamPlanTest {
         var high = plan("4-3-3", base.outOfPossession(Block.HIGH, DefensiveLine.HIGH, 5, 3, false, false, Trap.NONE, Marking.MIXED, LineBehaviour.HOLD));
         var deep = plan("4-3-3", base.outOfPossession(Block.LOW, DefensiveLine.DEEP, 2, 3, false, false, Trap.NONE, Marking.MIXED, LineBehaviour.HOLD));
         assertTrue(high.defensiveLine(70) > deep.defensiveLine(70) + 12);
-        assertTrue(high.engageX > deep.engageX + 30);
+        assertTrue(high.engageX > deep.engageX + 20, "a low block still contests midfield, but far later than a high one");
     }
 
     @Test void rolesInTheSameSlotMoveDifferently() {

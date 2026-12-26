@@ -1,4 +1,4 @@
-import { HeartPulse, Newspaper } from 'lucide-react'
+import { HeartPulse, Mic, Newspaper } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { AwayCrest, ClubMatchRow, HomeCrest, useClub } from '@/components/fixture'
@@ -8,21 +8,23 @@ import { Button } from '@/components/ui/button'
 import { useApi, useMedia } from '@/lib/api'
 import { date, longDate, ordinal, shortDate, signed, stageName, time } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { usePress } from '@/lib/press'
 import type { Fixture, Portal } from '@/types/api'
 
 export function Home() {
-  const c = useClub(), base = `/career/${c.id}`
+  const c = useClub(), base = `/career/${c.id}`, press = usePress(c.id)
   return <Load q={useApi<Portal>(`/careers/${c.id}/portal`)}>{p => (
     <div className="grid gap-3 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-3">
         {p.upcoming[0] ? <Next f={p.upcoming[0]} base={base} due={c.dueFixture?.id === p.upcoming[0].id} /> : <Panel title="Next match"><Empty>No matches left this season. Advance to start the next one.</Empty></Panel>}
+        {press.data && !press.data.answers?.length && <Link to={`${base}/press`} className="flex items-center gap-3 border border-line bg-card px-3 py-2.5 text-sm hover:bg-raise"><Mic className="size-4 text-warn" /><span><b className="font-semibold">The press is waiting.</b> <span className="text-muted-foreground">{press.data.questions.length} questions {press.data.stage === 'BEFORE' ? 'before the match' : 'about the match'}</span></span></Link>}
         <div className="grid gap-3 lg:grid-cols-2">
           <Panel title="Latest results" flush action={<Link className="text-xs text-muted-foreground hover:text-foreground" to={`${base}/matches`}>All matches</Link>}>{p.recent.length ? p.recent.map(f => <ClubMatchRow key={f.id} f={f} club={c.clubId} base={base} />) : <Empty>Your first match is still to come.</Empty>}</Panel>
           <Panel title="Coming up" flush>{p.upcoming.slice(1).map(f => <ClubMatchRow key={f.id} f={f} club={c.clubId} base={base} />)}{p.upcoming.length < 2 && <Empty>Nothing else is scheduled yet.</Empty>}</Panel>
         </div>
         <Panel title={<span className="flex items-center gap-2"><Newspaper className="size-4 text-muted-foreground" />News</span>} flush>
           {p.news.length ? <ul className="max-h-[420px] overflow-y-auto">{p.news.map((n, i) => (
-            <li key={n.id} className={cn('border-b border-line/70 px-3 py-2.5', i === 0 && 'bg-raise/50')}><div className="flex items-baseline justify-between gap-3"><h3 className={cn('font-semibold leading-snug', i === 0 ? 'text-xl' : 'text-[16px]')}>{n.fixtureId ? <Link className="hover:text-primary" to={`${base}/report/${n.fixtureId}`}>{n.title}</Link> : n.title}</h3><span className="shrink-0 text-xs text-muted-foreground">{shortDate(n.newsDate)}</span></div><p className="mt-0.5 max-w-[75ch] text-[13px] text-muted-foreground">{n.body}</p></li>))}</ul> : <Empty>No news yet.</Empty>}
+            <li key={n.id} className={cn('border-b border-line/70 px-3 py-2.5', i === 0 && 'bg-raise/50')}><div className="flex items-baseline justify-between gap-3"><h3 className={cn('font-semibold leading-snug', i === 0 ? 'text-xl' : 'text-[16px]')}>{n.fixtureId ? <Link className="hover:text-primary" to={`${base}/report/${n.fixtureId}`}>{n.title}</Link> : n.title}</h3><span className="shrink-0 text-xs text-muted-foreground">{n.publication && `${n.publication}, `}{shortDate(n.newsDate)}</span></div><p className="mt-0.5 max-w-[75ch] text-[13px] text-muted-foreground">{n.body}</p></li>))}</ul> : <Empty>No news yet.</Empty>}
         </Panel>
       </div>
       <div className="flex min-w-0 flex-col gap-3">

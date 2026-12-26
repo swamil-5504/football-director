@@ -9,7 +9,7 @@ export interface Fixture {
   homeGoals: number | null; awayGoals: number | null; normalHome: number | null; normalAway: number | null; extraTime: boolean | null; shootoutHome: number | null; shootoutAway: number | null; resultType: string | null; revision: number | null; homeXg: number | null; awayXg: number | null
 }
 export interface Career { id: Id; name: string; managerName: string; managerNationality: string; style: string; today: string; seasonYear: number; clubId: Id; club: string; code: string; primaryColor: string; secondaryColor: string; stadium: string | null; seasonLabel: string; liveFixture: Id | null; dueFixture: Fixture | null }
-export interface NewsItem { id: Id; newsDate: string; kind: string; title: string; body: string; fixtureId: Id | null }
+export interface NewsItem { id: Id; newsDate: string; kind: string; title: string; body: string; fixtureId: Id | null; source: string | null; journalist: string | null; publication: string | null }
 export interface Portal {
   upcoming: Fixture[]; recent: Fixture[]; news: NewsItem[]
   standing: { position: number; clubs: number; officialPoints: number; played: number; wins: number; draws: number; losses: number; goalsFor: number; goalsAgainst: number; competition: string; seasonId: Id } | null
@@ -125,3 +125,16 @@ export interface Registration {
   rules: { squad: number; exemptAge: number; otherMax: number; homegrown: number; nationals: number; loansIn: number }; own: boolean; windowDays: number; problems: string[]
   players: { id: Id; name: string; age: number; homegrown: boolean; national: boolean; needsPlace: boolean; registered: boolean }[]
 }
+
+// Managers
+export interface Job { reputation: number; board: string; expected: number; position: number; club: { ambition: number; youth: number; patience: number; recruitment: string; money: string }; since: string; rivals: { managerId: Id; manager: string; club: string; matches: number; wins: number; draws: number; losses: number }[] }
+export interface ManagerProfile { id: Id; name: string; age: number; country: string; clubId: Id | null; club: string | null; since: string | null; position: string; reputation: number; style: string[] }
+export interface ManagerSpell { clubId: Id; club: string; since: string; until: string | null; reason: string | null; note: string | null }
+export interface Vacancy { clubId: Id; club: string; reputation: number; since: string; fillOn: string; offered: boolean; asked: boolean }
+export interface Trend { seasonYear: number; philosophy: string; managers: number; success: number }
+export interface RivalPlan { manager: string; changes: { title: string; why: string; confidence: string }[]; matchesWatched: number }
+
+// Press and supporters
+export interface Conference { id: Id; stage: 'BEFORE' | 'AFTER'; fixtureId: Id; day: string; questions: { number: number; journalist: string; publication: string; topic: string; text: string; player: Id | null }[]; answers: { number: number; tone: string; reaction: string }[] | null }
+export interface Supporters { mood: string; manager: string; ticket: number; reasons: string[]; rivals: { clubId: Id; club: string; strength: number; name: string }[] }
+export interface Journalist { id: Id; name: string; publication: string; reputation: number; favourite: string | null; manner: string; follows: string | null; relation: string }

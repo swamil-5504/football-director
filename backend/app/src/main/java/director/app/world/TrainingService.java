@@ -69,7 +69,7 @@ public class TrainingService {
     private List<Member> members(Career c, String where, Map<Long, Understanding> known) {
         return db.query("select cp.*, p.name, p.positions, p.dob from career_player cp join player p on p.id = cp.player_id where cp.career_id = ? and " + where + " order by cp.player_id", (rs, i) -> {
             State s = json.read(rs.getString("training"), State.class);
-            Attributes a = json.read(rs.getString("attributes"), Attributes.class);
+            Attributes a = json.attributes(rs.getString("attributes"));
             var until = rs.getDate("injured_until");
             boolean hurt = until != null && until.toLocalDate().isAfter(c.today.minusDays(1));
             long id = rs.getLong("player_id");
@@ -159,7 +159,7 @@ public class TrainingService {
             var o = TrainingGround.day(m.trainee, sessions, minutes.getOrDefault(m.trainee.id(), 0), m.state.planned(), club, rng);
             bonding += o.bonding();
             Injuries hurt = o.injuredIn() == null || m.trainee.injured() ? null : Injuries.pick(rng, c.today);
-            if (hurt != null) news.add(c, "INJURY", m.name + " injured in training", hurt.name() + " during " + words(o.injuredIn()) + ". Expected back " + hurt.until() + ".", null, "player:" + m.trainee.id());
+            if (hurt != null) news.add(c, "INJURY", m.name + " injured in training", hurt.name() + " during " + words(o.injuredIn()) + ". Expected back " + NewsService.day(hurt.until()) + ".", null, "player:" + m.trainee.id());
             rows.add(row(c, m, o.player(), hurt, o.player().workload().condition()));
             knowledge.add(new Object[]{t.id, m.trainee.id(), json.write(o.player().understanding().asMap())});
             log.add(new Object[]{c.id, day, m.trainee.id(), o.attended(), o.load(), o.player().workload().readiness(), hurt == null ? null : o.injuredIn().name()});

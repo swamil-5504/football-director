@@ -426,8 +426,9 @@ public final class MatchSimulation {
         if (now < a.nextRunCheck || a.runUntil > now) return;
         a.nextRunCheck = now + 1.5 + rnd() * 1.5;
         double ax = fx(a.side, a.x);
-        if (ax < bx - 12 || bx < 25 || line - ax > 28) return;
-        double p = role.runs() * (.30 + .06 * Math.clamp(a.z(OFF_THE_BALL), -2, 2)) * (.65 + .35 * a.energy) * (t.plan.ti.passIntoSpace() ? 1.35 : 1);
+        boolean early = breaking(t) && t.plan.drive > 1;
+        if (ax < bx - 12 || bx < (early ? 12 : 25) || line - ax > (early ? 36 : 28)) return;
+        double p = role.runs() * (.30 + .06 * Math.clamp(a.z(OFF_THE_BALL), -2, 2)) * (.65 + .35 * a.energy) * (t.plan.ti.passIntoSpace() ? 1.35 : 1) * (early ? 1.5 : 1);
         if (hit(p)) {
             a.runUntil = now + 2.2 + rnd();
             a.runX = Math.min(101, Math.max(ax, line) + 10);
@@ -816,7 +817,7 @@ public final class MatchSimulation {
                 double u = p * (v + KEEP) - (1 - p) * lossCost(s, tx, ty) * lossWeight;
                 u += (t.plan.directness < 0 ? .000012 : .000032) * gain * t.plan.directness;
                 if (t.plan.directness < 0) u -= Math.max(0, d - 20) * .00006;
-                if (counter) u += .00006 * gain;
+                if (counter) u += .00006 * t.plan.drive * gain;
                 u += .0016 * t.plan.role(m.slot).magnet();
                 double tyo = fy(s, ty);
                 u += switch (ti.focus()) {
@@ -850,7 +851,7 @@ public final class MatchSimulation {
                 double trouble = Math.min(1, .55 * clear + .6 * mid + .15 * pr);
                 double p = sigmoid(2.9 - 4.3 * trouble + .55 * (.6 * a.z(DRIBBLING) + .2 * a.z(AGILITY) + .2 * a.z(ACCELERATION)));
                 double u = p * (valueAt(s, gx, gy, clear * .8) + KEEP) - (1 - p) * lossCost(s, gx, gy) * lossWeight;
-                u += .0018 * role.dribble() - .0070 + (counter ? .0012 : 0) + (clear + mid < .05 && ax < 62 && i == 0 ? .0050 : 0);
+                u += .0018 * role.dribble() - .0070 + (counter ? .0012 * t.plan.drive : 0) + (clear + mid < .05 && ax < 62 && i == 0 ? .0050 : 0);
                 // Running at an opponent is a specialist's choice; most players look for a pass first.
                 u -= .0240 * trouble * Math.exp(-.35 * a.z(DRIBBLING) - .5 * role.dribble());
                 u += gauss(noise) - temp * Math.log(-Math.log(rnd() + 1e-12)) * .55;
