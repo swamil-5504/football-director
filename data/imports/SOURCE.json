@@ -1,0 +1,23 @@
+{
+  "fetched": "2026-12-26",
+  "season": "2026-27",
+  "sources": [
+    {
+      "name": "Wikidata",
+      "url": "https://www.wikidata.org",
+      "licence": "CC0-1.0",
+      "files": [
+        "clubs.csv",
+        "players.csv"
+      ]
+    },
+    {
+      "name": "openfootball",
+      "url": "https://github.com/openfootball",
+      "licence": "CC0-1.0",
+      "files": [
+        "fixtures.csv"
+      ]
+    }
+  ]
+}

@@ -184,6 +184,11 @@ public final class MatchSimulation {
 
     public MatchResult result() {
         if (!finished) throw new IllegalStateException("The match is still being played");
+        return soFar();
+    }
+
+    /** The record up to now, for live statistics. */
+    public MatchResult soFar() {
         List<PlayerTrack> tracks = new ArrayList<>();
         for (Team t : team) for (Agent a : t.all) {
             int n = Math.max(1, a.samples);

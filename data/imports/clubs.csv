@@ -1,0 +1,81 @@
+id,league,country,name,source_name,stadium,capacity,founded,links
+Q9617,ENG1,England,Arsenal,Arsenal FC,Emirates Stadium,60338,1886,126
+Q18711,ENG1,England,Aston Villa,Aston Villa FC,Villa Park,42640,1874,103
+Q19568,ENG1,England,Bournemouth,AFC Bournemouth,Dean Court,12000,1899,79
+Q19571,ENG1,England,Brentford,Brentford FC,Griffin Park,14863,1889,68
+Q19453,ENG1,England,Brighton & Hove Albion,Brighton & Hove Albion FC,Brighton Community Stadium,31800,1901,75
+Q9616,ENG1,England,Chelsea,Chelsea FC,Stamford Bridge,40173,1905,200
+Q19580,ENG1,England,Coventry City,Coventry City FC,Coventry Building Society Arena,32609,1883,59
+Q19467,ENG1,England,Crystal Palace,Crystal Palace FC,Selhurst Park,26255,1905,84
+Q5794,ENG1,England,Everton,Everton FC,Hill Dickinson Stadium,52769,1878,103
+Q18708,ENG1,England,Fulham,Fulham FC,Craven Cottage,25700,1879,84
+Q19477,ENG1,England,Hull City,Hull City AFC,MKM Stadium,25400,1904,70
+Q9653,ENG1,England,Ipswich Town,Ipswich Town FC,Portman Road,30311,1878,69
+Q1128631,ENG1,England,Leeds United,Leeds United FC,Elland Road,37792,1919,86
+Q1130849,ENG1,England,Liverpool,Liverpool FC,Anfield,61276,1892,135
+Q50602,ENG1,England,Manchester City,Manchester City FC,Etihad Stadium,61038,1894,119
+Q18656,ENG1,England,Manchester United,Manchester United FC,Old Trafford,75731,1878,149
+Q18716,ENG1,England,Newcastle United,Newcastle United FC,St James’ Park,52305,1892,97
+Q19490,ENG1,England,Nottingham Forest,Nottingham Forest FC,City Ground,30404,1865,80
+Q18739,ENG1,England,Sunderland,Sunderland AFC,Stadium of Light,48339,1879,81
+Q18741,ENG1,England,Tottenham Hotspur,Tottenham Hotspur FC,Tottenham Hotspur Stadium,62850,1882,103
+Q19444,ENG2,England,Birmingham City,Birmingham City FC,St Andrew's,30016,1875,75
+Q19446,ENG2,England,Blackburn Rovers,Blackburn Rovers FC,Ewood Park,31367,1875,78
+Q19451,ENG2,England,Bolton Wanderers,Bolton Wanderers FC,Toughsheet Community Stadium,28723,1874,71
+Q19456,ENG2,England,Bristol City,Bristol City FC,Ashton Gate Stadium,27000,1897,51
+Q19458,ENG2,England,Burnley,Burnley FC,Turf Moor,22546,1882,79
+Q18662,ENG2,England,Cardiff City,Cardiff City FC,Cardiff City Stadium,33260,1899,71
+Q19462,ENG2,England,Charlton Athletic,Charlton Athletic FC,The Valley,27111,1905,58
+Q19470,ENG2,England,Derby County,Derby County FC,Pride Park Stadium,33597,1884,65
+Q18519,ENG2,England,Lincoln City,Lincoln City FC,Sincil Bank,10120,1884,39
+Q18661,ENG2,England,Middlesbrough,Middlesbrough FC,Riverside Stadium,34742,1876,70
+Q19487,ENG2,England,Millwall,Millwall FC,The Den,20146,1885,53
+Q18721,ENG2,England,Norwich City,Norwich City FC,Carrow Road,27244,1902,71
+Q19604,ENG2,England,Portsmouth,Portsmouth FC,Fratton Park,21100,1898,61
+Q19612,ENG2,England,Preston North End,Preston North End FC,Deepdale,24500,1880,54
+Q18723,ENG2,England,Queens Park Rangers,Queens Park Rangers FC,Kiyan Prince Foundation Stadium,18439,1882,70
+Q19607,ENG2,England,Sheffield United,Sheffield United FC,Bramall Lane,32702,1889,68
+Q18732,ENG2,England,Southampton,Southampton FC,St Mary's Stadium,32589,1885,84
+Q18736,ENG2,England,Stoke City,Stoke City FC,Britannia Stadium,27740,1863,74
+Q18659,ENG2,England,Swansea City,Swansea City AFC,Liberty Stadium,20750,1912,80
+Q2714,ENG2,England,Watford,Watford FC,Vicarage Road,22000,1881,75
+Q18744,ENG2,England,West Bromwich Albion,West Bromwich Albion FC,The Hawthorns,26445,1878,83
+Q18747,ENG2,England,West Ham United,West Ham United FC,London Stadium,62500,1895,86
+Q19500,ENG2,England,Wolverhampton Wanderers,Wolverhampton Wanderers FC,Molineux Stadium,30852,1877,85
+Q18529,ENG2,England,Wrexham,Wrexham AFC,Racecourse Ground,13341,1864,47
+Q104770,GER1,Germany,1. FC Köln,1. FC Köln,RheinEnergie Stadion,46195,1948,76
+Q141971,GER1,Germany,1. FC Union Berlin,1. FC Union Berlin,Stadion An der Alten Försterei,21704,1966,68
+Q105254,GER1,Germany,1. FSV Mainz 05,1. FSV Mainz 05,Mewa Arena,34034,1905,67
+Q104761,GER1,Germany,Bayer 04 Leverkusen,Bayer 04 Leverkusen,BayArena,30210,1904,89
+Q41420,GER1,Germany,Borussia Dortmund,Borussia Dortmund,Westfalenstadion,81359,1909,99
+Q101959,GER1,Germany,Borussia Mönchengladbach,Borussia Mönchengladbach,ista-Borussia-Park,59749,1900,85
+Q38245,GER1,Germany,Eintracht Frankfurt,Eintracht Frankfurt,Waldstadion,51500,1899,103
+Q15755,GER1,Germany,FC Augsburg,FC Augsburg,WWK Arena,30660,1907,75
+Q15789,GER1,Germany,FC Bayern Munich,FC Bayern München,Allianz Arena,75024,1900,126
+Q51974,GER1,Germany,Hamburger SV,Hamburger SV,Volksparkstadion,57000,1887,78
+Q702455,GER1,Germany,RB Leipzig,RB Leipzig,Red Bull Arena,42000,2009,73
+Q106394,GER1,Germany,SC Freiburg,SC Freiburg,Dreisamstadion,34700,1904,73
+Q160532,GER1,Germany,SC Paderborn 07,SC Paderborn 07,Home Deluxe Arena,15000,1907,57
+Q32494,GER1,Germany,Schalke 04,FC Schalke 04,Arena AufSchalke,62271,1904,88
+Q692691,GER1,Germany,SV Elversberg,SV 07 Elversberg,Waldstadion an der Kaiserlinde,10000,1907,38
+Q51976,GER1,Germany,SV Werder Bremen,SV Werder Bremen,Weserstadion,42500,1899,83
+Q22707,GER1,Germany,TSG 1899 Hoffenheim,TSG 1899 Hoffenheim,SNP Arena,30150,1899,75
+Q4512,GER1,Germany,VfB Stuttgart,VfB Stuttgart,MHPArena,60058,1893,87
+Q162251,GER2,Germany,1. FC Heidenheim 1846,1. FC Heidenheim 1846,Voith-Arena,10001,2007,54
+Q8466,GER2,Germany,1. FC Kaiserslautern,1. FC Kaiserslautern,Fritz Walter Stadium,49780,1900,66
+Q155730,GER2,Germany,1. FC Magdeburg,1. FC Magdeburg,Avnet Arena,30098,1965,46
+Q15786,GER2,Germany,1. FC Nürnberg,1. FC Nürnberg,Max-Morlock-Stadion,50000,1900,65
+Q105844,GER2,Germany,Arminia Bielefeld,Arminia Bielefeld,Bielefelder Alm,27300,1905,56
+Q141931,GER2,Germany,Dynamo Dresden,Dynamo Dresden,Rudolf-Harbig-Stadion,32085,1953,50
+Q154053,GER2,Germany,Eintracht Braunschweig,Eintracht Braunschweig,Eintracht-Stadion,24406,1895,52
+Q6463,GER2,Germany,FC St. Pauli,FC St. Pauli 1910,Millerntor-Stadion,29546,1910,62
+Q151747,GER2,Germany,Fortuna Düsseldorf,Fortuna Düsseldorf,Merkur Spiel-Arena,66500,1895,60
+Q33748,GER2,Germany,Hannover 96,Hannover 96,Niedersachsenstadion,49000,1896,69
+Q102720,GER2,Germany,Hertha BSC,Hertha BSC,Olympiastadion,74475,1892,73
+Q157828,GER2,Germany,Holstein Kiel,Holstein Kiel,Holstein-Stadion,15034,1900,48
+Q105853,GER2,Germany,Karlsruher SC,Karlsruher SC,Wildparkstadion,33180,1894,57
+Q316865,GER2,Germany,SC Preußen Münster,Preußen Münster,Preußenstadion,45000,1906,34
+Q153539,GER2,Germany,SpVgg Greuther Fürth,SpVgg Greuther Fürth,Trolli Arena,18500,1903,53
+Q479351,GER2,Germany,SV Darmstadt 98,SV Darmstadt 98,Stadion am Böllenfalltor,19000,1898,52
+Q105861,GER2,Germany,VfL Bochum,VfL Bochum,Ruhrstadion,29299,1938,59
+Q101859,GER2,Germany,VfL Wolfsburg,VfL Wolfsburg,Volkswagen Arena,30000,2001,81
