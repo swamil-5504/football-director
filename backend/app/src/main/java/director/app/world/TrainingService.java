@@ -42,7 +42,9 @@ public class TrainingService {
     private final NewsService news;
     private final SetPieceService setPieces;
 
-    public TrainingService(JdbcTemplate db, Json json, SquadService squads, Tactics tactics, NewsService news, SetPieceService setPieces) { this.db = db; this.json = json; this.squads = squads; this.tactics = tactics; this.news = news; this.setPieces = setPieces; }
+    private final StaffService people;
+
+    public TrainingService(JdbcTemplate db, Json json, SquadService squads, Tactics tactics, NewsService news, SetPieceService setPieces, StaffService people) { this.db = db; this.json = json; this.squads = squads; this.tactics = tactics; this.news = news; this.setPieces = setPieces; this.people = people; }
 
     /** The stored document. Null fields mean the default. */
     public record State(Double acute, Double chronic, Integer sinceInjury, Integer pastInjuries, Map<Attr, Double> progress, Map<Position, Double> positions, DevelopmentPlan plan) {
@@ -91,7 +93,7 @@ public class TrainingService {
         return m;
     }
 
-    /** Staff are not modelled as people yet. Their level follows the club's standing. */
+    /** Staff of the other clubs are not known by name. Their level follows the club's standing. */
     static List<Coach> staff(double reputation) {
         double q = Math.clamp((reputation - 50) / 38, .1, .95);
         return List.of(new Coach(1, "Coaching team", q, q, q, q, q, q));
@@ -151,7 +153,7 @@ public class TrainingService {
         var sessions = plan(c, day, 1, squad).getFirst().sessions();
         Map<Long, Integer> minutes = new HashMap<>();
         db.query("select m.player_id, m.minutes from player_match m join fixture f on f.id = m.fixture_id join competition_season s on s.id = m.season_id where s.career_id = ? and m.club_id = ? and f.match_date = ?", rs -> { minutes.put(rs.getLong(1), rs.getInt(2)); }, c.id, c.clubId, day);
-        var club = new TrainingGround.Club(staff(reputations().get(c.clubId)), Complexity.of(squads.read(t), 0), cohesion(c));
+        var club = new TrainingGround.Club(people.staff(c).coaches(), Complexity.of(squads.read(t), 0), cohesion(c));
         List<Object[]> rows = new ArrayList<>(), knowledge = new ArrayList<>(), log = new ArrayList<>();
         double bonding = 0;
         for (Member m : squad) {
@@ -176,15 +178,32 @@ public class TrainingService {
         refreshFamiliarity(t.id, t.starters);
     }
 
+    private static List<Microcycle.Day> lastMonth(Career c) {
+        int days = (int) (c.today.toEpochDay() - c.today.minusMonths(1).toEpochDay());
+        List<Microcycle.Fixture> weekly = new ArrayList<>();
+        for (int i = 6; i < days + 8; i += 7) weekly.add(new Microcycle.Fixture(c.today.plusDays(i), 0));
+        return Microcycle.plan(c.today, days, c.today.minusDays(1), weekly, .95, List.of(), EnumSet.allOf(Microcycle.Facility.class));
+    }
+
+    /** The month that has just ended for young players: the same sessions, a youth match every week, and coaching per academy. */
+    List<Trainee> academyMonth(Career c, Map<Trainee, List<Coach>> groups) {
+        var plan = lastMonth(c);
+        Complexity simple = Complexity.of(Formations.tactic("4-3-3", TeamInstructions.balanced()), 0);
+        return groups.entrySet().parallelStream().map(e -> {
+            Trainee t = e.getKey();
+            var club = new TrainingGround.Club(e.getValue(), simple, .8);
+            var rng = random(c, -t.id());
+            for (var d : plan) t = TrainingGround.day(t, d.sessions(), d.match() ? 60 : 0, DevelopmentPlan.NONE, club, rng).player();
+            return t;
+        }).toList();
+    }
+
     /** Four weeks of training, matches and ageing for every other club, on the first of the month. */
     void monthEnded(Career c) {
         Map<Long, Double> reputation = reputations();
         Map<Long, Integer> minutes = new HashMap<>();
         db.query("select m.player_id, sum(m.minutes) from player_match m join fixture f on f.id = m.fixture_id join competition_season s on s.id = m.season_id where s.career_id = ? and f.match_date >= ? and f.match_date < ? group by 1", rs -> { minutes.put(rs.getLong(1), rs.getInt(2)); }, c.id, c.today.minusMonths(1), c.today);
-        int days = (int) (c.today.toEpochDay() - c.today.minusMonths(1).toEpochDay());
-        List<Microcycle.Fixture> weekly = new ArrayList<>();
-        for (int i = 6; i < days + 8; i += 7) weekly.add(new Microcycle.Fixture(c.today.plusDays(i), 0));
-        var plan = Microcycle.plan(c.today, days, c.today.minusDays(1), weekly, .95, List.of(), EnumSet.allOf(Microcycle.Facility.class));
+        var plan = lastMonth(c);
         long matches = plan.stream().filter(Microcycle.Day::match).count();
         Tactic any = Formations.tactic("4-3-3", TeamInstructions.balanced());
         Complexity complexity = Complexity.of(any, 0);
@@ -276,7 +295,7 @@ public class TrainingService {
         SquadPlayer now = line.starters().get(slot);
         Map<Attr, Integer> later = new EnumMap<>(a.asMap());
         later.replaceAll((k, v) -> (int) Math.clamp(Math.round(v * potential / ability), 1, 99));
-        return RecruitmentFit.of(a, Attributes.of(later), positions.stream().max(Comparator.comparingDouble(p -> p.familiarityWith(s.position()))).orElseThrow(), Understanding.uniform(STRANGER), t, slot, RoleSuitability.of(now.attributes(), now.positionFor(s.position()), s, standard), standard, staff(db.queryForObject("select reputation from club where id = ?", Double.class, c.clubId)).getFirst().tactical());
+        return RecruitmentFit.of(a, Attributes.of(later), positions.stream().max(Comparator.comparingDouble(p -> p.familiarityWith(s.position()))).orElseThrow(), Understanding.uniform(STRANGER), t, slot, RoleSuitability.of(now.attributes(), now.positionFor(s.position()), s, standard), standard, Coach.quality(people.staff(c).coaches(), SessionType.TEAM_SHAPE));
     }
 
     /** The place a player trains for: their own if selected, otherwise the one that suits them best. */
