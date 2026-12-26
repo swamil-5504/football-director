@@ -28,10 +28,11 @@ public class CareerService {
     private final NewsService news;
     private final TrainingService training;
     private final PeopleService people;
+    private final MarketService market;
     private final Json json;
 
-    public CareerService(JdbcTemplate db, Careers careers, Clubs clubs, SeasonService seasons, SquadService squads, Tactics tactics, NewsService news, TrainingService training, PeopleService people, Json json) {
-        this.db = db; this.careers = careers; this.clubs = clubs; this.seasons = seasons; this.squads = squads; this.tactics = tactics; this.news = news; this.training = training; this.people = people; this.json = json;
+    public CareerService(JdbcTemplate db, Careers careers, Clubs clubs, SeasonService seasons, SquadService squads, Tactics tactics, NewsService news, TrainingService training, PeopleService people, MarketService market, Json json) {
+        this.db = db; this.careers = careers; this.clubs = clubs; this.seasons = seasons; this.squads = squads; this.tactics = tactics; this.news = news; this.training = training; this.people = people; this.market = market; this.json = json;
     }
 
     public Career get(long id) { return careers.findById(id).orElseThrow(() -> ApiException.notFound("Career")); }
@@ -61,6 +62,7 @@ public class CareerService {
             db.update("insert into club_state values (?, ?, ?)", c.id, rs.getLong(1), ManagerBrain.philosophy(rs.getLong(1) * 7 + c.seed % 1000, rs.getDouble(2)).name());
         });
         seasons.startFirst(c);
+        market.begin(c);
         List<SquadPlayer> squad = squads.squad(c.id, clubId, c.today);
         Tactic t = ManagerBrain.baseTactic(ph, squad);
         var pick = SquadSelector.select(t, squad);

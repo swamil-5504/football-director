@@ -266,6 +266,20 @@ public class TrainingService {
         return RoleSuitability.of(p.attributes(), p.positionFor(s.position()), s, standard(squad)).score();
     }
 
+    /** How someone from outside would fit the user's present tactic, compared with whoever plays there now. */
+    RecruitmentFit recruit(Career c, Attributes a, List<Position> positions, double ability, double potential) {
+        UserTactic ut = squads.active(c.id);
+        var line = squads.lineup(c, ut);
+        Tactic t = line.tactic();
+        List<SquadPlayer> squad = squads.squad(c.id, c.clubId, c.today);
+        int slot = slot(new SquadPlayer(-1, "", 0, positions, a, 1, .7, true), t, new Long[0]), standard = standard(squad);
+        TacticSlot s = t.slots().get(slot);
+        SquadPlayer now = line.starters().get(slot);
+        Map<Attr, Integer> later = new EnumMap<>(a.asMap());
+        later.replaceAll((k, v) -> (int) Math.clamp(Math.round(v * potential / ability), 1, 99));
+        return RecruitmentFit.of(a, Attributes.of(later), positions.stream().max(Comparator.comparingDouble(p -> p.familiarityWith(s.position()))).orElseThrow(), Understanding.uniform(STRANGER), t, slot, RoleSuitability.of(now.attributes(), now.positionFor(s.position()), s, standard), standard, staff(db.queryForObject("select reputation from club where id = ?", Double.class, c.clubId)).getFirst().tactical());
+    }
+
     /** The place a player trains for: their own if selected, otherwise the one that suits them best. */
     static int slot(SquadPlayer p, Tactic t, Long[] starters) {
         for (int i = 0; i < starters.length; i++) if (Objects.equals(starters[i], p.id())) return i;
