@@ -1,14 +1,14 @@
 import { useMutation } from '@tanstack/react-query'
 import { LogIn, Plus, Trash2, Users } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 import { Crest } from '@/components/football'
 import { Empty, Load } from '@/components/ui-kit'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { call, useApi, useMedia, worldChanged } from '@/lib/api'
+import { ApiError, call, useApi, useMedia, worldChanged } from '@/lib/api'
 import { date } from '@/lib/format'
 import type { CareerCard, ClubChoice } from '@/types/api'
 
@@ -19,6 +19,8 @@ export function Start() {
   const del = useMutation({ mutationFn: (id: number) => call('DELETE', `/careers/${id}`), onSuccess: () => { setGone(null); void worldChanged(); toast('Career deleted') }, onError: e => toast.error(e.message) })
   const last = saves.data?.[0]
   const ground = clubs.data?.filter(c => media.data?.stadiums[c.id]).sort((a, b) => Number(b.name === last?.club) - Number(a.name === last?.club) || b.reputation - a.reputation)[0]
+  // A visitor from another computer who has not joined yet has nothing to choose here.
+  if (saves.error instanceof ApiError && saves.error.status === 401) return <Navigate to="/join" replace />
   return (
     <div className="grid min-h-dvh lg:grid-cols-[minmax(420px,34rem)_1fr]">
       <main className="z-10 flex flex-col gap-8 border-r border-line bg-background px-8 py-12 lg:px-12">
