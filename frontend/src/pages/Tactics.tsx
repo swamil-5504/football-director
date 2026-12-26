@@ -11,12 +11,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Instructions } from '@/features/tactics/Instructions'
 import { settleRole, SlotEditor, selectClass } from '@/features/tactics/SlotEditor'
+import { Responsibilities } from '@/features/tactics/Takers'
 import { TacticBoard, type Token } from '@/features/tactics/TacticBoard'
 import { usePreview } from '@/features/tactics/usePreview'
 import { call, post, queryClient, useApi, useMedia, useMeta } from '@/lib/api'
 import { pct, surname } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { Meta, Preview, Squad, SquadPlayer, Tactic, TacticView } from '@/types/api'
+import type { Meta, Preview, SetPiecePlan, Squad, SquadPlayer, Tactic, TacticView } from '@/types/api'
 
 const PHASES = [['BASE', 'Base'], ['BUILD_UP', 'Build-up'], ['ATTACK', 'Attack'], ['COUNTER', 'Counter'], ['DEFEND', 'Defend'], ['HIGH_PRESS', 'High press']] as const
 const BENCH = 9
@@ -71,7 +72,9 @@ function Editor({ view, all, squad, meta, choose }: { view: TacticView; all: Tac
   const formation = (name: string) => { const f = meta.formations.find(k => k.name === name)!; setTactic({ formation: name, slots: f.slots }); setPhase('BASE') }
 
   const out = (p?: SquadPlayer) => (p?.injury ? 'Injured' : p && p.suspendedMatches > 0 ? 'Suspended' : p && !p.registered ? 'Not registered' : undefined)
-  const tokens: (Token | null)[] = d.starters.map((pid, i) => { const p = pid === null ? undefined : byId.get(pid); return p ? { name: surname(p.name), shirt: p.shirt, photo: photos?.[p.id], rating: preview.data?.ratings[i]?.find(r => r.player === p.id)?.rating, warn: out(p) } : null })
+  // The armband goes to the first named captain in the line-up, as in a match.
+  const captain = useApi<SetPiecePlan>(`/careers/${c.id}/set-pieces`).data?.captains.find(x => d.starters.includes(x))
+  const tokens: (Token | null)[] = d.starters.map((pid, i) => { const p = pid === null ? undefined : byId.get(pid); return p ? { name: surname(p.name), shirt: p.shirt, photo: photos?.[p.id], rating: preview.data?.ratings[i]?.find(r => r.player === p.id)?.rating, warn: out(p), captain: p.id === captain } : null })
   const roleCode = (r: string) => meta.roles.find(x => x.id === r)?.code ?? ''
   const shape = phase === 'BASE' ? null : preview.data?.shapes[phase] ?? null
   const gaps = d.starters.filter(x => x === null).length, bad = d.starters.map(x => (x === null ? undefined : byId.get(x))).filter(p => out(p))
@@ -96,12 +99,13 @@ function Editor({ view, all, squad, meta, choose }: { view: TacticView; all: Tac
           <p className="border-t border-line px-3 py-2 text-xs text-muted-foreground">{shape ? 'Where the engine places your players in this phase. Arrows start at the base position. Roles, duties and instructions change this shape.' : 'Drag a player to a new place. Select one to change the role or pick someone else.'}</p>
           {warnings.length > 0 && <ul className="border-t border-line px-3 py-2 text-sm">{warnings.map(w => <li key={w} className="flex gap-2 py-0.5 text-warn"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</li>)}</ul>}
         </Panel>
-        <Panel title={<Segmented label="Edit" value={tab} onChange={setTab} options={['Team', 'Player', 'Bench'].map(v => ({ value: v, label: v === 'Team' ? 'Team instructions' : v }))} />} action={<Button size="sm" variant="secondary" disabled={pick.isPending} onClick={() => pick.mutate()}><Wand2 />Pick best team</Button>} className="xl:max-h-[calc(100dvh-140px)]">
+        <Panel title={<Segmented label="Edit" value={tab} onChange={setTab} options={['Team', 'Player', 'Bench', 'Captain'].map(v => ({ value: v, label: v === 'Team' ? 'Team instructions' : v === 'Captain' ? 'Captain and takers' : v }))} />} action={<Button size="sm" variant="secondary" disabled={pick.isPending} onClick={() => pick.mutate()}><Wand2 />Pick best team</Button>} className="xl:max-h-[calc(100dvh-140px)]">
           <div className="xl:max-h-[calc(100dvh-205px)] xl:overflow-y-auto xl:pr-2">
             {tab === 'Team' && <div className="flex flex-col gap-4"><div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3"><label className="text-sm">Name<Input className="mt-1 h-8" maxLength={40} value={d.name} onChange={e => setD(x => ({ ...x, name: e.target.value }))} /></label><label className="text-sm">Formation<select className={cn(selectClass, 'mt-1')} value={meta.formations.some(f => f.name === d.tactic.formation) ? d.tactic.formation : ''} onChange={e => formation(e.target.value)}><option value="" disabled>Custom</option>{meta.formations.map(f => <option key={f.name}>{f.name}</option>)}</select></label><div className="text-right"><p className="text-xs text-muted-foreground">Familiarity</p><p className="num text-2xl font-bold leading-8">{pct(view.familiarity)}</p></div></div>
               <Instructions value={d.tactic.instructions} onChange={instructions => setTactic({ instructions })} /></div>}
             {tab === 'Player' && (slot === null ? <p className="text-muted-foreground">Select a player on the pitch.</p> : <SlotPanel i={slot} position={positions[slot] ?? ''} d={d} byId={byId} fits={preview.data?.ratings[slot] ?? []} assign={pid => assign(slot, pid)} out={out}>
               <SlotEditor slot={d.tactic.slots[slot]} position={positions[slot] ?? ''} onChange={s => setTactic({ slots: d.tactic.slots.map((x, k) => (k === slot ? s : x)) })} /></SlotPanel>)}
+            {tab === 'Captain' && <Responsibilities squad={squad} />}
             {tab === 'Bench' && <div><p className="mb-2 text-sm text-muted-foreground">{d.bench.length} of {BENCH} places filled.</p><ul>{[...squad.players].filter(p => !d.starters.includes(p.id)).sort((a, b) => Number(d.bench.includes(b.id)) - Number(d.bench.includes(a.id)) || b.ability - a.ability).map(p => { const on = d.bench.includes(p.id); return <li key={p.id}><button type="button" aria-pressed={on} disabled={!on && d.bench.length >= BENCH} onClick={() => toggleBench(p.id)} className={cn('flex w-full items-center gap-2.5 border-b border-line/60 px-2 py-1 text-left text-sm hover:bg-accent/60 disabled:opacity-50', on && 'bg-primary/10')}><Check className={cn('size-4 text-primary', !on && 'invisible')} /><Face id={p.id} name={p.name} size={24} /><span className="font-medium">{p.name}</span><Pos value={p.positions.split(',')[0]} />{out(p) && <span className="text-xs text-bad">{out(p)}</span>}<span className="ml-auto"><Condition value={p.condition} /></span><b className="num w-6 text-right text-[16px]" style={{ color: levelColor(p.ability) }}>{Math.round(p.ability)}</b></button></li> })}</ul></div>}
           </div>
         </Panel>

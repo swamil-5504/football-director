@@ -92,4 +92,23 @@ class SetPieceTest {
         }
         assertTrue(corners > 5);
     }
+
+    @Test void freeKicksHaveTheirOwnTakersAndOldPlansUseTheSameForBoth() {
+        TeamSheet a = team(100, 72), b = team(300, 72);
+        var p = plan(a, .6, Defence.STANDARD, Play.values());
+        assertEquals(List.of(106L), new SetPiecePlan(p.corners(), p.freeKicks(), p.defence(), List.of(106L), List.of(), KeeperHabit.WAITS).freeKickTakers());
+        var named = a.withSetPieces(new SetPiecePlan(p.corners(), p.freeKicks(), p.defence(), List.of(106L), List.of(109L), KeeperHabit.WAITS, List.of(107L), List.of(105L)));
+        int corners = 0, free = 0;
+        for (long seed = 1; seed <= 30; seed++) for (MatchEvent e : MatchSimulation.play(named, b, MatchContext.knockout(seed)).events()) {
+            if (e.side() == 0 && (e.type() == EventType.SUBSTITUTION || e.type() == EventType.RED_CARD || e.type() == EventType.INJURY)) break;
+            if (e.side() == 0 && e.type() == EventType.CORNER) { corners++; assertEquals(106L, e.player()); }
+            if (e.side() == 0 && e.type() == EventType.FREE_KICK && !e.detail().isEmpty()) { free++; assertEquals(107L, e.player()); }
+        }
+        assertTrue(corners > 5 && free > 3, corners + " corners, " + free + " free kicks");
+    }
+
+    @Test void aGoodCaptainTakesPressureOffThePenaltyTaker() {
+        assertEquals(.8, SetPieceModel.calmed(.8, 45), 1e-9);
+        assertTrue(SetPieceModel.calmed(.8, 90) < SetPieceModel.calmed(.8, 70) && SetPieceModel.calmed(.8, 99) >= .59);
+    }
 }

@@ -91,7 +91,7 @@ export interface TrainingPlayer { id: Id; name: string; age: number; condition: 
 export interface SessionChoice { id: string; category: string; load: number; tactical: number; technical: number; risk: number; attributes: string[]; areas: string[] }
 export interface TrainingDay { date: string; match: boolean; sessions: Session[]; note: string | null; chosen: boolean; load: number }
 export interface Training { week: TrainingDay[]; players: TrainingPlayer[]; understanding: Record<string, number>; attendance: number; readiness: number; choices: SessionChoice[] }
-export interface RoomPlayer { id: Id; name: string; age: number; rank: string; expects: string; expectedShare: number; actualShare: number; mood: string; trust: string; morale: number; assessment: string[]; promisedBy: string | null; promisedShare: number | null }
+export interface RoomPlayer { id: Id; name: string; age: number; rank: string; expects: string; expectedShare: number; actualShare: number; mood: string; trust: string; morale: number; assessment: string[]; promisedBy: string | null; promisedShare: number | null; captain: boolean }
 export interface DressingRoom { players: RoomPlayer[]; bonds: { a: Id; nameA: string; b: Id; nameB: string; kind: string }[]; events: { id: Id; day: string; kind: string; playerId: Id; title: string; body: string }[]; cohesion: { value: number; together: number; relations: number; knowledge: number; mood: number; reasons: string[] } }
 
 export type Confidence = 'LOW' | 'MEDIUM' | 'HIGH'
@@ -106,7 +106,9 @@ export interface MapPoint { x: number; y: number; kind: string; outcome: string;
 export interface SeasonMaps { matches: number; heat: number[]; shots: MapPoint[]; defending: MapPoint[]; pressing: MapPoint[]; entries: MapPoint[]; average: { player: Id; name: string; x: number; y: number; minutes: number }[] }
 
 export interface Routine { name: string; play: string; swing: string; jobs: Record<string, string>; familiarity: number }
-export interface SetPiecePlan { corners: Routine[]; freeKicks: Routine[]; defence: { marking: string; onPosts: number; outlets: number }; takers: Id[]; penaltyTakers: Id[]; keeperHabit: string }
+export interface SetPiecePlan { corners: Routine[]; freeKicks: Routine[]; defence: { marking: string; onPosts: number; outlets: number }; takers: Id[]; penaltyTakers: Id[]; keeperHabit: string; freeKickTakers: Id[]; captains: Id[] }
+/** How well a player suits each job, 1-100. */
+export interface Candidate { id: Id; captain: number; penalties: number; corners: number; freeKicks: number }
 
 export interface MarketPerson { id: Id; name: string; age: number; positions: string; nationality: string; clubId: Id | null; club: string; ability: number; potential: number; wage: number; value: number; contractUntil: string; listed: string; abilityRange: Estimate; potentialRange: Estimate; knowledge: number }
 export interface Offer { fee: number; instalments: number; addOn: number; addOnMatches: number; sellOn: number }

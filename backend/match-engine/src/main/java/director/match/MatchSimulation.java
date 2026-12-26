@@ -1383,7 +1383,7 @@ public final class MatchSimulation {
     private void freeKick(int side, double x, double y) {
         double ox = fx(side, x), oy = fy(side, y), d = goalDistance(ox, oy);
         dead(d < 40 ? 45 : 28, side, x, y);
-        Agent k = bestSetPiece(side);
+        Agent k = bestSetPiece(side, setPieces(side) == null ? List.of() : setPieces(side).freeKickTakers());
         if (setPieces(side) != null && ox > 68) {
             boolean shootable = d < 29 && Math.abs(oy - 34) < 17;
             double direct = shootable ? Math.clamp(xg(ox, oy, false, 0, 2.6, 0, Chance.DIRECT_FREE_KICK) * (1 + .12 * k.z(SET_PIECES)), .01, .15) : 0;
@@ -1417,15 +1417,16 @@ public final class MatchSimulation {
         emit(EventType.FREE_KICK, Outcome.NONE, a, null, x, y, "");
     }
 
-    private Agent bestSetPiece(int side) {
-        if (setPieces(side) != null) { Agent a = preferred(side, setPieces(side).takers()); if (a != null) return a; }
+    private Agent bestSetPiece(int side, List<Long> named) {
+        Agent chosen = preferred(side, named);
+        if (chosen != null) return chosen;
         return team[side].on.stream().filter(a -> !a.keeper()).max(Comparator.comparingInt(a -> 2 * a.p.attributes().get(SET_PIECES) + a.p.attributes().get(CROSSING))).orElseThrow();
     }
 
     private void corner(int side) {
         double cy = ballY < 34 ? .5 : W - .5;
         dead(32 + rnd() * 10, side, fxInv(side, 104.5), cy);
-        Agent k = bestSetPiece(side);
+        Agent k = bestSetPiece(side, setPieces(side) == null ? List.of() : setPieces(side).takers());
         place(k, fxInv(side, 104.5), cy);
         Routine r = setPieces(side) == null ? null : routine(k, setPieces(side).corners(), false, 0);
         emit(EventType.CORNER, Outcome.NONE, k, null, k.x, k.y, r == null ? "" : r.name());
@@ -1495,6 +1496,12 @@ public final class MatchSimulation {
 
     /** How a side defends set pieces when it has not said. */
     private Defence setPieceDefence(int side) { return setPieces(side) == null ? Defence.STANDARD : setPieces(side).defence(); }
+
+    /** Whoever wears the armband now: the first of the named captains still on the pitch. */
+    private Agent captain(int side) {
+        if (setPieces(side) != null) for (long id : setPieces(side).captains()) { Agent a = team[side].find(id); if (a != null) return a; }
+        return null;
+    }
 
     private Agent preferred(int side, List<Long> ids) {
         for (long id : ids) { Agent a = team[side].find(id); if (a != null && !a.keeper()) return a; }
@@ -1631,7 +1638,8 @@ public final class MatchSimulation {
     private double penaltyChance(Agent k, Agent gk, double base, double pressure) {
         if (setPieces(k.side) == null && setPieces(gk.side) == null) return base;
         var habit = setPieces(gk.side) == null ? SetPiecePlan.KeeperHabit.BALANCED : setPieces(gk.side).keeperHabit();
-        return SetPieceModel.penalty(base, k.z(PENALTIES), k.z(COMPOSURE), pressure, habit);
+        Agent captain = captain(k.side);
+        return SetPieceModel.penalty(base, k.z(PENALTIES), k.z(COMPOSURE), captain == null ? pressure : SetPieceModel.calmed(pressure, captain.p.attributes().get(LEADERSHIP)), habit);
     }
 
     private void penalty(int side) {

@@ -16,7 +16,11 @@ public class SetPieceController {
     @GetMapping
     public SetPiecePlan get(@PathVariable long careerId) { return setPieces.plan(careers.get(careerId)); }
 
-    /** Lists that are left out stay as they are; empty taker lists let the coaches choose. */
+    /** How well each of the user's players suits the armband and each kind of dead ball. */
+    @GetMapping("/candidates")
+    public java.util.List<SetPieceService.Candidate> candidates(@PathVariable long careerId) { return setPieces.candidates(careers.get(careerId)); }
+
+    /** Lists that are left out stay as they are; empty lists of players let the coaches choose. */
     @PutMapping
     public SetPiecePlan put(@PathVariable long careerId, @RequestBody SetPieceService.Change change) { return setPieces.change(careers.get(careerId), change); }
 }

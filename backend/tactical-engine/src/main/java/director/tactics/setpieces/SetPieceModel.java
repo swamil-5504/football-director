@@ -95,6 +95,9 @@ public final class SetPieceModel {
         return Math.clamp(p, .45, .95);
     }
 
+    /** A captain who leads well takes some of the pressure off the player at the spot. @param leadership 1-100 */
+    public static double calmed(double pressure, int leadership) { return pressure * (1 - .25 * Math.clamp((leadership - 50) / 40.0, 0, 1)); }
+
     /** 0-1 from the importance of the match, the minute and how close the score is. */
     public static double pressure(double importance, double minute, int lead) {
         double close = Math.abs(lead) <= 1 ? 1 : Math.abs(lead) == 2 ? .4 : 0;

@@ -54,12 +54,36 @@ class MatchdayIntegrationTest {
         assertTrue(warm > cold + 8 && wet > .15 && wet < .5 && loud > .35 && loud < .75);
     }
 
+    @Test void theUserNamesACaptainAndTakers() {
+        var pieces = app.getBean(SetPieceService.class);
+        var people = app.getBean(PeopleService.class);
+        var before = pieces.plan(c());
+        var able = pieces.candidates(c());
+        assertEquals(app.getBean(SquadService.class).squad(career, c().clubId, c().today).size(), able.size());
+        long quiet = able.stream().min(Comparator.comparingInt(SetPieceService.Candidate::captain)).orElseThrow().id(), other = able.stream().filter(x -> x.id() != quiet).findFirst().orElseThrow().id();
+        db.update("update career_player set morale = .5 where career_id = ? and player_id in (?, ?)", career, quiet, other);
+        try {
+            var p = pieces.change(c(), new SetPieceService.Change(null, null, null, null, null, null, List.of(other), List.of(quiet, other)));
+            assertEquals(List.of(quiet, other), p.captains());
+            assertEquals(List.of(other), p.freeKickTakers());
+            assertEquals(before.takers(), p.takers(), "what is left out stays");
+            assertEquals(before.corners().size(), p.corners().size());
+            assertTrue(people.view(c()).players().stream().allMatch(x -> x.captain() == (x.id() == quiet)));
+            pieces.change(c(), new SetPieceService.Change(null, null, null, null, null, null, null, List.of(other)));
+            var morale = new HashMap<Long, Double>();
+            db.query("select player_id, morale from career_player where career_id = ? and player_id in (?, ?)", rs -> { morale.put(rs.getLong(1), rs.getDouble(2)); }, career, quiet, other);
+            assertEquals(.47, morale.get(quiet), 1e-3);
+            assertEquals(.55, morale.get(other), 1e-3);
+            assertThrows(ApiException.class, () -> pieces.change(c(), new SetPieceService.Change(null, null, null, null, null, null, null, List.of(other, other))));
+        } finally { pieces.change(c(), new SetPieceService.Change(null, null, null, null, null, null, before.freeKickTakers(), List.of())); }
+    }
+
     @Test void routinesReachTheMatchAndTrainingImprovesThem() {
         var pieces = app.getBean(SetPieceService.class);
         long corner = app.getBean(SquadService.class).squad(career, c().clubId, c().today).get(5).id();
-        var made = pieces.change(c(), new SetPieceService.Change(List.of(new SetPieceService.Draft("Short one", Play.SHORT, Swing.IN, null), new SetPieceService.Draft("Near post", Play.NEAR_POST, Swing.IN, null)), null, new Defence(Marking.ZONAL, 1, 2), List.of(corner), List.of(), KeeperHabit.WAITS));
+        var made = pieces.change(c(), new SetPieceService.Change(List.of(new SetPieceService.Draft("Short one", Play.SHORT, Swing.IN, null), new SetPieceService.Draft("Near post", Play.NEAR_POST, Swing.IN, null)), null, new Defence(Marking.ZONAL, 1, 2), List.of(corner), List.of(), KeeperHabit.WAITS, null, null));
         assertTrue(made.corners().getFirst().familiarity() < made.corners().get(1).familiarity(), "a new routine is hardly known");
-        assertThrows(ApiException.class, () -> pieces.change(c(), new SetPieceService.Change(null, null, null, List.of(999999L), null, null)));
+        assertThrows(ApiException.class, () -> pieces.change(c(), new SetPieceService.Change(null, null, null, List.of(999999L), null, null, null, null)));
         long f = app.getBean(WorldService.class).advance(career, WorldService.Step.NEXT_MATCH).userFixture();
         double later = pieces.plan(c()).corners().getFirst().familiarity();
         System.out.printf("short corner known %.2f, after preparing for one match %.2f%n", made.corners().getFirst().familiarity(), later);

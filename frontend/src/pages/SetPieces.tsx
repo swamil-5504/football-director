@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Plus, Save, Trash2, X } from 'lucide-react'
+import { Plus, Save, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -11,10 +11,11 @@ import { Load, Panel, Segmented } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { selectClass } from '@/features/tactics/SlotEditor'
+import { present, Takers } from '@/features/tactics/Takers'
 import { call, queryClient, useApi } from '@/lib/api'
 import { pct, surname } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { Routine, SetPiecePlan, Squad, SquadPlayer, TacticView } from '@/types/api'
+import type { Candidate, Routine, SetPiecePlan, Squad, TacticView } from '@/types/api'
 
 const PLAYS: Record<string, [string, string]> = {
   NEAR_POST: ['Near post', 'Runners attack the ball in front of the first defender.'], FAR_POST: ['Far post', 'A longer delivery over the crowd.'], CENTRAL: ['Middle of the box', 'Many bodies around the penalty spot.'],
@@ -31,8 +32,9 @@ export default function SetPieces() {
   return <Load q={plan}>{p => <Load q={squad}>{s => <Load q={tactics}>{t => <Editor key={JSON.stringify(p)} plan={p} squad={s} tactic={t.find(x => x.active) ?? t[0]} />}</Load>}</Load>}</Load>
 }
 
-function Editor({ plan, squad, tactic }: { plan: SetPiecePlan; squad: Squad; tactic: TacticView }) {
-  const c = useClub(), path = `/careers/${c.id}/set-pieces`, [d, setD] = useState(plan), [kind, setKind] = useState<Kind>('corners'), [at, setAt] = useState(0)
+function Editor({ plan: saved, squad, tactic }: { plan: SetPiecePlan; squad: Squad; tactic: TacticView }) {
+  const c = useClub(), path = `/careers/${c.id}/set-pieces`, able = useApi<Candidate[]>(`${path}/candidates`).data ?? []
+  const [plan] = useState(() => ({ ...saved, takers: present(saved.takers, squad), penaltyTakers: present(saved.penaltyTakers, squad), freeKickTakers: present(saved.freeKickTakers, squad), captains: present(saved.captains, squad) })), [d, setD] = useState(plan), [kind, setKind] = useState<Kind>('corners'), [at, setAt] = useState(0)
   const dirty = JSON.stringify(d) !== JSON.stringify(plan), list = d[kind], r = list[Math.min(at, list.length - 1)] as Routine | undefined, i = r ? list.indexOf(r) : 0
   const byId = new Map(squad.players.map(p => [p.id, p])), name = (slot: number) => { const p = byId.get(tactic.starters[slot] ?? -1); return p ? surname(p.name) : `Place ${slot + 1}` }
   const save = useMutation({ mutationFn: () => call<SetPiecePlan>('PUT', path, d), onSuccess: v => { queryClient.setQueryData([path], v); toast.success('Set pieces saved') }, onError: e => toast.error(e.message) })
@@ -72,8 +74,10 @@ function Editor({ plan, squad, tactic }: { plan: SetPiecePlan; squad: Squad; tac
             <div>Players on the posts<div className="mt-1"><Segmented label="Players on the posts" value={d.defence.onPosts} onChange={onPosts => setD(p => ({ ...p, defence: { ...p.defence, onPosts } }))} options={[0, 1, 2].map(v => ({ value: v, label: v }))} /></div></div>
             <div>Players left up for a counter<div className="mt-1"><Segmented label="Players left up for a counter" value={d.defence.outlets} onChange={outlets => setD(p => ({ ...p, defence: { ...p.defence, outlets } }))} options={[0, 1, 2, 3].map(v => ({ value: v, label: v }))} /></div></div>
             <div>Goalkeeper against penalties<div className="mt-1"><Segmented label="Goalkeeper against penalties" value={d.keeperHabit} onChange={keeperHabit => setD(p => ({ ...p, keeperHabit }))} options={[{ value: 'BALANCED', label: 'Varies' }, { value: 'DIVES_EARLY', label: 'Dives early' }, { value: 'WAITS', label: 'Waits' }]} /></div></div></div></Panel>
-          <Takers title="Corners and free kicks" ids={d.takers} squad={squad.players} byId={byId} set={takers => setD(p => ({ ...p, takers }))} />
-          <Takers title="Penalties" ids={d.penaltyTakers} squad={squad.players} byId={byId} set={penaltyTakers => setD(p => ({ ...p, penaltyTakers }))} />
+          <Panel title="Takers"><div className="flex flex-col gap-4">
+            <Takers title="Corners" job="corners" squad={squad} candidates={able} ids={d.takers} set={takers => setD(p => ({ ...p, takers }))} />
+            <Takers title="Free kicks" job="freeKicks" squad={squad} candidates={able} ids={d.freeKickTakers} set={freeKickTakers => setD(p => ({ ...p, freeKickTakers }))} />
+            <Takers title="Penalties" job="penalties" squad={squad} candidates={able} ids={d.penaltyTakers} set={penaltyTakers => setD(p => ({ ...p, penaltyTakers }))} /></div></Panel>
         </div>
       </div>
     </div>
@@ -88,13 +92,4 @@ function Diagram({ r, corner, name, color }: { r: Routine; corner: boolean; name
     <path d={`M${ball[0]} ${ball[1]}Q${(ball[0] + tx) / 2 + bend} ${(ball[1] + ty) / 2} ${tx} ${ty}`} fill="none" stroke="#fff" strokeWidth=".4" strokeDasharray="1.2 .8" markerEnd="url(#ball-end)" /><circle cx={ball[0]} cy={ball[1]} r=".8" fill="#fff" />
     {groups.flatMap(([job, l]) => l!.map(([slot], k) => { const wide = job === 'STAY_BACK' ? 9 : job === 'EDGE' ? 8 : 4.6, x = SPOT[job][0] - (k % 2) * (job === 'STAY_BACK' ? 0 : 2.2), y = SPOT[job][1] + (k - (l!.length - 1) / 2) * wide; return <g key={slot} transform={`translate(${x} ${y})`}><circle r="1.15" fill={color} stroke="#fff" strokeWidth=".25" /><text y="2.9" textAnchor="middle" fontSize="1.55" fill="#e6f1ec" stroke="#0f2a24" strokeWidth=".4" paintOrder="stroke">{name(Number(slot))}</text></g> }))}
   </Pitch>
-}
-
-function Takers({ title, ids, squad, byId, set }: { title: string; ids: number[]; squad: SquadPlayer[]; byId: Map<number, SquadPlayer>; set: (ids: number[]) => void }) {
-  const swap = (i: number) => set(ids.map((x, k) => (k === i - 1 ? ids[i] : k === i ? ids[i - 1] : x)))
-  return <Panel title={title} action={<span className="text-xs text-muted-foreground">{ids.length ? 'First one on the pitch' : 'Coaches decide'}</span>}>
-    <ol className="flex flex-col gap-1">{ids.map((id, i) => <li key={id} className="flex items-center gap-2 text-sm"><span className="num w-4 text-muted-foreground">{i + 1}</span><Face id={id} name={byId.get(id)?.name ?? ''} size={24} /><span className="min-w-0 flex-1 truncate">{byId.get(id)?.name ?? 'No longer at the club'}</span>
-      <Button variant="ghost" size="icon" className="size-7" aria-label="Move up" disabled={i === 0} onClick={() => swap(i)}><ArrowUp /></Button><Button variant="ghost" size="icon" className="size-7" aria-label="Move down" disabled={i === ids.length - 1} onClick={() => swap(i + 1)}><ArrowDown /></Button><Button variant="ghost" size="icon" className="size-7" aria-label="Remove" onClick={() => set(ids.filter(x => x !== id))}><X /></Button></li>)}</ol>
-    {ids.length < 5 && <select aria-label={`Add a taker: ${title}`} className={cn(selectClass, ids.length > 0 && 'mt-2')} value="" onChange={e => set([...ids, Number(e.target.value)])}><option value="" disabled>Add a player</option>{squad.filter(p => !ids.includes(p.id) && !p.positions.startsWith('GK')).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
-  </Panel>
 }

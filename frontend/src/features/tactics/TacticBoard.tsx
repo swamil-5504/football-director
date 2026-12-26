@@ -5,7 +5,7 @@ import { Arrow, Circle, Group, Image as KImage, Layer, Line, Rect, Stage, Text }
 import { ink } from '@/lib/format'
 import type { Shape, Slot } from '@/types/api'
 
-export interface Token { name: string; photo?: string; shirt?: number | null; rating?: number; warn?: string }
+export interface Token { name: string; photo?: string; shirt?: number | null; rating?: number; warn?: string; captain?: boolean }
 const L = 105, W = 68, PAD = 14, FOOT = 40
 const LINE = { stroke: '#4a7a6b', strokeWidth: 1.4, listening: false }
 
@@ -29,7 +29,7 @@ export function TacticBoard({ slots, tokens, codes, shape, selected, onSelect, o
   const r = Math.max(17, Math.min(27, w / 23, h / 24)), pic = r * 0.95
   return (
     <div ref={box} className="w-full">
-      <Stage width={w} height={h} role="img" aria-label={(shape ? `Shape ${shape.label}: ` : 'Formation: ') + slots.map((x, i) => `${codes[i] ?? x.role} ${tokens[i]?.name ?? 'empty'}`).join(', ')}>
+      <Stage width={w} height={h} role="img" aria-label={(shape ? `Shape ${shape.label}: ` : 'Formation: ') + slots.map((x, i) => `${codes[i] ?? x.role} ${tokens[i]?.name ?? 'empty'}${tokens[i]?.captain ? ' (captain)' : ''}`).join(', ')}>
         <Layer listening={false}>
           <Rect width={w} height={h} fill="#0f2a24" />
           {Array.from({ length: 7 }, (_, i) => <Rect key={i} x={PAD} y={PAD + i * 15 * sy} width={W * s} height={(15 * sy) / 2} fill="#133228" />)}
@@ -51,6 +51,7 @@ export function TacticBoard({ slots, tokens, codes, shape, selected, onSelect, o
                   : <Text text={t ? String(t.shirt ?? '') : '+'} width={r * 2} x={-r} y={-r * 0.5} align="center" fontSize={r} fontStyle="700" fontFamily="Barlow Condensed" fill={t ? ink(color) : '#93a1b8'} />}
                 <Rect x={-r - 12} y={r - 5} width={29} height={15} fill="#0a111d" stroke="#4a7a6b" strokeWidth={0.8} cornerRadius={2} /><Text text={codes[i] ?? ''} x={-r - 12} y={r - 4} width={29} align="center" fontSize={12} fontStyle="600" fontFamily="Barlow Condensed" fill="#e6ebf3" />
                 {t?.rating !== undefined && <><Rect x={r - 14} y={r - 5} width={25} height={15} fill="#0a111d" stroke="#4a7a6b" strokeWidth={0.8} cornerRadius={2} /><Text text={t.rating.toFixed(0)} x={r - 14} y={r - 4} width={25} align="center" fontSize={12.5} fontStyle="700" fontFamily="Barlow Condensed" fill="#4fd1a5" /></>}
+                {t?.captain && <><Circle x={r * 0.75} y={-r * 0.75} radius={8} fill="#f2b84b" stroke="#0a111d" strokeWidth={1.2} /><Text text="C" x={r * 0.75 - 8} y={-r * 0.75 - 6} width={16} align="center" fontSize={13} fontStyle="700" fontFamily="Barlow Condensed" fill="#0a111d" /></>}
                 <Text text={t?.name ?? 'Choose a player'} x={-60} y={r + 12} width={120} align="center" fontSize={12.5} fontStyle="600" fontFamily="Inter Variable" fill="#f2f5fa" shadowColor="#0a111d" shadowBlur={3} shadowOpacity={1} wrap="none" ellipsis />
               </Group>
             )

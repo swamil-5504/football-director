@@ -28,8 +28,12 @@ public class PeopleService {
     private final SquadService squads;
     private final TrainingService training;
     private final NewsService news;
+    private final SetPieceService setPieces;
 
-    public PeopleService(JdbcTemplate db, Sql sql, Json json, SquadService squads, TrainingService training, NewsService news) { this.db = db; this.sql = sql; this.json = json; this.squads = squads; this.training = training; this.news = news; }
+    public PeopleService(JdbcTemplate db, Sql sql, Json json, SquadService squads, TrainingService training, NewsService news, SetPieceService setPieces) { this.setPieces = setPieces; this.db = db; this.sql = sql; this.json = json; this.squads = squads; this.training = training; this.news = news; }
+
+    /** What the armband adds to a player's influence. */
+    private static final double ARMBAND = .12;
 
     /** @param fit could have played today; injured, suspended and exhausted players could not */
     private record Member(Person person, boolean fit, int yellows) {}
@@ -72,7 +76,8 @@ public class PeopleService {
         db.query("select a, b, adjust from bond where career_id = ?", rs -> { adjust.computeIfAbsent(rs.getLong(1), k -> new HashMap<>()).put(rs.getLong(2), rs.getDouble(3)); }, c.id);
         Room plain = new Room(out, Map.of(), adjust);
         Map<Long, Double> influence = new HashMap<>();
-        for (Member m : out) influence.put(m.person.id(), Squad.influence(m.person, out.stream().filter(x -> x != m).mapToDouble(x -> plain.affinity(m.person, x.person)).average().orElse(0)));
+        Long captain = setPieces.captain(c);
+        for (Member m : out) influence.put(m.person.id(), Math.min(1, (captain != null && captain == m.person.id() ? ARMBAND : 0) + Squad.influence(m.person, out.stream().filter(x -> x != m).mapToDouble(x -> plain.affinity(m.person, x.person)).average().orElse(0))));
         return new Room(out, influence, adjust);
     }
 
@@ -172,7 +177,7 @@ public class PeopleService {
     private static String trust(Mind m) { return m.trust() > .75 ? "Trusts you fully" : m.trust() > .5 ? "Trusts you" : m.trust() > .3 ? "Has doubts about you" : "Has lost trust in you"; }
 
     /** @param assessment what the staff have noticed; it can be incomplete or wrong early on */
-    public record PlayerView(long id, String name, int age, Squad.Rank rank, Status expects, double expectedShare, double actualShare, String mood, String trust, double morale, List<String> assessment, LocalDate promisedBy, Double promisedShare) {}
+    public record PlayerView(long id, String name, int age, Squad.Rank rank, Status expects, double expectedShare, double actualShare, String mood, String trust, double morale, List<String> assessment, LocalDate promisedBy, Double promisedShare, boolean captain) {}
 
     public record BondView(long a, String nameA, long b, String nameB, Squad.Bond kind) {}
 
@@ -180,6 +185,7 @@ public class PeopleService {
 
     public View view(Career c) {
         Room r = room(c);
+        Long captain = setPieces.captain(c);
         List<Person> people = r.people();
         var ranks = Squad.hierarchy(people, r.influence);
         List<BondView> bonds = new ArrayList<>();
@@ -191,7 +197,7 @@ public class PeopleService {
         LocalDate started = db.queryForObject("select min(day) from training_log where career_id = ?", LocalDate.class, c.id);
         double weeks = started == null ? 0 : ChronoUnit.DAYS.between(started, c.today) / 7.0;
         return new View(Squad.cohesion(people, r.influence, r::affinity), people.stream().sorted(Comparator.comparingDouble(p -> -r.influence.get(p.id()))).map(p -> new PlayerView(p.id(), p.name(), p.age(), ranks.get(p.id()), p.status(), p.status().share, p.mind().playing(), mood(p.mind()), trust(p.mind()), p.morale(),
-                p.personality().assess(Math.clamp(.25 + weeks / 30, 0, 1), c.seed + p.id()), p.mind().promise() == null ? null : p.mind().promise().until(), p.mind().promise() == null ? null : p.mind().promise().share())).toList(),
+                p.personality().assess(Math.clamp(.25 + weeks / 30, 0, 1), c.seed + p.id()), p.mind().promise() == null ? null : p.mind().promise().until(), p.mind().promise() == null ? null : p.mind().promise().share(), captain != null && captain == p.id())).toList(),
                 bonds, sql.rows("select id, day, kind, player_id, other_id, title, body from dressing_event where seat_id = ? order by id desc limit 30", c.seat));
     }
 }
