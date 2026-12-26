@@ -6,6 +6,12 @@ import static director.match.Models.*;
 import director.domain.*;
 import director.match.Models.Chance;
 import director.domain.TeamInstructions.*;
+import director.tactics.setpieces.Routine;
+import director.tactics.setpieces.Routine.Job;
+import director.tactics.setpieces.Routine.Play;
+import director.tactics.setpieces.SetPieceModel;
+import director.tactics.setpieces.SetPiecePlan;
+import director.tactics.setpieces.SetPiecePlan.Defence;
 import director.tactics.understanding.Execution;
 import director.tactics.Phase;
 import director.tactics.RoleProfile;
@@ -1282,6 +1288,20 @@ public final class MatchSimulation {
         double ox = fx(side, x), oy = fy(side, y), d = goalDistance(ox, oy);
         dead(d < 40 ? 45 : 28, side, x, y);
         Agent k = bestSetPiece(side);
+        if (setPieces(side) != null && ox > 68) {
+            boolean shootable = d < 29 && Math.abs(oy - 34) < 17;
+            double direct = shootable ? Math.clamp(xg(ox, oy, false, 0, 2.6, 0, Chance.DIRECT_FREE_KICK) * (1 + .12 * k.z(SET_PIECES)), .01, .15) : 0;
+            Routine r = routine(k, setPieces(side).freeKicks(), shootable, direct);
+            if (r != null) {
+                place(k, x, y);
+                emit(EventType.FREE_KICK, Outcome.NONE, k, null, x, y, r.name());
+                if (r.play().shot()) {
+                    owner = k;
+                    resolveShot(k, Math.clamp(direct * (r.play() == Play.DUMMY ? SetPieceModel.dummy(r.familiarity()) : 1), .01, .18), .27, false, Chance.DIRECT_FREE_KICK, 0);
+                } else rehearsed(k, r, .85);
+                return;
+            }
+        }
         if (d < 29 && Math.abs(oy - 34) < 17 && hit(.62)) {
             place(k, x, y);
             emit(EventType.FREE_KICK, Outcome.NONE, k, null, x, y, "direct");
@@ -1293,7 +1313,7 @@ public final class MatchSimulation {
         if (ox > 68) {
             place(k, x, y);
             emit(EventType.FREE_KICK, Outcome.NONE, k, null, x, y, "delivery");
-            delivery(k, .85);
+            if (setPieces(1 - side) != null) rehearsed(k, UNPLANNED, .85); else delivery(k, .85);
             return;
         }
         Agent a = taker(side, x, y);
@@ -1302,6 +1322,7 @@ public final class MatchSimulation {
     }
 
     private Agent bestSetPiece(int side) {
+        if (setPieces(side) != null) { Agent a = preferred(side, setPieces(side).takers()); if (a != null) return a; }
         return team[side].on.stream().filter(a -> !a.keeper()).max(Comparator.comparingInt(a -> 2 * a.p.attributes().get(SET_PIECES) + a.p.attributes().get(CROSSING))).orElseThrow();
     }
 
@@ -1310,9 +1331,15 @@ public final class MatchSimulation {
         dead(32 + rnd() * 10, side, fxInv(side, 104.5), cy);
         Agent k = bestSetPiece(side);
         place(k, fxInv(side, 104.5), cy);
-        emit(EventType.CORNER, Outcome.NONE, k, null, k.x, k.y, "");
+        Routine r = setPieces(side) == null ? null : routine(k, setPieces(side).corners(), false, 0);
+        emit(EventType.CORNER, Outcome.NONE, k, null, k.x, k.y, r == null ? "" : r.name());
+        if (r != null) { rehearsed(k, r, 1); return; }
+        // An unplanned corner against a side with its own way of defending still meets that defence.
+        if (setPieces(1 - side) != null) { rehearsed(k, UNPLANNED, 1); return; }
         delivery(k, 1);
     }
+
+    private static final Routine UNPLANNED = new Routine("", Play.CENTRAL, Routine.Swing.MIXED, java.util.Map.of(1, Job.STAY_BACK, 4, Job.STAY_BACK, 5, Job.EDGE), .5);
 
     /** A set-piece ball into a crowded box. */
     private void delivery(Agent k, double quality) {
@@ -1366,15 +1393,162 @@ public final class MatchSimulation {
         }
     }
 
+    // ------------------------------------------------------------------ rehearsed set pieces
+
+    private SetPiecePlan setPieces(int side) { return team[side].sheet.setPieces(); }
+
+    /** How a side defends set pieces when it has not said. */
+    private Defence setPieceDefence(int side) { return setPieces(side) == null ? Defence.STANDARD : setPieces(side).defence(); }
+
+    private Agent preferred(int side, List<Long> ids) {
+        for (long id : ids) { Agent a = team[side].find(id); if (a != null && !a.keeper()) return a; }
+        return null;
+    }
+
+    private static double top(List<Agent> l, int n, java.util.function.ToDoubleFunction<Agent> f) {
+        return l.stream().mapToDouble(f).boxed().sorted(Comparator.reverseOrder()).limit(n).mapToDouble(v -> v).average().orElse(-3);
+    }
+
+    /** The routine for this dead ball, or null if the side has none that fits. */
+    private Routine routine(Agent k, List<Routine> all, boolean shootable, double directXg) {
+        List<Routine> usable = all.stream().filter(r -> shootable || !r.play().shot()).toList();
+        if (usable.isEmpty()) return null;
+        List<Agent> att = outfield(k.side, k), def = outfield(1 - k.side, null);
+        if (att.isEmpty() || def.isEmpty()) return null;
+        Agent gk = team[1 - k.side].keeper();
+        return SetPieceModel.choose(usable, new SetPieceModel.Situation(top(att, 4, MatchSimulation::aerialSkill), top(def, 5, MatchSimulation::aerialSkill), deliverySkill(k),
+                top(att, 1, MatchSimulation::edgeSkill), command(gk), setPieceDefence(1 - k.side), directXg), rnd());
+    }
+
+    private List<Agent> outfield(int side, Agent except) { return new ArrayList<>(team[side].on.stream().filter(a -> !a.keeper() && a != except).toList()); }
+
+    private static double deliverySkill(Agent k) { return .5 * k.z(SET_PIECES) + .5 * k.z(CROSSING); }
+
+    private static double edgeSkill(Agent a) { return .5 * a.z(LONG_SHOTS) + .3 * a.z(TECHNIQUE) + .2 * a.z(FIRST_TOUCH); }
+
+    private static double command(Agent gk) { return .6 * gk.z(COMMAND_OF_AREA) + .4 * gk.z(AERIAL_REACH); }
+
+    /** Puts everyone where the routine and the defence want them. The kicker is already at the ball. */
+    private void lineUp(Agent k, Routine r, Defence d, List<Agent> att, List<Agent> def) {
+        int s = k.side;
+        double near = Math.signum(fy(s, k.y) - 34 + .01);
+        for (Agent a : att) {
+            switch (r.job(a.slot)) {
+                case NEAR_RUN -> place(a, fxInv(s, 98 + rnd() * 2), fyInv(s, 34 + near * 6 + gauss(1.5)));
+                case FAR_RUN -> place(a, fxInv(s, 97 + rnd() * 3), fyInv(s, 34 - near * 7 + gauss(1.5)));
+                case CENTRAL_RUN -> place(a, fxInv(s, 95 + rnd() * 4), 34 + gauss(2.5));
+                case BLOCK -> place(a, fxInv(s, 99 + rnd() * 2), 34 + gauss(3));
+                case EDGE -> place(a, fxInv(s, 85 + rnd() * 3), 34 + gauss(6));
+                case SHORT_OPTION -> place(a, fxInv(s, Math.min(95, fx(s, k.x) - 8)), fyInv(s, 34 + near * 22));
+                case STAY_BACK -> place(a, fxInv(s, 54 + rnd() * 5), 34 + gauss(9));
+            }
+        }
+        // The slowest in the air guard the posts, the quickest wait upfield, everyone else defends the box.
+        List<Agent> rest = new ArrayList<>(def);
+        rest.sort(Comparator.comparingDouble(a -> -a.z(SPRINT_SPEED) - a.z(ACCELERATION) + aerialSkill(a)));
+        for (int i = 0; i < d.outlets() && !rest.isEmpty(); i++) place(rest.removeFirst(), fxInv(s, 60 + rnd() * 5), i == 0 ? 34 + gauss(6) : i == 1 ? 14 : 54);
+        rest.sort(Comparator.comparingDouble(MatchSimulation::aerialSkill));
+        for (int i = 0; i < d.onPosts() && !rest.isEmpty(); i++) place(rest.removeFirst(), fxInv(s, 104), fyInv(s, 34 + (i == 0 ? near : -near) * 3.3));
+        for (Agent a : rest) place(a, fxInv(s, 98 + rnd() * 4), 34 + gauss(5));
+        def.retainAll(rest);
+        place(team[1 - s].keeper(), fxInv(s, 103.5), 34);
+    }
+
+    private void rehearsed(Agent k, Routine r, double quality) {
+        int s = k.side;
+        Defence d = setPieceDefence(1 - s);
+        List<Agent> att = outfield(s, k), def = outfield(1 - s, null);
+        lineUp(k, r, d, att, def);
+        if (r.play() == Play.SHORT) { shortSetPiece(k, r, att); return; }
+        List<Agent> runners = new ArrayList<>(att.stream().filter(a -> r.job(a.slot) == r.mainRun()).toList());
+        if (runners.isEmpty()) runners = new ArrayList<>(att);
+        if (def.isEmpty()) def = outfield(1 - s, null);
+        boolean edge = r.play() == Play.EDGE_OF_BOX;
+        java.util.function.ToDoubleFunction<Agent> skill = edge ? MatchSimulation::edgeSkill : MatchSimulation::aerialSkill;
+        runners.sort(Comparator.comparingDouble(a -> -skill.applyAsDouble(a)));
+        def.sort(Comparator.comparingDouble(a -> -aerialSkill(a)));
+        // The first choice gets the ball more often the better the routine is known.
+        int pick = 0;
+        while (pick < runners.size() - 1 && hit(.55 - .25 * r.familiarity())) pick++;
+        Agent target = runners.get(pick);
+        int m = switch (d.marking()) {
+            case MAN -> pick;                                      // best header takes best header
+            case ZONAL -> r.play() == Play.FAR_POST ? 2 : 0;       // the strongest hold the middle and near zones
+            case MIXED -> Math.min(1, pick) + (hit(.4) ? 1 : 0);
+        };
+        Agent marker = def.get(Math.min(def.size() - 1, edge ? def.size() / 2 : m)), gk = team[1 - s].keeper();
+        double near = Math.signum(fy(s, k.y) - 34 + .01);
+        double ox = switch (r.play()) { case NEAR_POST -> 99.5; case FAR_POST -> 98.5; case EDGE_OF_BOX -> 87; default -> 97.5; } + gauss(1);
+        double oy = 34 + switch (r.play()) { case NEAR_POST -> near * 4.5; case FAR_POST -> -near * 5; default -> 0; } + gauss(edge ? 4 : 1.5);
+        double tx = fxInv(s, ox), ty = fyInv(s, oy);
+        if (hit(SetPieceModel.claim(r.play(), r.swing(), command(gk)))) {
+            emit(EventType.CROSS, Outcome.INTERCEPTED, k, gk, tx, ty, "set piece");
+            emit(EventType.RECOVERY, Outcome.SUCCESS, gk, k, gk.x, gk.y, "claim");
+            take(gk, "claim");
+            return;
+        }
+        int blockers = (int) att.stream().filter(a -> r.job(a.slot) == Job.BLOCK).count();
+        double duel = skill.applyAsDouble(target) - (edge ? .5 * marker.z(ANTICIPATION) + .5 * marker.z(ACCELERATION) : aerialSkill(marker));
+        if (hit(SetPieceModel.contact(r.play(), r.swing(), d, deliverySkill(k) * quality, duel, r.familiarity(), runners.size(), blockers))) {
+            emit(EventType.CROSS, Outcome.SUCCESS, k, target, tx, ty, "set piece");
+            place(target, tx, ty);
+            if (!edge) {
+                emit(EventType.AERIAL, Outcome.SUCCESS, target, marker, tx, ty, "");
+                emit(EventType.AERIAL, Outcome.FAIL, marker, target, tx, ty, "defensive");
+            }
+            poss = s;
+            owner = target;
+            assister = k;
+            double pr = (edge ? .25 : .45) + rnd() * .3;
+            boolean header = !edge && hit(.8);
+            if (hit(.80)) {
+                double q = xg(ox, oy, header, pr, edge ? 2.4 : 1.2, 0, Chance.SET_PIECE) * SetPieceModel.shotFactor(r.play(), r.swing(), d.onPosts());
+                resolveShot(target, q, edge ? .32 : .22, header, Chance.SET_PIECE, pr);
+            } else loose(tx + gauss(5), ty + gauss(5), .5);
+            return;
+        }
+        emit(EventType.CROSS, Outcome.FAIL, k, marker, tx, ty, "set piece");
+        place(marker, tx, ty);
+        if (!edge) emit(EventType.AERIAL, Outcome.SUCCESS, marker, target, tx, ty, "defensive");
+        if (hit(.13)) { emit(EventType.CLEARANCE, Outcome.SUCCESS, marker, null, tx, ty, "header"); ballY = ty; corner(s); }
+        else clearHeader(marker);
+    }
+
+    /** Plays it short and lets the normal simulation carry on with the box full. */
+    private void shortSetPiece(Agent k, Routine r, List<Agent> att) {
+        Agent m = att.stream().filter(a -> r.job(a.slot) == Job.SHORT_OPTION).findFirst().orElseGet(() -> att.stream().min(Comparator.comparingDouble(a -> Math.hypot(a.x - k.x, a.y - k.y))).orElseThrow());
+        if (r.job(m.slot) != Job.SHORT_OPTION) place(m, fxInv(k.side, Math.min(95, fx(k.side, k.x) - 8)), fyInv(k.side, fy(k.side, k.y) < 34 ? 12 : 56));
+        ballX = k.x;
+        ballY = k.y;
+        if (hit(.02 + .16 * (1 - r.familiarity()))) {
+            Agent d = nearest(1 - k.side, m.x, m.y);
+            emit(EventType.PASS, Outcome.INTERCEPTED, k, d, m.x, m.y, "short set piece");
+            place(d, m.x, m.y);
+            take(d, "interception");
+            return;
+        }
+        emit(EventType.PASS, Outcome.SUCCESS, k, m, m.x, m.y, "short set piece");
+        own(m);
+        assister = k;
+    }
+
+    private double penaltyChance(Agent k, Agent gk, double base, double pressure) {
+        if (setPieces(k.side) == null && setPieces(gk.side) == null) return base;
+        var habit = setPieces(gk.side) == null ? SetPiecePlan.KeeperHabit.BALANCED : setPieces(gk.side).keeperHabit();
+        return SetPieceModel.penalty(base, k.z(PENALTIES), k.z(COMPOSURE), pressure, habit);
+    }
+
     private void penalty(int side) {
         dead(75, side, fxInv(side, 94), 34);
         stoppage += 30;
         Agent k = team[side].on.stream().filter(a -> !a.keeper()).max(Comparator.comparingInt(a -> 2 * a.p.attributes().get(PENALTIES) + a.p.attributes().get(COMPOSURE))).orElseThrow();
+        if (setPieces(side) != null) { Agent named = preferred(side, setPieces(side).penaltyTakers()); if (named != null) k = named; }
         Agent gk = team[1 - side].keeper();
         place(k, fxInv(side, 94), 34);
         place(gk, fxInv(side, 104.8), 34);
         emit(EventType.PENALTY, Outcome.NONE, k, gk, k.x, k.y, "");
         double p = Models.penalty(.6 * k.z(PENALTIES) + .4 * k.z(COMPOSURE), .6 * gk.z(REFLEXES) + .4 * gk.z(ONE_ON_ONES));
+        p = penaltyChance(k, gk, p, SetPieceModel.pressure(ctx.importance(), clock / 60, team[side].goals - team[1 - side].goals));
         Outcome o = hit(p) ? Outcome.GOAL : hit(.7) ? Outcome.SAVED : Outcome.OFF_TARGET;
         emit(EventType.SHOT, o, side, k.p.id(), 0, k.x, k.y, fxInv(side, 105), 34 + gauss(2), .77, 0, Chance.PENALTY.name());
         owner = k;
@@ -1448,7 +1622,7 @@ public final class MatchSimulation {
             for (int i = 0; i < 2; i++) {
                 int s = (first + i) % 2;
                 Agent k = order.get(s).get(round % order.get(s).size()), gk = team[1 - s].keeper();
-                boolean in = hit(Models.penalty(.6 * k.z(PENALTIES) + .4 * k.z(COMPOSURE), .6 * gk.z(REFLEXES) + .4 * gk.z(ONE_ON_ONES)) - .02);
+                boolean in = hit(penaltyChance(k, gk, Models.penalty(.6 * k.z(PENALTIES) + .4 * k.z(COMPOSURE), .6 * gk.z(REFLEXES) + .4 * gk.z(ONE_ON_ONES)) - .02, Math.min(1, .5 + .1 * round)));
                 if (in) score[s]++;
                 emit(EventType.SHOOTOUT_KICK, in ? Outcome.GOAL : Outcome.SAVED, s, k.p.id(), gk.p.id(), fxInv(s, 94), 34, fxInv(s, 105), 34, 0, 0, score[0] + "-" + score[1]);
                 if (round < 5) {
