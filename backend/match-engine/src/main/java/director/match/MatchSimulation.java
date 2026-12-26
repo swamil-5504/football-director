@@ -6,6 +6,7 @@ import static director.match.Models.*;
 import director.domain.*;
 import director.match.Models.Chance;
 import director.domain.TeamInstructions.*;
+import director.tactics.understanding.Execution;
 import director.tactics.Phase;
 import director.tactics.RoleProfile;
 import director.tactics.TeamPlan;
@@ -35,7 +36,7 @@ public final class MatchSimulation {
         final List<Agent> on = new ArrayList<>(), all = new ArrayList<>();
         final List<MatchPlayer> bench;
         int subs, windows, goals, lastSubMinute = -99, baseMentality;
-        double wonBallAt = -99, lostBallAt = -99, familiarity;
+        double wonBallAt = -99, lostBallAt = -99, familiarity, unsettled;
 
         Team(TeamSheet s, int side) {
             sheet = s;
@@ -50,6 +51,8 @@ public final class MatchSimulation {
         Agent add(MatchPlayer p, int slot, boolean starter) {
             Agent a = new Agent(p, side, slot, rng.nextGaussian() * .025, starter);
             a.suitability = p.position().familiarityWith(plan.slot(slot).position());
+            a.execution = sheet.execution().get(p.id());
+            if (unsettled > 0 && a.execution != null) a.execution = a.execution.unsettled(unsettled);
             on.add(a);
             all.add(a);
             return a;
@@ -165,7 +168,11 @@ public final class MatchSimulation {
                 boolean sameShape = ct.tactic().slots().equals(t.plan.tactic.slots());
                 t.plan = new TeamPlan(ct.tactic());
                 t.baseMentality = ct.tactic().instructions().mentality();
-                if (!sameShape) t.familiarity = Math.max(.4, t.familiarity - .12);
+                if (!sameShape) {
+                    t.familiarity = Math.max(.4, t.familiarity - .12);
+                    t.unsettled = 1 - (1 - t.unsettled) * .85;
+                    for (Agent a : t.on) if (a.execution != null) a.execution = a.execution.unsettled(.15);
+                }
                 for (Agent a : t.on) a.suitability = a.p.position().familiarityWith(t.plan.slot(a.slot).position());
                 emit(EventType.TACTICAL_CHANGE, Outcome.NONE, t.side, 0, 0, 52.5, 34, 0, 0, 0, 0, ct.tactic().formation());
             }
@@ -311,14 +318,14 @@ public final class MatchSimulation {
             if (ph == Phase.COUNTER) {
                 x = t.plan.targetX(a.slot, Phase.COUNTER, bx);
                 y = t.plan.targetY(a.slot, Phase.COUNTER, bx, by);
-                effort = .78;
+                effort = .78 - .25 * a.lapse(Execution::transition);
             } else {
                 x = lerp(t.plan.targetX(a.slot, Phase.BUILD_UP, bx), t.plan.targetX(a.slot, Phase.ATTACK, bx), blend);
                 y = lerp(t.plan.targetY(a.slot, Phase.BUILD_UP, bx, by), t.plan.targetY(a.slot, Phase.ATTACK, bx, by), blend);
             }
             if (a.slot != 0) {
                 if (now > a.nextWander) {
-                    double loose = (1 - role.discipline()) * 7 + 1.2 + 3 * (1 - t.familiarity);
+                    double loose = (1 - role.discipline()) * 7 + 1.2 + (a.execution == null ? 3 * (1 - t.familiarity) : .6 + 9 * a.lapse(ph == Phase.BUILD_UP || bx < 45 ? Execution::buildUp : Execution::attack));
                     a.wanderX = gauss(loose * .7);
                     a.wanderY = gauss(loose);
                     a.nextWander = now + 4 + rnd() * 4;
@@ -433,7 +440,7 @@ public final class MatchSimulation {
             if (idx == 0) {
                 double lead = .35;
                 double cx = owner != null && flight == null ? gx + owner.vx * lead : gx, cy = owner != null && flight == null ? gy + owner.vy * lead : gy;
-                double go = Math.clamp(plan.pressIntensity + .07 * role.press() + .04 * a.z(WORK_RATE) + (bx < 38 ? .35 : 0) + (counterPress ? .15 : 0), .4, 1);
+                double go = Math.clamp(plan.pressIntensity + .07 * role.press() + .04 * a.z(WORK_RATE) + (bx < 38 ? .35 : 0) + (counterPress ? .15 : 0) - .35 * a.lapse(Execution::pressing), .4, 1);
                 double ox = fxInv(s, 0) - cx, oy = 34 - cy, od = Math.max(1, Math.hypot(ox, oy));
                 double stand = 1.5 - .1 * a.z(AGGRESSION);
                 go(a, cx + ox / od * stand, cy + oy / od * stand, go, dt);
@@ -447,7 +454,9 @@ public final class MatchSimulation {
                     continue;
                 }
             }
-            x += a.wanderX * .25;
+            x += a.wanderX * (.25 + .9 * a.lapse(Execution::defence));
+            y += a.wanderY * .9 * a.lapse(Execution::defence);
+            effort -= .22 * a.lapse(counterPress ? Execution::transition : Execution::defence);
             // A trap closes one side of the pitch and leaves the other open.
             if (plan.ti.trap() == Trap.OUTSIDE) y += (34 - y) * .14;
             if (plan.ti.trap() == Trap.INSIDE) y += Math.signum(y - 34) * 2.5;
@@ -493,7 +502,7 @@ public final class MatchSimulation {
                 boolean used = false;
                 for (int j = 0; j < i; j++) used |= pressers[j] == a;
                 if (used) continue;
-                double v = a.timeTo(gx, gy) - .3 * t.plan.role(a.slot).press();
+                double v = a.timeTo(gx, gy) - .3 * t.plan.role(a.slot).press() + 1.2 * a.lapse(Execution::pressing);
                 // Prefer someone who is already goal-side of the ball.
                 if (fx(t.side, a.x) > fx(t.side, gx) + 1) v += .5;
                 if (v < bt) { bt = v; best = a; }
@@ -679,6 +688,10 @@ public final class MatchSimulation {
         double judgement = .6 * a.z(DECISIONS) + .4 * a.z(VISION);
         double temp = .0030 * (1.25 - .18 * Math.clamp(judgement, -2, 2)) * (1 + .5 * pr * (1 - .25 * Math.clamp(a.z(COMPOSURE), -2, 2)));
         double noise = .0028 * (1.2 - .22 * Math.clamp(judgement, -2, 2));
+        // Players who do not know the patterns see the right option later and less often.
+        double unsure = 1 + 1.1 * a.lapse(ax < 45 ? Execution::buildUp : Execution::attack);
+        temp *= unsure;
+        noise *= unsure;
         double lossWeight = 1 - .3 * role.risk();
 
         double best = -1e9;

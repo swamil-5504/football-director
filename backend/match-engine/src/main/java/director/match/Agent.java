@@ -1,6 +1,7 @@
 package director.match;
 
 import director.domain.Attr;
+import director.tactics.understanding.Execution;
 
 /** Mutable state of a player on the pitch. Positions are in the global frame (home attacks towards x = 105). */
 final class Agent {
@@ -23,6 +24,10 @@ final class Agent {
     double beatenUntil = -1, runUntil = -1, runX, runY, nextRunCheck, wanderX, wanderY, nextWander, supportX, supportY, nextSupport;
     final double dayForm;
     double suitability = 1;
+    /** How much football a lapse is worth. Calibrated so that familiarity matters less than a clear gap in quality. */
+    private static final double LAPSE_WEIGHT = .5;
+    /** Null when the team sheet says nothing about this player. */
+    Execution execution;
     private final double[] z = new double[ATTRS.length];
     double topSpeed, quickness;
 
@@ -58,6 +63,11 @@ final class Agent {
         double d = Math.hypot(tx - x, ty - y);
         double burst = Math.min(d, 9), rest = d - burst;
         return burst / (topSpeed * quickness) + rest / topSpeed;
+    }
+
+    /** Shortfall from a normal, settled professional: 0 = neutral, up to .8 = lost, slightly negative = drilled. */
+    double lapse(java.util.function.ToDoubleFunction<Execution> part) {
+        return execution == null ? 0 : LAPSE_WEIGHT * (Execution.BASELINE - part.applyAsDouble(execution));
     }
 
     boolean keeper() { return slot == 0; }
