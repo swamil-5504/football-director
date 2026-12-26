@@ -379,15 +379,21 @@ public final class MatchSimulation {
         return closer < 3;
     }
 
+    private final Agent[] close = new Agent[11];
+
     /** Finds a spot 9-14 m from the ball with an open lane, not far from where the shape wants the player. */
     private void findPocket(Team t, Agent a, double gx, double gy, double shapeX, double shapeY) {
         double best = -1e9;
         double base = Math.atan2(a.y - gy, a.x - gx);
+        // Opponents further away than this cannot affect any candidate spot.
+        int near = 0;
+        for (Agent o : team[1 - t.side].on) { double ex = o.x - gx, ey = o.y - gy; if (ex * ex + ey * ey < 480) close[near++] = o; }
         for (int i = -3; i <= 3; i++) for (int k = 0; k < 2; k++) {
             double ang = base + i * .38, len = 9 + 5 * k;
             double px = Math.clamp(gx + Math.cos(ang) * len, 2, 103), py = Math.clamp(gy + Math.sin(ang) * len, 2, 66);
             double lane = 9, space = 9;
-            for (Agent o : team[1 - t.side].on) {
+            for (int q = 0; q < near; q++) {
+                Agent o = close[q];
                 double f = Math.clamp(((o.x - gx) * (px - gx) + (o.y - gy) * (py - gy)) / (len * len), 0, 1);
                 lane = Math.min(lane, dist(gx + (px - gx) * f - o.x, gy + (py - gy) * f - o.y) + (f < .2 ? 1.5 : 0));
                 space = Math.min(space, dist(px - o.x, py - o.y));
@@ -491,7 +497,7 @@ public final class MatchSimulation {
                 if (running) effort = .88 + .05 * Math.clamp(a.z(ANTICIPATION), -2, 2);
             }
             boolean wrongSide = fx(s, a.x) > x + 4;
-            if (wrongSide) effort = Math.max(effort, (now - t.lostBallAt < 9 ? .80 : .64) + .05 * a.z(WORK_RATE) + (plan.ti.onLoss() == OnLoss.REGROUP ? .12 : 0));
+            if (wrongSide) effort = Math.max(effort, (now - t.lostBallAt < 7 ? .92 : .66) + .05 * a.z(WORK_RATE) + (plan.ti.onLoss() == OnLoss.REGROUP ? .12 : 0));
             go(a, fxInv(s, Math.clamp(x, 1, 100)), fyInv(s, Math.clamp(y, 1, 67)), effort, dt);
         }
     }
