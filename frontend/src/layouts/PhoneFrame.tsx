@@ -44,7 +44,7 @@ export function PhoneFrame({ c, base, items, main, extra, busy, children }: { c:
         <button type="button" aria-haspopup="dialog" aria-expanded={all} onClick={() => setAll(true)} className={cn(tab, elsewhere && lit)}><Menu className="size-5" />More</button>
       </nav>
       <Dialog open={all} onOpenChange={setAll}>
-        <DialogContent className="bottom-0 left-0 top-auto max-w-none translate-x-0 translate-y-0 rounded-b-none p-0 pb-[env(safe-area-inset-bottom)] land:bottom-auto land:left-1/2 land:top-1/2 land:w-[min(760px,calc(100vw-2rem))] land:-translate-x-1/2 land:-translate-y-1/2">
+        <DialogContent className="bottom-0 left-0 top-auto max-w-none translate-x-0 translate-y-0 rounded-b-none p-0 pb-[env(safe-area-inset-bottom)] land:bottom-auto land:left-1/2 land:top-1/2 land:w-[min(760px,calc(100vw-2rem))]! land:max-w-none! land:-translate-x-1/2 land:-translate-y-1/2">
           <DialogTitle className="px-4 pt-4 text-xl">{c.club}</DialogTitle>
           <div className="grid grid-cols-3 gap-px land:grid-cols-5 border-y border-line bg-line">
             {rest.map(i => { const Icon = i[2]; return <NavLink key={i[1]} to={to(i)} onClick={() => setAll(false)} className={({ isActive }) => cn(tile, isActive && 'bg-accent font-semibold')}><Icon className="size-5 text-primary" />{i[1]}</NavLink> })}

@@ -94,13 +94,13 @@ function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
         </div>
         <Scorers m={m} name={nameOf} />
         </div></div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-line bg-raise px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 border-t border-line bg-raise px-3 py-2 land:gap-1.5 land:px-2 land:py-1 land:[&_button]:min-w-0! land:[&_button]:px-2">
           {m.finished ? <Button onClick={() => finish.mutate()} disabled={finish.isPending}>{finish.isPending && <Loader2 className="animate-spin" />}Finish and see the report<ArrowRight /></Button>
             : follows ? <Button className="min-w-32" disabled={hold.isPending || !both!.running && !both!.stoppedByMe} onClick={() => hold.mutate(!both!.stoppedByMe)}>{both!.stoppedByMe ? <><Play />Resume</> : <><Pause />Pause</>}</Button>
             : <Button onClick={() => { if (both?.stoppedByMe) hold.mutate(false); setPlaying(p => !p) }} className="min-w-32">{playing ? <><Pause />Pause</> : <><Play />{breakTime ? 'Start second half' : started ? 'Resume' : 'Kick off'}</>}</Button>}
           {both && !m.finished && <span role="status" className="text-sm text-muted-foreground">{!both.bothHere ? 'Waiting for your friend to open the match' : both.stoppedByMe ? 'You stopped the match' : !both.running ? 'Your friend stopped the match' : follows ? 'The home side starts the match and sets the speed' : 'You control the clock'}</span>}
           {!follows && <Segmented label="Match speed" value={mode} onChange={setMode} options={(Object.keys(MODES) as Mode[]).map(k => ({ value: k, label: MODES[k].label }))} />}
-          <span className="ml-auto flex gap-2 max-md:ml-0 max-md:flex-wrap">{!m.finished && <><Button variant="secondary" onClick={() => open('tactics')}><Shield />Tactics</Button><Button variant="secondary" onClick={() => open('subs')}><Repeat2 />Substitutions <span className="text-muted-foreground">{me.subsUsed}/5</span></Button>{!both && <Button variant="ghost" disabled={finish.isPending} onClick={() => finish.mutate()}>{finish.isPending ? <Loader2 className="animate-spin" /> : <FastForward />}Play to the end</Button>}</>}</span>
+          <span className="ml-auto flex gap-2 max-md:ml-0 max-md:flex-wrap">{!m.finished && <><Button variant="secondary" onClick={() => open('tactics')}><Shield />Tactics</Button><Button variant="secondary" onClick={() => open('subs')}><Repeat2 />Substitutions <span className="text-muted-foreground">{me.subsUsed}/5</span></Button>{!both && <Button variant="ghost" disabled={finish.isPending} onClick={() => finish.mutate()}>{finish.isPending ? <Loader2 className="animate-spin" /> : <FastForward />}<span className="land:sr-only">Play to the end</span></Button>}</>}</span>
         </div>
       </section>
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(360px,1fr)] land:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
