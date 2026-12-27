@@ -2,7 +2,7 @@
 name: Phone apps
 on:
   push:
-    branches: [main, feature/mobile-apps]
+    branches: [main]
     paths: ['frontend/**', '.github/scripts/**', '.github/workflows/phone-apps.yml']
   workflow_dispatch:
 permissions:
