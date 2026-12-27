@@ -286,7 +286,7 @@ public class ReferenceImport implements ApplicationRunner {
         Map<Position, Integer> have = new EnumMap<>(Position.class);
         for (P p : squad) have.merge(p.positions.getFirst(), 1, Integer::sum);
         int made = 0;
-        for (Position pos : TARGET.keySet()) for (int i = have.getOrDefault(pos, 0); i < (pos == Position.GK ? 2 : squad.size() < 18 ? TARGET.get(pos) : 0); i++) {
+        for (Position pos : TARGET.keySet()) for (int i = have.getOrDefault(pos, 0); i < (pos == Position.GK ? 2 : squad.size() < 20 ? TARGET.get(pos) : 0); i++) {
             P p = new P();
             p.name = Names.next(country, r, used);
             p.source = "GENERATED";

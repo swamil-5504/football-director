@@ -168,10 +168,14 @@ public class MarketService {
                 String land = from.league.country();
                 if (s.nationals() > 0 && RegistrationService.national(land, p.nat, p.nat2) && squad(from.id).stream().filter(x -> RegistrationService.national(land, x.nat, x.nat2)).count() <= s.nationals()) return Optional.of(from.name + " needs the player to keep enough players from " + land);
             }
+            if (from != null && !c.human(from.id) && p.parent == null && squad(from.id).size() <= FEWEST) return Optional.of(from.name + " cannot spare anyone before they have signed a replacement");
             if (squad(k.id).size() >= 40) return Optional.of(k.name + " already has 40 players");
             return Optional.empty();
         }
     }
+
+    /** Rival clubs keep at least this many players. */
+    private static final int FEWEST = 20;
 
     /** 0-1: how the attributes match a way of playing. */
     static double fit(Philosophy s, P p) {
@@ -573,11 +577,13 @@ public class MarketService {
         long wageRoom = k.wageBudget - b.wages.getOrDefault(k.id, 0L);
         double now = squad.stream().filter(p -> p.part() == want).limit(START[want]).mapToDouble(P::ability).min().orElse(level - 6);
         boolean thin = squad.stream().filter(p -> p.part() == want).count() < WANT[want];
+        // Whoever turned them down lately is left alone, so that they move on to the next name.
+        Set<Long> tried = new HashSet<>(db.queryForList("select player_id from deal where career_id = ? and buyer = ? and created > ?", Long.class, c.id, k.id, c.today.minusDays(120)));
         P best = null;
         double top = 0;
         boolean borrow = false;
         for (P p : b.players.values()) {
-            if (p.part() != want || p.parent != null || Objects.equals(p.club, k.id) || p.ability < now - (thin ? 4 : 0) || p.ability > level + 9 || p.wage > Math.max(wageRoom, 0) * 1.1 || p.joined != null && p.club != null && ChronoUnit.DAYS.between(p.joined, c.today) < 150 && p.joined.isAfter(c.today.minusYears(1))) continue;
+            if (p.part() != want || p.parent != null || tried.contains(p.id) || Objects.equals(p.club, k.id) || p.ability < now - (thin ? 4 : 0) || p.ability > level + 9 || p.wage > Math.max(wageRoom, 0) * 1.1 || p.joined != null && p.club != null && ChronoUnit.DAYS.between(p.joined, c.today) < 150 && p.joined.isAfter(c.today.minusYears(1))) continue;
             boolean loan = p.club != null && p.listed.equals("LOAN");
             long price = p.club == null || loan ? 0 : Sale.asking(b.sale(p));
             if (price > k.budget * .8) continue;
@@ -590,7 +596,6 @@ public class MarketService {
         }
         if (best == null) return;
         P p = best;
-        if (!find(c, "player_id = ? and buyer = ? and created > ?", p.id, k.id, c.today.minusDays(120)).isEmpty()) return;
         long asking = p.club == null || borrow ? 0 : Sale.asking(b.sale(p)), fee = Math.round(asking * (.78 + .22 * r.nextDouble()) / 25_000) * 25_000;
         Loan loan = borrow ? new Loan(0, p.wage > 15000 ? .6 : 1, .4, endOfSeason(c), true, null, false, "Regular senior football") : null;
         D d = open(c, p, k.id, p.club == null ? "FREE" : borrow ? "LOAN" : "TRANSFER", p.club == null || borrow ? null : new Sale.Offer(fee, fee > k.budget / 3 ? 1 : 0, 0, 0, p.age <= 21 ? .1 : 0), loan, c.human(p.club) ? 7 : 2);

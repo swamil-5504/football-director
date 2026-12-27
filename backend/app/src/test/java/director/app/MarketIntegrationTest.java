@@ -156,7 +156,8 @@ class MarketIntegrationTest {
         db.queryForList("select p.name, s.name seller, k.name buyer, d.offer->>'fee' fee, d.kind, x.ability, x.wage from deal d join player p on p.id = d.player_id left join club s on s.id = d.seller join club k on k.id = d.buyer join career_player x on x.player_id = p.id and x.career_id = d.career_id where d.career_id = ? and stage = 'COMPLETED' order by (offer->>'fee')::bigint desc nulls last limit 8", career).forEach(x -> System.out.println("transfer " + x));
         db.queryForList("select stage, title, body from rumour where career_id = ? order by id desc limit 6", career).forEach(x -> System.out.println("rumour " + x));
         int done = db.queryForObject("select count(*) from deal where career_id = ? and stage = 'COMPLETED'", Integer.class, career);
-        assertTrue(done >= 25 && done <= 350, done + " deals in the last weeks of the window");
+        double perClub = done / db.queryForObject("select count(*)::float from club", Double.class);
+        assertTrue(perClub >= .13 && perClub <= 1.8, done + " deals in the last weeks of the window");
         var size = db.queryForMap("select min(n) lo, max(n) hi from (select count(*) n from career_player where career_id = ? and club_id is not null group by club_id) q", career);
         System.out.println("squad sizes " + size);
         assertTrue(((Number) size.get("lo")).intValue() >= 18 && ((Number) size.get("hi")).intValue() <= 40);

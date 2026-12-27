@@ -158,6 +158,14 @@ const free = media.filter(m => m.url && !m.nonfree && /^(cc|public domain|pd|no 
 const known = Object.groupBy(players.filter(p => p.article), p => p.club)
 for (let i = players.length - 1; i >= 0; i--) if (!players[i].article && known[players[i].club]?.length >= 24) players.splice(i, 1)
 players.sort((a, b) => a.club.localeCompare(b.club) || b.links - a.links)
+// Some articles also list a reserve team. Keep the 34 best known, among them three goalkeepers.
+const LARGEST = 34
+for (const c of clubs) {
+  const all = players.filter(p => p.club === c.id)
+  if (all.length <= LARGEST) continue
+  const keepers = all.filter(p => p.positions.includes('GK')).slice(0, 3), rest = all.filter(p => !keepers.includes(p)).slice(0, LARGEST - keepers.length)
+  for (const p of all) if (!keepers.includes(p) && !rest.includes(p)) { players.splice(players.indexOf(p), 1); const i = free.findIndex(m => m.kind === 'PLAYER' && m.owner === p.id); if (i >= 0) free.splice(i, 1) }
+}
 csv('players.csv', ['id', 'name', 'dob', 'club', 'joined', 'positions', 'nationality', 'nationality2', 'height', 'weight', 'foot', 'number', 'links', 'caps', 'article'], players)
 csv('media.csv', ['kind', 'owner', 'url', 'page', 'author', 'licence', 'licence_url'], free)
 const src = JSON.parse(fs.readFileSync(path.join(OUT, 'SOURCE.json'), 'utf8'))

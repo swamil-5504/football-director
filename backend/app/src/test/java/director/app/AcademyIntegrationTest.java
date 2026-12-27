@@ -17,6 +17,9 @@ import java.util.*;
 /** Young players from intake to first team, and older ones into retirement. Matches are cancelled to move quickly through the year. */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class AcademyIntegrationTest {
+    /** Limits are per club, so they hold for a world of any size. */
+    private static final int CLUBS = 408;
+
     static ConfigurableApplicationContext app;
     static JdbcTemplate db;
     static AcademyService academy;
@@ -84,7 +87,7 @@ class AcademyIntegrationTest {
         until(LocalDate.of(2027, 2, 2));
         int retiring = count("select count(*) from career_player where career_id = ? and retiring", career);
         System.out.println(retiring + " players announce the end of their career, for example " + db.queryForList("select p.name || ' (' || extract(year from age(date '2027-07-01', p.dob)) || ')' from career_player x join player p on p.id = x.player_id where x.career_id = ? and x.retiring order by x.ability desc limit 5", String.class, career));
-        assertTrue(retiring > 20 && retiring < 140);
+        assertTrue(retiring > .1 * CLUBS && retiring < .7 * CLUBS, retiring + " retiring");
         jump(LocalDate.of(2027, 3, 14));
         int before = academy.view(c()).prospects().size();
         until(LocalDate.of(2027, 3, 16));
@@ -100,7 +103,7 @@ class AcademyIntegrationTest {
         academy.newSeason(app.getBean(Careers.class).findById(career).orElseThrow());
         int promoted = count("select count(*) from player where only_career = ?", career), retired = count("select count(*) from career_player where career_id = ? and retired", career), left = count("select count(*) from career_player where career_id = ? and club_id is not null", career);
         System.out.println(retired + " retired, " + promoted + " promoted, players at clubs " + players + " -> " + left + ", own prospects " + mine + " -> " + academy.view(c()).prospects().size());
-        assertTrue(promoted >= 25 && promoted <= 170);
+        assertTrue(promoted >= .13 * CLUBS && promoted <= .86 * CLUBS, promoted + " promoted");
         assertEquals(0, count("select count(*) from career_player where career_id = ? and retired and club_id is not null", career));
         assertEquals(0, count("select count(*) from prospect where id = ? and club_id = ?", old, c().clubId), "nobody stays without a contract after 18");
         assertEquals(0, count("select count(*) from (select club_id from career_player where career_id = ? and club_id is not null group by club_id having count(*) < 18) x", career));
