@@ -35,7 +35,7 @@ public class TrainingService {
     /** Knowledge of a settled squad under a manager whose training is not simulated day by day. */
     private static final int HORIZON = 7;
     /** Sessions between two training reports, about two ordinary weeks. In one week hardly anyone moves enough to notice. */
-    static final int REPORT = 20;
+    static final int REPORT = 50;
 
     private final JdbcTemplate db;
     private final Json json;
