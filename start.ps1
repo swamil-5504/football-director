@@ -6,7 +6,7 @@ if ($LASTEXITCODE -ne 0) { Write-Host 'Docker Desktop is not running. Start it, 
 docker compose up -d --wait
 if ($LASTEXITCODE -ne 0) { exit 1 }
 # Careers made before the European leagues were added stay untouched in the database 'football'.
-$world = 'football_world'
+$world = 'football_leagues'
 $known = docker exec football-director-db psql -U football -d postgres -Atc "select 1 from pg_database where datname = '$world'"
 if ($known -ne '1') { docker exec football-director-db createdb -U football $world; if ($LASTEXITCODE -ne 0) { exit 1 } }
 $env:DB_URL = "jdbc:postgresql://localhost:5433/${world}?reWriteBatchedInserts=true"
