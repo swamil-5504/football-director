@@ -20,7 +20,7 @@ import { useHistory } from '@/features/tactics/useHistory'
 import { usePreview } from '@/features/tactics/usePreview'
 import { call, post, queryClient, useApi, useMedia, useMeta } from '@/lib/api'
 import { pct, surname } from '@/lib/format'
-import { usePhone } from '@/lib/phone'
+import { useLandscape, usePhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
 import type { Meta, Preview, Squad, SquadPlayer, Tactic, TacticView } from '@/types/api'
 
@@ -40,7 +40,7 @@ export default function Tactics() {
 }
 
 function Editor({ view, all, squad, meta, choose }: { view: TacticView; all: TacticView[]; squad: Squad; meta: Meta; choose: (id: number | null) => void }) {
-  const phone = usePhone(), editor = useRef<HTMLDivElement>(null)
+  const phone = usePhone(), sideways = useLandscape(), editor = useRef<HTMLDivElement>(null)
   const c = useClub(), path = `/careers/${c.id}/tactics`, photos = useMedia().data?.players
   const { now: d, edit: setD, settle, undo, redo, reset } = useHistory<Draft>(() => unsaved.get(view.id) ?? draftOf(view)), [slot, setSlot] = useState<number | null>(null), [phase, setPhase] = useState('BASE'), [tab, setTab] = useState('Team'), [shapes, setShapes] = useState(false), [listing, setListing] = useState(false), [tour, setTour] = useState(false)
   const dirty = useMemo(() => JSON.stringify(d) !== JSON.stringify(draftOf(view)), [d, view])
@@ -103,7 +103,8 @@ function Editor({ view, all, squad, meta, choose }: { view: TacticView; all: Tac
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-3 text-3xl font-bold">Tactics</h1>
+        <h1 className="mr-3 text-3xl font-bold land:sr-only">Tactics</h1>
+        {sideways && <Button variant="secondary" aria-expanded={shapes} onClick={() => setShapes(v => !v)}><span className="num text-lg font-bold">{d.tactic.formation}</span><ChevronDown className={cn('transition-transform', shapes && 'rotate-180')} /></Button>}
         <Segmented label="Tactic" value={view.id} disabled={dirty} options={all.map(t => ({ value: t.id, label: <span className="inline-flex items-center gap-1.5">{t.active && <Check className="size-3.5" aria-label="In use" />}{t.name}</span> }))} onChange={choose} />
         <Button variant="secondary" disabled={copy.isPending || all.length >= 8} onClick={() => copy.mutate()}><Plus />Copy as new</Button>
         <Link to={`/career/${c.id}/set-pieces`} className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">Set pieces</Link>
@@ -115,7 +116,7 @@ function Editor({ view, all, squad, meta, choose }: { view: TacticView; all: Tac
         </span>
       </div>
       {dirty && listing && <section aria-label="Unsaved changes" className="flex flex-wrap items-center gap-x-6 gap-y-1.5 border border-warn/50 bg-card px-3 py-2 text-sm">{changes.map(x => <span key={x.label}><span className="text-muted-foreground">{x.label}: </span>{x.from && <><span className="line-through opacity-60">{x.from}</span>{' '}</>}<b className="font-semibold">{x.to}</b></span>)}<Button size="sm" variant="ghost" className="ml-auto" onClick={() => { setD(() => draftOf(view)); setListing(false) }}>Undo all</Button></section>}
-      <section aria-label="This tactic" className="grid grid-cols-2 border border-line bg-card md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_minmax(0,1.3fr)_1fr_1fr] [&>*]:border-line [&>*]:px-3 [&>*]:py-2 md:[&>*+*]:border-l" style={{ boxShadow: 'inset 3px 0 0 var(--club)' }}>
+      <section aria-label="This tactic" className="land:order-last grid grid-cols-2 border border-line bg-card md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_minmax(0,1.3fr)_1fr_1fr] [&>*]:border-line [&>*]:px-3 [&>*]:py-2 md:[&>*+*]:border-l" style={{ boxShadow: 'inset 3px 0 0 var(--club)' }}>
         <button type="button" aria-expanded={shapes} onClick={() => setShapes(v => !v)} className="flex items-center gap-3 text-left outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"><MiniPitch slots={d.tactic.slots} className="h-14 shrink-0" /><span><span className="block text-xs text-muted-foreground">Formation</span><span className="num block text-[26px] font-bold leading-tight">{d.tactic.formation}</span><span className="flex items-center text-xs text-primary">{shapes ? 'Close' : 'Change'}<ChevronDown className={cn('size-3.5 transition-transform', shapes && 'rotate-180')} /></span></span></button>
         <label className="text-xs text-muted-foreground">Name<Input className="mt-1 h-9 text-base text-foreground" maxLength={40} value={d.name} onChange={e => { const name = e.target.value; setD(x => ({ ...x, name }), 'name') }} /></label>
         <button type="button" onClick={() => setTab('Roles')} className="flex items-center gap-2.5 text-left outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring">{skipper && <Face id={skipper.id} name={skipper.name} size={40} />}<span className="min-w-0"><span className="block text-xs text-muted-foreground">Captain{skipper && !lead.chosen && ', by the coaches'}</span><span className="flex items-center gap-1.5">{skipper && <Armband />}<b className="truncate text-[15px] font-semibold">{skipper ? surname(skipper.name) : 'Nobody named'}</b></span><span className="block text-xs text-primary">Captain and takers</span></span></button>
@@ -123,9 +124,9 @@ function Editor({ view, all, squad, meta, choose }: { view: TacticView; all: Tac
         <div><p className="text-xs text-muted-foreground">Familiarity</p><p className="num text-[26px] font-bold leading-tight">{pct(view.familiarity)}</p><span className="mt-1 block h-1.5 bg-input"><span className="block h-full" style={{ width: pct(view.familiarity), background: view.familiarity > 0.8 ? 'var(--good)' : view.familiarity > 0.55 ? 'var(--warn)' : 'var(--bad)' }} /></span></div>
       </section>
       {shapes && <Panel flush title="Choose a formation"><FormationPicker formations={meta.formations} current={d.tactic.formation} onPick={formation} /></Panel>}
-      <div className="grid items-start gap-3 xl:grid-cols-[minmax(480px,1.05fr)_minmax(0,1fr)]">
-        <Panel flush title={<Segmented label="Phase of play" value={phase} onChange={p => { setPhase(p); setTour(false) }} options={PHASES.map(([v, l]) => ({ value: v as string, label: l }))} />} action={<Button size="sm" variant="secondary" aria-pressed={tour} onClick={() => { setTour(!tour); if (!tour) setPhase(TOUR[0]) }}>{tour ? <Pause /> : <Play />}{tour ? 'Stop' : 'Play phases'}</Button>}>
-          <div className="flex min-h-9 flex-wrap items-center gap-x-5 border-b border-line px-3 py-1 text-sm">{shape && facts ? <><b className="num text-xl">{shape.label}</b><span className={facts.ours ? 'text-good' : 'text-bad'}>{facts.ours ? 'You have the ball' : 'They have the ball'}</span><span className="text-muted-foreground"><b className="num text-base text-foreground">{facts.width} m</b> wide</span><span className="text-muted-foreground"><b className="num text-base text-foreground">{facts.length} m</b> long</span>{facts.side !== null && <span className="text-muted-foreground"><b className="num text-base text-foreground">{facts.side}</b> {facts.ours ? 'ahead of the ball' : 'behind the ball'}</span>}</> : <span className="text-muted-foreground">Drag a player to a new place, or select one to change the role.</span>}</div>
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(480px,1.05fr)_minmax(0,1fr)] land:grid-cols-2">
+        <Panel flush title={<Segmented label="Phase of play" value={phase} onChange={p => { setPhase(p); setTour(false) }} options={PHASES.map(([v, l]) => ({ value: v as string, label: l }))} />} action={<Button size="sm" variant="secondary" aria-pressed={tour} onClick={() => { setTour(!tour); if (!tour) setPhase(TOUR[0]) }}>{tour ? <Pause /> : <Play />}<span className="land:sr-only">{tour ? 'Stop' : 'Play phases'}</span></Button>}>
+          <div className="land:hidden flex min-h-9 flex-wrap items-center gap-x-5 border-b border-line px-3 py-1 text-sm">{shape && facts ? <><b className="num text-xl">{shape.label}</b><span className={facts.ours ? 'text-good' : 'text-bad'}>{facts.ours ? 'You have the ball' : 'They have the ball'}</span><span className="text-muted-foreground"><b className="num text-base text-foreground">{facts.width} m</b> wide</span><span className="text-muted-foreground"><b className="num text-base text-foreground">{facts.length} m</b> long</span>{facts.side !== null && <span className="text-muted-foreground"><b className="num text-base text-foreground">{facts.side}</b> {facts.ours ? 'ahead of the ball' : 'behind the ball'}</span>}</> : <span className="text-muted-foreground">Drag a player to a new place, or select one to change the role.</span>}</div>
           <TacticBoard slots={d.tactic.slots} tokens={tokens} codes={d.tactic.slots.map(s => roleCode(s.role))} shape={shape} ball={BALL[phase]} selected={slot} onSelect={i => { setSlot(i); setTab('Player') }} color={squad.primaryColor} maxFromTop={330} onDropPlayer={assign}
             onMove={(i, x, y) => setTactic({ formation: 'Custom', slots: d.tactic.slots.map((s, k) => (k === i ? { ...s, x, y } : s)) })} />
           {phone && slot !== null && <div role="status" className="flex items-center gap-3 border-t border-line bg-accent/50 px-3 py-2"><span className="min-w-0 flex-1 text-sm"><b className="block truncate font-semibold">{tokens[slot]?.name ?? 'Empty place'}</b><span className="text-xs text-muted-foreground">Tap a substitute to bring them in here</span></span><Button variant="secondary" onClick={() => editor.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Role and options</Button></div>}

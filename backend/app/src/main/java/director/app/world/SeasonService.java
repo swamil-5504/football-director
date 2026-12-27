@@ -89,8 +89,9 @@ public class SeasonService {
         List<Long> seeded = entries.stream().sorted(Comparator.comparingDouble((Long id) -> -clubs.findById(id).orElseThrow().reputation.doubleValue()).thenComparing(Comparator.naturalOrder())).toList();
         int pots = rules.phaseMatches() == 6 ? 6 : 4;
         int seq = 0;
+        Map<Long, Set<LocalDate>> taken = taken(c.id);
         for (var p : LeaguePhase.draw(seeded, country, rules.phaseMatches(), pots, c.seed * 13 + s.id)) {
-            LocalDate d = freeDate(c.id, day(s, k.code, PHASE[p.round() - 1]).plusDays(k.code.equals("UCL") ? seq++ % 2 : 0), p.home(), p.away());
+            LocalDate d = freeDate(taken, day(s, k.code, PHASE[p.round() - 1]).plusDays(k.code.equals("UCL") ? seq++ % 2 : 0), p.home(), p.away());
             db.update("insert into fixture (season_id, stage, round, home_id, away_id, match_date, match_time) values (?, 'LEAGUE', ?, ?, ?, ?, ?)", s.id, p.round(), p.home(), p.away(), d, EVENING);
         }
         results.rebuild(s.id);
@@ -214,8 +215,9 @@ public class SeasonService {
         LocalDate target = LocalDate.of(md[0] > 7 ? s.seasonYear : s.seasonYear + 1, md[0], md[1]);
         if (!target.isAfter(c.today)) target = c.today.plusDays(7);
         int tie = 0;
+        Map<Long, Set<LocalDate>> taken = taken(c.id);
         for (long[] t : Knockout.draw(playing, c.seed * 17 + s.id * 101 + round)) {
-            LocalDate d = freeDate(c.id, target, t[0], t[1]);
+            LocalDate d = freeDate(taken, target, t[0], t[1]);
             db.update("insert into fixture (season_id, stage, round, tie, home_id, away_id, match_date, match_time, neutral) values (?, 'CUP', ?, ?, ?, ?, ?, ?, ?)", s.id, round, ++tie, t[0], t[1], d, last ? AFTERNOON : EVENING, last);
             news.about(c, List.of(t[0], t[1]), "CUP", s.name + " draw", clubs.findById(t[0]).orElseThrow().name + " v " + clubs.findById(t[1]).orElseThrow().name + (last ? " in the final." : "."));
         }
@@ -225,6 +227,29 @@ public class SeasonService {
     /** First day from the target on which neither club plays within two days, or failing that on the same day. */
     private LocalDate freeDate(long careerId, LocalDate target, long a, long b) {
         Set<LocalDate> busy = new HashSet<>(db.queryForList("select f.match_date from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.status in ('SCHEDULED', 'POSTPONED') and (f.home_id in (?, ?) or f.away_id in (?, ?))", LocalDate.class, careerId, a, b, a, b));
+        return freeDate(busy, target);
+    }
+
+    /** The days on which each club plays. A whole round is drawn with one look at the calendar instead of one for every match. */
+    private Map<Long, Set<LocalDate>> taken(long careerId) {
+        Map<Long, Set<LocalDate>> days = new HashMap<>();
+        db.query("select f.match_date, f.home_id, f.away_id from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.status in ('SCHEDULED', 'POSTPONED')", rs -> {
+            LocalDate d = rs.getObject(1, LocalDate.class);
+            for (int i = 2; i <= 3; i++) days.computeIfAbsent(rs.getLong(i), x -> new HashSet<>()).add(d);
+        }, careerId);
+        return days;
+    }
+
+    /** Like the other, and marks the day as taken for both clubs. */
+    private static LocalDate freeDate(Map<Long, Set<LocalDate>> taken, LocalDate target, long a, long b) {
+        Set<LocalDate> busy = new HashSet<>(taken.getOrDefault(a, Set.of()));
+        busy.addAll(taken.getOrDefault(b, Set.of()));
+        LocalDate d = freeDate(busy, target);
+        for (long club : new long[]{a, b}) taken.computeIfAbsent(club, x -> new HashSet<>()).add(d);
+        return d;
+    }
+
+    private static LocalDate freeDate(Set<LocalDate> busy, LocalDate target) {
         for (int gap = 2; gap >= 0; gap--) for (int i = 0; i < 16; i++) {
             LocalDate d = target.plusDays(i);
             boolean free = true;

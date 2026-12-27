@@ -9,8 +9,8 @@ import { cn } from '@/lib/utils'
 export function Panel({ title, action, children, className, flush }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {
   return (
     <section className={cn('flex min-w-0 flex-col border border-line bg-card', className)}>
-      {title && <header className="flex min-h-9 items-center justify-between gap-3 border-b border-line bg-raise px-3 py-1.5"><h2 className="text-[15px] font-semibold leading-tight">{title}</h2>{action}</header>}
-      <div className={cn('min-w-0 flex-1', flush ? 'max-md:overflow-x-auto' : 'p-3')}>{children}</div>
+      {title && <header className="flex min-h-9 items-center justify-between gap-3 border-b border-line bg-raise px-3 py-1.5"><h2 className="text-[15px] font-semibold leading-tight land:min-w-0">{title}</h2>{action}</header>}
+      <div className={cn('min-w-0 flex-1', flush ? 'max-md:overflow-x-auto land:overflow-x-auto' : 'p-3')}>{children}</div>
     </section>
   )
 }
@@ -26,7 +26,7 @@ export function Empty({ children }: { children: ReactNode }) { return <p classNa
 
 export function Segmented<T extends string | number>({ value, options, onChange, label, disabled, onLook }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string; disabled?: boolean; /** The pointer or the keyboard is on this option. */ onLook?: (v: T) => void }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap border border-input bg-background p-px">
+    <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap border border-input bg-background p-px land:max-w-full land:flex-nowrap land:overflow-x-auto land:[scrollbar-width:none] land:[&>button]:shrink-0">
       {options.map(o => <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} disabled={disabled} onClick={() => onChange(o.value)} onPointerEnter={onLook && (() => onLook(o.value))} onFocus={onLook && (() => onLook(o.value))}
         className={cn('min-h-7 px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50', o.value === value && 'bg-primary font-semibold text-primary-foreground hover:text-primary-foreground')}>{o.label}</button>)}
     </div>

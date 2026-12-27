@@ -86,10 +86,10 @@ function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
     <div className="flex flex-col gap-3">
       <section className="border border-line bg-card">
         <div className="relative overflow-hidden"><Ground f={f} /><div className="relative">
-        <p className="pt-3 text-center text-sm text-muted-foreground">{f.competition}, {stageName(f)}{f.stadium && !f.neutral ? `. ${f.stadium}` : ''}</p>
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-5 px-5 py-3 max-md:gap-2 max-md:px-3">
+        <p className="pt-3 text-center text-sm text-muted-foreground land:hidden">{f.competition}, {stageName(f)}{f.stadium && !f.neutral ? `. ${f.stadium}` : ''}</p>
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-5 px-5 py-3 max-md:gap-2 max-md:px-3 land:py-1.5">
           <h1 className="contents"><span className="flex items-center justify-end gap-3 text-right max-md:flex-col-reverse max-md:justify-center max-md:gap-2 max-md:text-center"><span className="num text-2xl font-bold leading-none max-md:text-lg">{f.home}</span><Crest id={f.homeId} code={f.homeCode} primary={f.homePrimary} secondary={f.homeSecondary} size={46} /></span>
-            <span className="text-center"><span className="num block whitespace-nowrap text-[54px] font-bold leading-[0.9]">{m.homeGoals}–{m.awayGoals}</span><span className="num mt-1 block text-lg text-primary">{m.finished ? 'Full time' : started ? minute(m.clock, m.period) + "'" : 'Kick-off'}<span className="ml-2 text-sm text-muted-foreground">{!m.finished && started && PERIOD[m.period - 1]}</span></span></span>
+            <span className="text-center"><span className="num block whitespace-nowrap text-[54px] font-bold leading-[0.9] land:text-[34px]">{m.homeGoals}–{m.awayGoals}</span><span className="num mt-1 block text-lg text-primary land:mt-0 land:text-base">{m.finished ? 'Full time' : started ? minute(m.clock, m.period) + "'" : 'Kick-off'}<span className="ml-2 text-sm text-muted-foreground">{!m.finished && started && PERIOD[m.period - 1]}</span></span></span>
             <span className="flex items-center gap-3 max-md:flex-col max-md:gap-2 max-md:text-center"><Crest id={f.awayId} code={f.awayCode} primary={f.awayPrimary} secondary={f.awaySecondary} size={46} /><span className="num text-2xl font-bold leading-none max-md:text-lg">{f.away}</span></span></h1>
         </div>
         <Scorers m={m} name={nameOf} />
@@ -103,15 +103,15 @@ function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
           <span className="ml-auto flex gap-2 max-md:ml-0 max-md:flex-wrap">{!m.finished && <><Button variant="secondary" onClick={() => open('tactics')}><Shield />Tactics</Button><Button variant="secondary" onClick={() => open('subs')}><Repeat2 />Substitutions <span className="text-muted-foreground">{me.subsUsed}/5</span></Button>{!both && <Button variant="ghost" disabled={finish.isPending} onClick={() => finish.mutate()}>{finish.isPending ? <Loader2 className="animate-spin" /> : <FastForward />}Play to the end</Button>}</>}</span>
         </div>
       </section>
-      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(360px,1fr)]">
-        <div className="flex min-w-0 flex-col gap-3 max-md:contents">
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(360px,1fr)] land:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-3 max-md:contents land:flex!">
           <section className="border border-line bg-card max-md:order-1"><LivePitch m={m} f={f} />
             <p aria-live="polite" className="flex min-h-11 items-center gap-3 border-t border-line px-3 py-2 text-[15px]">{last ? <><span className="num text-lg text-muted-foreground">{minute(last.second, last.period)}'</span>{last.text}</> : <span className="text-muted-foreground">The teams are ready.</span>}</p></section>
           <Panel className="max-md:order-3" title="Momentum" action={<span className="flex gap-4 text-xs text-muted-foreground"><span className="flex items-center gap-1.5"><i className="size-2.5 bg-home" />{f.home}</span><span className="flex items-center gap-1.5"><i className="size-2.5 bg-away" />{f.away}</span></span>}><Momentum values={m.momentum} home={f.home} away={f.away} /></Panel>
           <Panel className="max-md:order-4" title="Your players" flush><SideTable s={me} /></Panel>
         </div>
         <Panel className="max-md:order-2" flush title={<Segmented label="Details" value={tab} onChange={setTab} options={['Commentary', 'Statistics', 'Shots', 'Opponent'].map(v => ({ value: v, label: v }))} />}>
-          <div className="max-h-[calc(100dvh-150px)] min-h-96 overflow-y-auto max-md:max-h-[55dvh] max-md:min-h-52">
+          <div className="max-h-[calc(100dvh-150px)] min-h-96 overflow-y-auto max-md:max-h-[55dvh] max-md:min-h-52 land:max-h-[calc(100dvh-110px)]! land:min-h-52!">
             {tab === 'Commentary' && (m.commentary.length ? <Commentary lines={m.commentary} names={names} level={MODES[mode].level} /> : <p className="p-4 text-muted-foreground">Commentary starts with kick-off. Every line describes something that happened in the simulation.</p>)}
             {tab === 'Statistics' && <div className="p-3"><Stats m={m} /></div>}
             {tab === 'Shots' && <div className="p-3"><ShotMap shots={m.shots} name={nameOf} /></div>}

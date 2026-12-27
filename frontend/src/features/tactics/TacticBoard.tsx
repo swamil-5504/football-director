@@ -47,7 +47,7 @@ export function TacticBoard({ slots, tokens, codes, shape, selected, onSelect, o
   useEffect(() => { const o = new ResizeObserver(([e]) => setW(e.contentRect.width)); o.observe(box.current!); return () => o.disconnect() }, [])
   const [over, setOver] = useState<number | null>(null), [glide, put] = useGlide(shape ? shape.points : slots)
   const photos = usePhotos(tokens.map(t => t?.photo))
-  const s = (w - PAD * 2) / W, h = Math.min(L * s * 0.86 + PAD + FOOT, Math.max(520, winH - (maxFromTop ?? 235))), sy = (h - PAD - FOOT) / L
+  const s = (w - PAD * 2) / W, h = Math.min(L * s * 0.86 + PAD + FOOT, winH <= 500 && w > 0 && matchMedia?.('(pointer: coarse)').matches ? Math.max(300, winH - 62) : Math.max(520, winH - (maxFromTop ?? 235))), sy = (h - PAD - FOOT) / L
   const px = (y: number) => PAD + y * s, py = (x: number) => PAD + (L - x) * sy
   const r = Math.max(17, Math.min(27, w / 23, h / 24)), pic = r * 0.95
   const nearest = (e: React.DragEvent) => {

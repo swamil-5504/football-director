@@ -28,15 +28,15 @@ export function NewCareer({ friends = false }: { friends?: boolean }) {
   const club = clubs.data?.find(c => c.id === id)
   const create = useMutation({ mutationFn: () => post<Career>('/careers', { name: friends ? `${manager.trim()} and friends` : `${manager.trim()} at ${club!.name}`, manager: manager.trim(), nationality: nationality.trim(), style, clubId: id, places, league: friends && same ? club!.leagueId : null }), onSuccess: c => nav(friends ? `/career/${c.id}/friends` : `/career/${c.id}`), onError: e => toast.error(e.message) })
   return (
-    <div className="mx-auto max-w-[1400px] px-6 py-6 max-md:px-4 max-md:pb-[calc(env(safe-area-inset-bottom)+6rem)] max-md:pt-[calc(env(safe-area-inset-top)+1rem)]">
+    <div className="mx-auto max-w-[1400px] px-6 py-6 land:px-4 land:pt-3 land:pb-20 max-md:px-4 max-md:pb-[calc(env(safe-area-inset-bottom)+6rem)] max-md:pt-[calc(env(safe-area-inset-top)+1rem)]">
       <Link to="/" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Saved careers</Link>
-      <h1 className="mb-5 text-4xl font-bold">{friends ? 'Play with friends' : 'Choose your club'}</h1>
+      <h1 className="mb-5 text-4xl font-bold land:mb-2 land:text-2xl">{friends ? 'Play with friends' : 'Choose your club'}</h1>
       {friends && (!phone || !chosen) && <div className="mb-5 flex flex-wrap items-end gap-x-8 gap-y-3 border border-line bg-card p-4">
         <div><p className="mb-1 text-sm">Managers, you included</p><Segmented label="Number of managers" value={places} options={[2, 3, 4].map(n => ({ value: n, label: String(n) }))} onChange={setPlaces} /></div>
         <div><p className="mb-1 text-sm">Your friends' clubs</p><Segmented label="Where friends play" value={same ? 'same' : 'any'} options={[{ value: 'any', label: 'From any league' }, { value: 'same', label: 'Only from my league' }]} onChange={v => setSame(v === 'same')} /></div>
         <p className="basis-full text-sm text-muted-foreground">Start with your own club. On the next screen you choose a club for each friend and get a link to send.</p>
       </div>}
-      <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
+      <div className="grid gap-5 lg:grid-cols-[1fr_380px] land:grid-cols-1">
         {(!phone || !chosen) && <Load q={clubs}>{all => <ClubPicker clubs={all} id={id} onPick={setId} />}</Load>}
         {phone && <NextStep club={club} chosen={chosen} onChange={v => { setChosen(v); window.scrollTo(0, 0) }} />}
         {form && <form className="flex h-fit flex-col gap-4 border border-line bg-card lg:sticky lg:top-6" onSubmit={e => { e.preventDefault(); create.mutate() }}>

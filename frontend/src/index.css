@@ -7,6 +7,8 @@
 @import "@fontsource/barlow-condensed/700.css";
 
 @custom-variant dark (&:is(.dark *));
+/* A phone held sideways: wide, but with little height. */
+@custom-variant land { @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) { @slot; } }
 
 @theme inline {
     --font-heading: 'Barlow Condensed', sans-serif;
@@ -148,7 +150,7 @@
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
 
 /* Phones: sizes for fingers. Text fields below 16px would make iOS zoom in. */
-@media (max-width: 767px) {
+@media (max-width: 767px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
   body { overflow-x: clip; }
   .grid > * { min-width: 0; }
@@ -158,4 +160,8 @@
   [role='radio'], [role='tab'], [data-slot='select-item'], [data-slot='dropdown-menu-item'] { min-height: 40px; }
   [data-slot='dialog-content'] { max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1rem); overflow-y: auto; overscroll-behavior: contain; }
   nav, button, [role='tab'] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  /* Clear of the camera and the rounded corners on both sides. */
+  body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 }

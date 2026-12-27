@@ -15,7 +15,7 @@ import { selectClass } from '@/features/tactics/SlotEditor'
 import { decide, useApi, worldChanged } from '@/lib/api'
 import { date, shortDate, signed, stageName, words } from '@/lib/format'
 import { nightOf, useNight } from '@/lib/night'
-import { usePhone } from '@/lib/phone'
+import { useLandscape, usePhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
 import type { CompetitionRow, Fixture, HistoryRow, Leader, LeagueTable, Race, SeasonInfo, TableRow } from '@/types/api'
 
@@ -74,7 +74,7 @@ const COLS: Record<string, Col<TableRow>[]> = {
 }
 
 function Table({ season, current }: { season: number; current: boolean }) {
-  const c = useClub(), [view, setView] = useState<string>('Full'), [last, setLast] = useState(5), [ruling, setRuling] = useState(false), phone = usePhone()
+  const c = useClub(), [view, setView] = useState<string>('Full'), [last, setLast] = useState(5), [ruling, setRuling] = useState(false), sideways = useLandscape(), phone = usePhone() && !sideways
   const path = view === 'Home' ? '/table/home' : view === 'Away' ? '/table/away' : view === 'Form' ? `/table/form?last=${last}` : '/table'
   return <Panel flush title={<span className="flex flex-wrap items-center gap-2"><Segmented label="Table" value={view} onChange={setView} options={VIEWS.map(v => ({ value: v, label: v }))} />{view === 'Form' && <Segmented label="Matches" value={last} onChange={setLast} options={[{ value: 5, label: 'Last 5' }, { value: 10, label: 'Last 10' }]} />}</span>} action={current && <Button size="sm" variant="ghost" onClick={() => setRuling(true)}><Gavel />Points rulings</Button>}>
     <Load q={useApi<LeagueTable>(`/seasons/${season}${path}`)}>{t => <>

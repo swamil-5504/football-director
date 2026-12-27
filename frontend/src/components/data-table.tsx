@@ -28,7 +28,7 @@ export function DataTable<T>({ rows, cols, rowKey, sort, rowClass, stripe, capti
   const data = useMemo(() => rows.map(r => ({ r })), [rows])
   const table = useTable({ features, columns, data, initialState: { sorting: sort ? [sort] : [] }, getRowId: x => String(rowKey(x.r)) })
   // On a phone the name stays in sight while the numbers are pushed aside.
-  const held = cols.find(c => ['name', 'player', 'club'].includes(c.id))?.id, hold = (id: string) => id === held && 'max-md:sticky max-md:left-0 max-md:z-[1] max-md:shadow-[1px_0_0_var(--line)]'
+  const held = cols.find(c => ['name', 'player', 'club'].includes(c.id))?.id, hold = (id: string) => id === held && 'max-md:sticky max-md:left-0 max-md:z-[1] max-md:shadow-[1px_0_0_var(--line)] land:sticky land:left-0 land:z-[1] land:shadow-[1px_0_0_var(--line)]'
   const meta = useMemo(() => Object.fromEntries(cols.map(c => [c.id, c])), [cols])
   return (
     <div className="overflow-x-auto">
@@ -44,7 +44,7 @@ export function DataTable<T>({ rows, cols, rowKey, sort, rowClass, stripe, capti
         </thead>
         <tbody>
           {table.getRowModel().rows.map(row => <tr key={row.id} className={cn('border-b border-line/70 hover:bg-accent/50', rowClass?.(row.original.r))}>
-            {row.getAllCells().map((cell, i) => { const c = meta[cell.column.id]; return <td key={cell.id} className={cn('h-[34px] whitespace-nowrap px-2', c.align === 'right' && 'text-right', c.align === 'center' && 'text-center', c.className, hold(c.id), c.id === held && 'max-md:bg-card')} style={i === 0 && stripe ? { boxShadow: `inset 3px 0 0 ${stripe(row.original.r) ?? 'transparent'}` } : undefined}><table.FlexRender cell={cell} /></td> })}
+            {row.getAllCells().map((cell, i) => { const c = meta[cell.column.id]; return <td key={cell.id} className={cn('h-[34px] whitespace-nowrap px-2', c.align === 'right' && 'text-right', c.align === 'center' && 'text-center', c.className, hold(c.id), c.id === held && 'max-md:bg-card land:bg-card')} style={i === 0 && stripe ? { boxShadow: `inset 3px 0 0 ${stripe(row.original.r) ?? 'transparent'}` } : undefined}><table.FlexRender cell={cell} /></td> })}
           </tr>)}
         </tbody>
       </table>

@@ -207,10 +207,13 @@ public class MarketService {
         Set<String> used = new HashSet<>();
         for (int i = 0; i < 40; i++) db.update("insert into agent (career_id, name, reputation, skill, greed, style) values (?,?,?,?,?,?)", c.id, Names.next(Names.country(i), r, used), Math.round(1000 * Math.pow(r.nextDouble(), 1.3)) / 1000.0, Math.round(1000 * Math.clamp(.5 + .2 * r.nextGaussian(), 0, 1)) / 1000.0, Math.round(1000 * Math.clamp(.45 + .22 * r.nextGaussian(), 0, 1)) / 1000.0, Agent.Style.values()[r.nextInt(3)].name());
         // Better players gather around better-known agents. A few clubs know each agent well, for better or worse.
+        // The players were added a moment ago and the database has not counted them yet. Without this it compares every player with every other one, which takes half a minute.
+        db.execute("set local enable_nestloop = off");
         db.update("""
                 update career_player x set agent_id = q.agent from (
                     select p.player_id, a.id agent from (select player_id, ntile(40) over (order by ability + 10 * abs(hashint8(player_id * 7 + ?)::numeric) / 2147483648) n from career_player where career_id = ?) p
                     join (select id, row_number() over (order by reputation, id) n from agent where career_id = ?) a on a.n = p.n) q where x.career_id = ? and x.player_id = q.player_id""", c.seed % 1000, c.id, c.id, c.id);
+        db.execute("set local enable_nestloop = on");
         db.update("insert into agent_club select ?, a.id, k.club_id, round((hashint8(a.id * 7919 + k.club_id + ?)::numeric / 2147483648 * 0.7), 3) from agent a cross join club_finance k where a.career_id = ? and k.career_id = ? and abs(hashint8(a.id * 104729 + k.club_id)::bigint) % 6 = 0", c.id, c.seed % 1000, c.id, c.id);
         registration.submit(c, clubs(c));
     }

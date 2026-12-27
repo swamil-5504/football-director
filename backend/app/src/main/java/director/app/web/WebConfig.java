@@ -86,7 +86,7 @@ public final class WebConfig {
                     return;
                 }
             }
-            if (origin != null && !read && !app && !origin.equals("http://" + q.getHeader("Host")) && !(here && origin.matches("https?://(localhost|127\\.0\\.0\\.1)(:\\d+)?"))) { s.sendError(403, "Requests from other sites are not allowed"); return; }
+            if (origin != null && !read && !app && !origin.equals("http://" + q.getHeader("Host")) && !origin.equals("https://" + q.getHeader("Host")) && !(here && origin.matches("https?://(localhost|127\\.0\\.0\\.1)(:\\d+)?"))) { s.sendError(403, "Requests from other sites are not allowed"); return; }
             String key = q.getCookies() == null ? null : Arrays.stream(q.getCookies()).filter(c -> c.getName().equals(FriendsController.COOKIE)).map(Cookie::getValue).findFirst().orElse(null);
             String phone = q.getHeader("X-Device-Key"), device = !here && phone != null && KEY.matcher(phone).matches() ? phone : null;
             Matcher m = CAREER.matcher(path);

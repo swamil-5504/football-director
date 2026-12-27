@@ -18,7 +18,8 @@ public final class LeaguePhase {
         int[] pot = new int[n], from = new int[n];
         for (int i = 0; i < n; i++) { pot[i] = i / size; from[i] = names.indexOf(country.get(strongestFirst.get(i))); }
         var random = new Random(seed);
-        for (int attempt = 0; attempt < 60; attempt++) {
+        // Where a seeded draw exists the first attempt nearly always finds it.
+        for (int attempt = 0; attempt < 10 && possible(pot, from, pots, names.size(), size); attempt++) {
             int[][] rival = settle(n, matches, pots, each, pot, from, names.size(), random);
             if (rival == null) continue;
             boolean[][] home = sides(rival, pot, each);
@@ -27,6 +28,14 @@ public final class LeaguePhase {
             return out;
         }
         return draw(strongestFirst, country, matches, seed); // No seeded draw keeps the countries apart, so that comes first.
+    }
+
+    /** The clubs of one country in a pot need opponents from abroad in every pot. Five of nine from one country cannot find them among the other four. */
+    private static boolean possible(int[] pot, int[] from, int pots, int countries, int size) {
+        int[][] in = new int[countries][pots];
+        for (int i = 0; i < pot.length; i++) in[from[i]][pot[i]]++;
+        for (int[] k : in) for (int p : k) for (int q : k) if (p > 0 && q > 0 && p + q > size) return false;
+        return true;
     }
 
     /** Starts from random pairs in every round and exchanges opponents, at first also for the worse, until every condition holds. Null if it gets stuck. */
