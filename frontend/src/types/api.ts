@@ -63,6 +63,8 @@ export interface LiveSide { clubId: Id; name: string; tactic: Tactic; players: O
 export interface Live { fixtureId: Id; mySide: number; finished: boolean; clock: number; period: number; homeGoals: number; awayGoals: number; possessionSide: number; ballX: number; ballY: number; sides: LiveSide[]; commentary: Line[]; momentum: number[]; shots: Shot[]; weather: string; together: { drives: boolean; running: boolean; bothHere: boolean; stoppedByMe: boolean } | null }
 export interface Friend { clubId: Id; club: string; code: string; manager: string; host: boolean; you: boolean; ready: boolean; wants: string | null; away: boolean; matchToday: boolean }
 export interface FriendsTable { places: number; code: string; league: number | null; today: string; friends: Friend[]; addresses: string[] }
+/** What a friend with the code can choose from. */
+export interface Invitation { host: string; places: number; joined: number; clubs: (ClubLite & { country: string; stadium: string | null; capacity: number | null; founded: number | null; league: string; tier: number; players: number; leagueRank: number; takenBy: string | null })[] }
 export interface Track { player: Id; side: number; started: boolean; minutes: number; distanceKm: number; sprintKm: number; endCondition: number; avgX: number; avgY: number; heat: number[]; injured: boolean; sentOff: boolean }
 export interface Report extends Fixture {
   fullRecord: boolean; homeStats?: TeamStats; awayStats?: TeamStats; players?: (PlayerMatch & { name: string; shirt: number | null; positions: string })[]

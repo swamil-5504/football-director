@@ -60,7 +60,8 @@ public final class WebConfig {
             String key = q.getCookies() == null ? null : Arrays.stream(q.getCookies()).filter(c -> c.getName().equals(FriendsController.COOKIE)).map(Cookie::getValue).findFirst().orElse(null);
             record Pass(long seat, long career) {}
             Pass pass = key == null ? null : db.query("select id, career_id from seat where key_hash = ?", (rs, i) -> new Pass(rs.getLong(1), rs.getLong(2)), CareerService.hash(key)).stream().findFirst().orElse(null);
-            boolean joining = path.equals("/api/friends/join") && q.getMethod().equals("POST");
+            // Both need the code, so both count as attempts to guess it.
+            boolean joining = path.equals("/api/friends/join") && q.getMethod().equals("POST") || path.equals("/api/friends/clubs") && q.getMethod().equals("GET");
             if (joining && !here && tooMany()) { s.sendError(429, "Too many attempts. Wait a minute"); return; }
             if (!here && path.startsWith("/api/") && !joining && !(read && Set.of("/api/meta", "/api/clubs", "/api/media", "/api/media/credits").contains(path)) && (pass == null || !allowed(path, read, q, pass.career))) { s.sendError(pass == null ? 401 : 403, "Join the career first"); return; }
             if (!here && !read && !path.startsWith("/api/")) { s.sendError(403, "Not available"); return; }

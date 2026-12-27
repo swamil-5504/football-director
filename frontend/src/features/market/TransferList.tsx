@@ -12,7 +12,7 @@ import { Target } from '@/features/market/forms'
 import { UNIT } from '@/features/market/units'
 import { selectClass } from '@/features/tactics/SlotEditor'
 import { call, useApi, useMeta, worldChanged } from '@/lib/api'
-import { between, money } from '@/lib/format'
+import { between, money, plain } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { ClubChoice, Market, MarketPerson, Squad } from '@/types/api'
 
@@ -26,7 +26,6 @@ const SORTS: Record<string, [string, (a: MarketPerson, b: MarketPerson) => numbe
   young: ['Youngest', (a, b) => a.age - b.age || b.ability - a.ability],
   contract: ['Contract ends soonest', (a, b) => a.contractUntil.localeCompare(b.contractUntil)],
 }
-const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
 /** Colours of the card by level: elite, gold, silver and bronze. */
 const tier = (v: number) => (v >= 82 ? '#5ff0bd' : v >= 74 ? '#e2bd5a' : v >= 64 ? '#b4c0d3' : '#b98258')
 

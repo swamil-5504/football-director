@@ -5,6 +5,8 @@ export const longDate = (iso: string) => day(iso).toLocaleDateString('en-GB', { 
 export const time = (t: string) => t.slice(0, 5)
 export const money = (v: number) => (v >= 1e6 ? `€${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}m` : v >= 1e3 ? `€${Math.round(v / 1e3)}k` : `€${v}`)
 export const pct = (v: number) => `${Math.round(v * 100)}%`
+/** For searching: lower case without accents. */
+export const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
 export const signed = (v: number, dp = 0) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(dp)
 /** COUNTER_PRESS to "Counter press". */
 export const words = (s: string) => { const t = s.replace(/_/g, ' ').toLowerCase(); return (t.charAt(0).toUpperCase() + t.slice(1)).replace(/\b(Champions|Europa|Conference) league/, '$1 League') }

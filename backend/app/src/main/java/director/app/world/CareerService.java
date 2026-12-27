@@ -109,17 +109,38 @@ public class CareerService {
         return db.queryForList("select r.club_id from competition_registration r join competition_season s on s.id = r.season_id join competition k on k.id = s.competition_id where s.career_id = ? and s.season_year = ? and k.type = 'LEAGUE' and (?::int is null or k.id = ?) and r.club_id not in (select club_id from seat where career_id = s.career_id) order by r.club_id", Long.class, c.id, c.seasonYear, c.league, c.league);
     }
 
-    /** A friend takes over a club, drawn at random unless one is asked for. This works before the first match and during a season. */
+    private long invited(String code) {
+        return db.queryForList("select id from career where join_code = ?", Long.class, code == null ? "" : code.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT)).stream().findFirst().orElseThrow(() -> ApiException.notFound("A career with this code"));
+    }
+
+    /** @param takenBy the friend who manages the club already, or null */
+    public record Choice(long id, String name, String code, String country, String primaryColor, String secondaryColor, String stadium, Integer capacity, Integer founded, String league, int tier, int players, int leagueRank, String takenBy) {}
+
+    public record Invitation(String host, int places, int joined, List<Choice> clubs) {}
+
+    /** What somebody with the code sees before joining: every club they may take, in the leagues of this season. */
+    public Invitation invitation(String code) {
+        Career c = careers.findById(invited(code)).orElseThrow();
+        seats.refresh(c);
+        if (c.seats.size() >= c.places) throw ApiException.conflict("Every place in this career is taken");
+        return new Invitation(c.seats.stream().filter(s -> s.host()).findFirst().orElseThrow().managerName(), c.places, c.seats.size(), db.query("""
+                select b.*, k.name league, k.tier, e.manager_name taken_by, (select count(*) from career_player p where p.career_id = s.career_id and p.club_id = b.id) players, rank() over (partition by k.id order by b.reputation desc) league_rank
+                from competition_registration r join competition_season s on s.id = r.season_id join competition k on k.id = s.competition_id join club b on b.id = r.club_id left join seat e on e.career_id = s.career_id and e.club_id = b.id
+                where s.career_id = ? and s.season_year = ? and k.type = 'LEAGUE' and (?::int is null or k.id = ?) order by k.country, k.tier, b.name""", (rs, i) -> new Choice(rs.getLong("id"), rs.getString("name"), rs.getString("code"), rs.getString("country"), rs.getString("primary_color"), rs.getString("secondary_color"),
+                rs.getString("stadium"), rs.getObject("capacity", Integer.class), rs.getObject("founded", Integer.class), rs.getString("league"), rs.getInt("tier"), rs.getInt("players"), rs.getInt("league_rank"), rs.getString("taken_by")), c.id, c.seasonYear, c.league, c.league));
+    }
+
+    /** A friend takes over the club they chose; without a choice one is drawn. This works before the first match and during a season. */
     @Transactional
     public Joined join(String code, String manager, String nationality, String style, Long wanted) {
-        long id = db.queryForList("select id from career where join_code = ?", Long.class, code == null ? "" : code.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT)).stream().findFirst().orElseThrow(() -> ApiException.notFound("A career with this code"));
+        long id = invited(code);
         Career c = careers.lock(id).orElseThrow();
         seats.refresh(c);
         if (c.seats.size() >= c.places) throw ApiException.conflict("Every place in this career is taken");
         if (c.seats.stream().anyMatch(s -> s.managerName().equalsIgnoreCase(manager.trim()))) throw ApiException.conflict("Someone in this career already has that name");
         if (db.queryForObject("select count(*) from live_match where career_id = ?", Integer.class, id) > 0) throw ApiException.conflict("A match is being played. Join when it has finished");
         List<Long> free = free(c);
-        if (wanted != null && !free.contains(wanted)) throw ApiException.conflict("That club is not available");
+        if (wanted != null && !free.contains(wanted)) throw ApiException.conflict("Someone else manages that club, or it is not in this career's leagues. Choose another one");
         long club = wanted != null ? wanted : free.get(SECRET.nextInt(free.size()));
         byte[] secret = new byte[24];
         SECRET.nextBytes(secret);

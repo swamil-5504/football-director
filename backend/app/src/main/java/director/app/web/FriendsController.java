@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.http.*;
@@ -23,8 +24,11 @@ public class FriendsController {
 
     public FriendsController(CareerService careers) { this.careers = careers; }
 
-    /** @param clubId empty draws a club at random */
-    public record Join(@NotBlank @Size(max = 20) String code, @NotBlank @Size(max = 60) String manager, @NotBlank @Size(max = 60) String nationality, @NotBlank String style, Long clubId) {}
+    public record Join(@NotBlank @Size(max = 20) String code, @NotBlank @Size(max = 60) String manager, @NotBlank @Size(max = 60) String nationality, @NotBlank String style, @NotNull(message = "is missing. Choose a club first") Long clubId) {}
+
+    /** Who invites, and the clubs to choose from. */
+    @GetMapping("/friends/clubs")
+    public CareerService.Invitation clubs(@RequestParam String code) { return careers.invitation(code); }
 
     /** The key goes into a cookie that scripts cannot read. */
     @PostMapping("/friends/join")
