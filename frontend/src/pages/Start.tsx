@@ -17,13 +17,13 @@ import type { CareerCard, ClubChoice } from '@/types/api'
 /** The front door: a real ground behind the list of saves. */
 export function Start() {
   const ready = !native || server() !== '', saves = useApi<CareerCard[]>(ready ? '/careers' : null), clubs = useApi<ClubChoice[]>(ready ? '/clubs' : null), media = useMedia(), nav = useNavigate()
-  const [changing, setChanging] = useState(false), [gone, setGone] = useState<CareerCard | null>(null)
+  const [changing, setChanging] = useState(native && !server()), [gone, setGone] = useState<CareerCard | null>(null)
   const del = useMutation({ mutationFn: (id: number) => call('DELETE', `/careers/${id}`), onSuccess: () => { setGone(null); void worldChanged(); toast('Career deleted') }, onError: e => toast.error(e.message) })
   const last = saves.data?.[0]
   const ground = clubs.data?.filter(c => media.data?.stadiums[c.id]).sort((a, b) => Number(b.name === last?.club) - Number(a.name === last?.club) || b.reputation - a.reputation)[0]
   // A visitor from another computer who has not joined yet has nothing to choose here.
   if (saves.error instanceof ApiError && saves.error.status === 401) return <Navigate to="/join" replace />
-  if (native && (!server() || changing)) return <Connect onDone={() => setChanging(false)} onCancel={server() ? () => setChanging(false) : undefined} />
+  if (changing) return <Connect onDone={() => setChanging(false)} onCancel={server() ? () => setChanging(false) : undefined} />
   return (
     <div className="grid min-h-dvh lg:grid-cols-[minmax(420px,34rem)_1fr]">
       <main className="land:grid! land:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] land:content-start land:gap-x-5! land:gap-y-3! land:px-5! land:pt-4! land:pb-4! z-10 flex flex-col gap-8 border-r border-line bg-background px-8 py-12 max-md:gap-6 max-md:border-r-0 max-md:px-5 max-md:pb-[calc(env(safe-area-inset-bottom)+1.5rem)] max-md:pt-[calc(env(safe-area-inset-top)+1.75rem)] lg:px-12">
