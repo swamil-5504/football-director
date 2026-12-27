@@ -189,4 +189,32 @@ class ManagerIntegrationTest {
         db.update("update seat set club_since = ? where career_id = ?", c().today.plusDays(1), career);
         assertEquals(before + 1, managers.trophies(c()).size());
     }
+
+    @Test @Order(12) void aRelegationIsNeverSatisfyingAndADisasterCostsTheJob() throws Exception {
+        long club = c().clubId;
+        long season = db.queryForObject("select t.season_id from league_standing t join competition_season s on s.id = t.season_id where s.career_id = ? and t.club_id = ?", Long.class, career, club);
+        List<Long> table = new ArrayList<>(db.queryForList("select club_id from league_standing where season_id = ? and club_id <> ? order by club_id", Long.class, season, club));
+        table.add(club);
+        int n = table.size();
+        for (int i = 0; i < n; i++) db.update("insert into season_history (season_id, club_id, final_position, played, wins, draws, losses, goals_for, goals_against, points, points_deducted, champion, promoted, relegated) values (?,?,?,0,0,0,0,0,0,0,0,?,false,?)", season, table.get(i), i + 1, i == 0, i >= n - 3);
+        // The board feared it: no dismissal, but no praise either.
+        endSeason(n - 2);
+        assertEquals("CONCERNED", managers.job(c()).reviews().getFirst().get("verdict"));
+        assertNull(app.getBean(director.app.web.CareerController.class).get(career).get("dismissed"));
+        db.update("delete from board_review");
+        endSeason(3);
+        assertEquals("DISMISSED", managers.job(c()).reviews().getFirst().get("verdict"));
+        assertNotNull(app.getBean(director.app.web.CareerController.class).get(career).get("dismissed"));
+        assertTrue(managers.offers(c()).size() >= 3);
+    }
+
+    /** What happens on the first day of a new season, with the board's target for the last one. */
+    static void endSeason(int target) throws Exception {
+        db.update("update seat set club_since = date '2025-07-01', season_target = ? where career_id = ?", target, career);
+        Career c = c();
+        c.seasonYear++;
+        var m = ManagerService.class.getDeclaredMethod("newSeason", Career.class);
+        m.setAccessible(true);
+        m.invoke(org.springframework.test.util.AopTestUtils.getTargetObject(managers), c);
+    }
 }
