@@ -58,6 +58,7 @@ def write(kind_index, text):
     time.sleep(1.5)
 
 
+adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')  # the emulator's own home screen is slow and complains on top of the game
 adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')  # Android's own hint about full screen
 adb('shell', 'am', 'start', '-n', f'{APP}/.MainActivity')
 wait('Connect this phone', 120)
