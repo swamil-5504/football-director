@@ -80,7 +80,11 @@ class ManagerIntegrationTest {
         // The board of the weakest performer has seen enough.
         db.update("update manager set pressure = 1, since = date '2025-07-01' where id = (select m.id from manager m join club_state s on s.career_id = m.career_id and s.club_id = m.club_id where m.career_id = ? order by m.pressure desc limit 1)", career);
         Set<Long> before = new HashSet<>(db.queryForList("select id from manager where career_id = ? and pressure = 1", Long.class, career));
-        while (c().today.isBefore(LocalDate.of(2027, 1, 25))) { Long f = next(WorldService.Step.WEEK); if (f != null) app.getBean(LiveMatchService.class).instant(career, f); }
+        while (c().today.isBefore(LocalDate.of(2027, 1, 25))) {
+            // The board may well have seen enough of us too.
+            if (db.queryForObject("select dismissed is not null from seat where career_id = ?", Boolean.class, career)) managers.accept(c(), ((Number) managers.offers(c()).getFirst().get("clubId")).longValue());
+            Long f = next(WorldService.Step.WEEK); if (f != null) app.getBean(LiveMatchService.class).instant(career, f);
+        }
         assertTrue(db.queryForObject("select count(*) from manager_history where career_id = ? and reason = 'DISMISSED'", Integer.class, career) >= 1);
         System.out.println("under most pressure: " + before + ", history " + db.queryForList("select reason, count(*) from manager_history where career_id = ? group by 1", career));
         assertEquals(0, db.queryForObject("select count(*) from club_state s where s.career_id = ? and s.club_id <> ? and not exists (select 1 from manager m where m.career_id = s.career_id and m.club_id = s.club_id) and not exists (select 1 from vacancy v where v.career_id = s.career_id and v.club_id = s.club_id)", Integer.class, career, c().clubId), "every club has a manager or is looking for one");
