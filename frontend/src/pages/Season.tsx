@@ -1,3 +1,4 @@
+import { Trophy } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { ClubLink, Crest, PlayerLink, zoneColor, ZoneKey } from '@/components/football'
@@ -29,6 +30,7 @@ export function Season() {
           {l && <>{r.over && <p className="text-muted-foreground">{outcome(l)}</p>}
             <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">{([['Points', l.points], ['Played', l.played], ['Won', l.wins], ['Drawn', l.draws], ['Lost', l.losses], ['Goals', `${l.goalsFor}–${l.goalsAgainst}`], ['Difference', signed(l.goalsFor - l.goalsAgainst)]] as const).map(([k, v]) => <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="num text-3xl font-semibold leading-tight">{v}</dd></div>)}</dl></>}
         </header>
+        <Trophies won={r.honours.filter(h => h.winnerId === c.clubId)} over={r.over} career={c.id} />
         <div className="grid items-start gap-3 xl:grid-cols-[1.5fr_1fr]">
           {l ? <Final league={l} club={c.clubId} over={r.over} /> : <Empty>Your club has no league table this season.</Empty>}
           <div className="flex flex-col gap-3">
@@ -41,6 +43,18 @@ export function Season() {
         </div>
       </div>)
   }}</Load>
+}
+
+/** Every competition the club won this season. A season without one says so only when it is over. */
+function Trophies({ won, over, career }: { won: SeasonReview['honours']; over: boolean; career: number }) {
+  if (!won.length) return over ? <p className="border border-line bg-card px-5 py-3 text-sm text-muted-foreground">No trophies this season.</p> : null
+  return <section aria-labelledby="trophies" className="border border-[#e3b341]/60 bg-[#e3b341]/10 px-5 py-4">
+    <h2 id="trophies" className="text-xl font-semibold text-[#f0c75e]">{won.length === 1 ? 'Trophy won' : `${won.length} trophies won`}</h2>
+    <ul className="mt-3 flex flex-wrap gap-x-10 gap-y-4">{won.map(h => <li key={h.seasonId} className="flex items-center gap-3">
+      <Trophy aria-hidden className="size-10 shrink-0 text-[#f0c75e]" strokeWidth={1.5} />
+      <span><Link to={`/career/${career}/competitions/${h.competitionId}`} className="block text-lg font-semibold leading-tight hover:underline">{h.competition}</Link>
+        <span className="text-sm text-muted-foreground">{h.type === 'LEAGUE' ? `Champions${h.points != null ? ` with ${h.points} points` : ''}` : 'Winners'}</span></span></li>)}</ul>
+  </section>
 }
 
 function Final({ league, club, over }: { league: League; club: number; over: boolean }) {
