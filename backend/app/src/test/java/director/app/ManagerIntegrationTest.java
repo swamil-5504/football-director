@@ -192,7 +192,7 @@ class ManagerIntegrationTest {
 
     @Test @Order(12) void aRelegationIsNeverSatisfyingAndADisasterCostsTheJob() throws Exception {
         long club = c().clubId;
-        long season = db.queryForObject("select t.season_id from league_standing t join competition_season s on s.id = t.season_id where s.career_id = ? and t.club_id = ?", Long.class, career, club);
+        long season = db.queryForObject("select t.season_id from league_standing t join competition_season s on s.id = t.season_id join competition k on k.id = s.competition_id where s.career_id = ? and t.club_id = ? and k.type = 'LEAGUE'", Long.class, career, club);
         List<Long> table = new ArrayList<>(db.queryForList("select club_id from league_standing where season_id = ? and club_id <> ? order by club_id", Long.class, season, club));
         table.add(club);
         int n = table.size();

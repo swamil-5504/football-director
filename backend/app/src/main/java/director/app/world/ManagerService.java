@@ -134,8 +134,8 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
 
     List<Place> table(Career c) {
         Map<Integer, Map<Long, Double>> strength = new HashMap<>();
-        db.query("select s.competition_id, x.club_id, avg(x.ability) from (select club_id, ability, row_number() over (partition by club_id order by ability desc) n from career_player where career_id = ? and club_id is not null) x join competition_registration r on r.club_id = x.club_id join competition_season s on s.id = r.season_id and s.career_id = ? and s.season_year = ? join competition k on k.id = s.competition_id and k.type = 'LEAGUE' where x.n <= 16 group by 1, 2",
-                rs -> { strength.computeIfAbsent(rs.getInt(1), k -> new HashMap<>()).put(rs.getLong(2), rs.getDouble(3)); }, c.id, c.id, c.seasonYear);
+        Plans.hashed(db, () -> db.query("select s.competition_id, x.club_id, avg(x.ability) from (select club_id, ability, row_number() over (partition by club_id order by ability desc) n from career_player where career_id = ? and club_id is not null) x join competition_registration r on r.club_id = x.club_id join competition_season s on s.id = r.season_id and s.career_id = ? and s.season_year = ? join competition k on k.id = s.competition_id and k.type = 'LEAGUE' where x.n <= 16 group by 1, 2",
+                rs -> { strength.computeIfAbsent(rs.getInt(1), k -> new HashMap<>()).put(rs.getLong(2), rs.getDouble(3)); }, c.id, c.id, c.seasonYear));
         Map<Long, Integer> rank = new HashMap<>();
         strength.values().forEach(m -> rank.putAll(Board.ranks(m)));
         return db.query("select l.*, k.name, k.reputation, b.identity::text identity, b.manager_standing, count(*) over (partition by l.season_id) n, q.lower_id is not null and l.position > count(*) over (partition by l.season_id) - 3 danger from league_standing l join competition_season s on s.id = l.season_id join competition q on q.id = s.competition_id and q.type = 'LEAGUE' join club k on k.id = l.club_id join club_state b on b.career_id = s.career_id and b.club_id = k.id where s.career_id = ? and s.season_year = ? order by l.season_id, l.position", (rs, i) -> {

@@ -9,7 +9,7 @@ public final class Registration {
 
     /** @param from and to as MM-dd, both days included */
     public record Window(String from, String to) {
-        boolean open(LocalDate d) { String x = String.format("%02d-%02d", d.getMonthValue(), d.getDayOfMonth()); return x.compareTo(from) >= 0 && x.compareTo(to) <= 0; }
+        boolean open(LocalDate d) { String x = d.toString().substring(5); return x.compareTo(from) >= 0 && x.compareTo(to) <= 0; }
     }
 
     /**
