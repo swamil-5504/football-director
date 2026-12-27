@@ -1,0 +1,10 @@
+{
+  "name": "Football Director",
+  "short_name": "Football Director",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a111d",
+  "theme_color": "#0c1523",
+  "icons": [{ "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+}

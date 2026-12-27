@@ -1,0 +1,16 @@
+{
+  "name": "football-director-expo-go",
+  "private": true,
+  "version": "0.1.0",
+  "main": "index.js",
+  "scripts": {
+    "start": "expo start --go --lan"
+  },
+  "dependencies": {
+    "expo": "~58.1.5",
+    "expo-constants": "~58.0.16",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-webview": "14.0.1"
+  }
+}

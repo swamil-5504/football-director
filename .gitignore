@@ -11,3 +11,7 @@ build/
 # Downloaded by data/tools/media.mjs
 data/media/
 data/.cache/
+
+# The finished apps
+builds/
+frontend/ios/App/CapApp-SPM/symlinks/

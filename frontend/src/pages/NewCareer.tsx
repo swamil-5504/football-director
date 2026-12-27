@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input'
 import { ClubPicker } from '@/features/ClubPicker'
 import { post, useApi, useMedia, useMeta } from '@/lib/api'
 import { ordinal } from '@/lib/format'
+import { NextStep } from '@/features/NextStep'
+import { usePhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
 import type { Career, ClubChoice } from '@/types/api'
 
@@ -20,23 +22,24 @@ const ABOUT: Record<string, string> = {
 
 export function NewCareer({ friends = false }: { friends?: boolean }) {
   const clubs = useApi<ClubChoice[]>('/clubs'), meta = useMeta(), media = useMedia(), nav = useNavigate()
-  const [id, setId] = useState<number | null>(null)
+  const [id, setId] = useState<number | null>(null), [chosen, setChosen] = useState(false), phone = usePhone(), form = !phone || chosen
   const [places, setPlaces] = useState(friends ? 2 : 1), [same, setSame] = useState(false)
   const [manager, setManager] = useState(''), [nationality, setNationality] = useState(''), [style, setStyle] = useState('BALANCED')
   const club = clubs.data?.find(c => c.id === id)
   const create = useMutation({ mutationFn: () => post<Career>('/careers', { name: friends ? `${manager.trim()} and friends` : `${manager.trim()} at ${club!.name}`, manager: manager.trim(), nationality: nationality.trim(), style, clubId: id, places, league: friends && same ? club!.leagueId : null }), onSuccess: c => nav(friends ? `/career/${c.id}/friends` : `/career/${c.id}`), onError: e => toast.error(e.message) })
   return (
-    <div className="mx-auto max-w-[1400px] px-6 py-6">
+    <div className="mx-auto max-w-[1400px] px-6 py-6 max-md:px-4 max-md:pb-[calc(env(safe-area-inset-bottom)+6rem)] max-md:pt-[calc(env(safe-area-inset-top)+1rem)]">
       <Link to="/" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Saved careers</Link>
       <h1 className="mb-5 text-4xl font-bold">{friends ? 'Play with friends' : 'Choose your club'}</h1>
-      {friends && <div className="mb-5 flex flex-wrap items-end gap-x-8 gap-y-3 border border-line bg-card p-4">
+      {friends && (!phone || !chosen) && <div className="mb-5 flex flex-wrap items-end gap-x-8 gap-y-3 border border-line bg-card p-4">
         <div><p className="mb-1 text-sm">Managers, you included</p><Segmented label="Number of managers" value={places} options={[2, 3, 4].map(n => ({ value: n, label: String(n) }))} onChange={setPlaces} /></div>
         <div><p className="mb-1 text-sm">Your friends' clubs</p><Segmented label="Where friends play" value={same ? 'same' : 'any'} options={[{ value: 'any', label: 'From any league' }, { value: 'same', label: 'Only from my league' }]} onChange={v => setSame(v === 'same')} /></div>
         <p className="basis-full text-sm text-muted-foreground">Start with your own club. On the next screen you choose a club for each friend and get a link to send.</p>
       </div>}
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
-        <Load q={clubs}>{all => <ClubPicker clubs={all} id={id} onPick={setId} />}</Load>
-        <form className="flex h-fit flex-col gap-4 border border-line bg-card lg:sticky lg:top-6" onSubmit={e => { e.preventDefault(); create.mutate() }}>
+        {(!phone || !chosen) && <Load q={clubs}>{all => <ClubPicker clubs={all} id={id} onPick={setId} />}</Load>}
+        {phone && <NextStep club={club} chosen={chosen} onChange={v => { setChosen(v); window.scrollTo(0, 0) }} />}
+        {form && <form className="flex h-fit flex-col gap-4 border border-line bg-card lg:sticky lg:top-6" onSubmit={e => { e.preventDefault(); create.mutate() }}>
           {club ? <div style={{ borderTop: `4px solid ${club.primaryColor}` }}>
             {media.data?.stadiums[club.id] && <img src={media.data.stadiums[club.id]} alt={club.stadium ?? ''} className="h-40 w-full object-cover" />}
             <div className="px-4 pt-3"><h2 className="text-2xl font-bold">{club.name}</h2>
@@ -49,7 +52,7 @@ export function NewCareer({ friends = false }: { friends?: boolean }) {
               <label key={s.id} className={cn('flex cursor-pointer gap-2.5 border-l-[3px] border-transparent px-2.5 py-1.5 hover:bg-accent/50', s.id === style && 'border-primary bg-accent')}><input type="radio" name="style" value={s.id} checked={s.id === style} onChange={() => setStyle(s.id)} className="mt-1 accent-[var(--primary)]" /><span><span className="block text-sm font-semibold">{s.label}</span><span className="block text-xs text-muted-foreground">{ABOUT[s.id]}</span></span></label>))}</div></fieldset>
             <Button size="lg" type="submit" disabled={!club || create.isPending}>{create.isPending && <Loader2 className="animate-spin" />}{create.isPending ? 'Setting up the football world' : club ? `Manage ${club.name}` : 'Choose a club first'}</Button>
           </div>
-        </form>
+        </form>}
       </div>
     </div>
   )

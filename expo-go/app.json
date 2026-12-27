@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Football Director",
+    "slug": "football-director",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0a111d",
+    "icon": "../frontend/assets/icon-only.png"
+  }
+}

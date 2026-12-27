@@ -1,0 +1,15 @@
+import type { CapacitorConfig } from '@capacitor/cli'
+
+const config: CapacitorConfig = {
+  appId: 'com.swamil.footballdirector',
+  appName: 'Football Director',
+  webDir: 'dist',
+  backgroundColor: '#0a111d',
+  // The game runs on a computer at home, which speaks plain http. With a hosted server on https, take out cleartext and allowMixedContent.
+  server: { androidScheme: 'https', cleartext: true },
+  android: { allowMixedContent: true },
+  ios: { contentInset: 'never' },
+  plugins: { SystemBars: { style: 'DARK' } },
+}
+
+export default config

@@ -1,0 +1,88 @@
+# Builds the Android and the iOS app from main, so both always have what main has.
+name: Phone apps
+on:
+  push:
+    branches: [main, feature/mobile-apps]
+    paths: ['frontend/**', '.github/workflows/phone-apps.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phone-apps-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with: { name: screens, path: frontend/dist, retention-days: 1 }
+
+  android:
+    needs: screens
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: screens, path: frontend/dist }
+      - run: npx cap sync android
+      # With the signing key in the repository's secrets the app installs over an older one; see docs/mobile.md.
+      - name: Build
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          # Minutes since the start of 2026, as in phone-apps.ps1, so a newer build is always an update.
+          export BUILD_NUMBER=$(( ($(date -u +%s) - $(date -u -d 2026-01-01 +%s)) / 60 ))
+          mkdir out
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > android/release.keystore
+            printf 'storeFile=../release.keystore\nstorePassword=%s\nkeyAlias=football-director\nkeyPassword=%s\n' "$PASSWORD" "$PASSWORD" > android/keystore.properties
+            (cd android && bash ./gradlew :app:assembleRelease)
+            cp android/app/build/outputs/apk/release/app-release.apk out/FootballDirector.apk
+          else
+            (cd android && bash ./gradlew :app:assembleDebug)
+            cp android/app/build/outputs/apk/debug/app-debug.apk out/FootballDirector-debug.apk
+          fi
+      - uses: actions/upload-artifact@v4
+        with: { name: FootballDirector-android, path: frontend/out }
+
+  ios:
+    needs: screens
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: screens, path: frontend/dist }
+      - run: npx cap sync ios
+      # Not signed: Sideloadly signs it for one iPhone with the owner's own Apple ID.
+      - name: Build
+        run: |
+          version=$(node -p "require('./package.json').version")
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-ios \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= MARKETING_VERSION=$version CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tail -60
+          test "${PIPESTATUS[0]}" = 0
+          mkdir -p out/Payload && cp -R build-ios/Build/Products/Release-iphoneos/App.app out/Payload/
+          cd out && zip -qry FootballDirector.ipa Payload && rm -rf Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: FootballDirector-ios, path: frontend/out }

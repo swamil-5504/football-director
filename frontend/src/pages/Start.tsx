@@ -9,22 +9,25 @@ import { Empty, Load } from '@/components/ui-kit'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ApiError, call, useApi, useMedia, worldChanged } from '@/lib/api'
+import { native, server } from '@/lib/server'
+import { Connect } from '@/features/Connect'
 import { date } from '@/lib/format'
 import type { CareerCard, ClubChoice } from '@/types/api'
 
 /** The front door: a real ground behind the list of saves. */
 export function Start() {
-  const saves = useApi<CareerCard[]>('/careers'), clubs = useApi<ClubChoice[]>('/clubs'), media = useMedia(), nav = useNavigate()
-  const [gone, setGone] = useState<CareerCard | null>(null)
+  const ready = !native || server() !== '', saves = useApi<CareerCard[]>(ready ? '/careers' : null), clubs = useApi<ClubChoice[]>(ready ? '/clubs' : null), media = useMedia(), nav = useNavigate()
+  const [changing, setChanging] = useState(false), [gone, setGone] = useState<CareerCard | null>(null)
   const del = useMutation({ mutationFn: (id: number) => call('DELETE', `/careers/${id}`), onSuccess: () => { setGone(null); void worldChanged(); toast('Career deleted') }, onError: e => toast.error(e.message) })
   const last = saves.data?.[0]
   const ground = clubs.data?.filter(c => media.data?.stadiums[c.id]).sort((a, b) => Number(b.name === last?.club) - Number(a.name === last?.club) || b.reputation - a.reputation)[0]
   // A visitor from another computer who has not joined yet has nothing to choose here.
   if (saves.error instanceof ApiError && saves.error.status === 401) return <Navigate to="/join" replace />
+  if (native && (!server() || changing)) return <Connect onDone={() => setChanging(false)} onCancel={server() ? () => setChanging(false) : undefined} />
   return (
     <div className="grid min-h-dvh lg:grid-cols-[minmax(420px,34rem)_1fr]">
-      <main className="z-10 flex flex-col gap-8 border-r border-line bg-background px-8 py-12 lg:px-12">
-        <div><h1 className="text-[56px] font-bold leading-[0.95]">Football Director</h1><p className="mt-3 max-w-[44ch] text-muted-foreground">Real clubs, real squads and a match engine that plays every pass. Your tactics decide what happens.</p></div>
+      <main className="z-10 flex flex-col gap-8 border-r border-line bg-background px-8 py-12 max-md:gap-6 max-md:border-r-0 max-md:px-5 max-md:pb-[calc(env(safe-area-inset-bottom)+1.5rem)] max-md:pt-[calc(env(safe-area-inset-top)+1.75rem)] lg:px-12">
+        <div><h1 className="text-[56px] font-bold max-md:text-[44px] leading-[0.95]">Football Director</h1><p className="mt-3 max-w-[44ch] text-muted-foreground">Real clubs, real squads and a match engine that plays every pass. Your tactics decide what happens.</p></div>
         <nav aria-label="Start playing" className="grid gap-3 sm:grid-cols-2">
           <section aria-labelledby="solo" className="flex flex-col border border-line bg-card p-4"><h2 id="solo" className="text-2xl font-semibold">Career mode</h2><p className="mb-4 mt-1 text-sm text-muted-foreground">You against the computer. Pick any club and go your own way.</p>
             <Link to="/new" className={buttonVariants({ size: 'lg', className: 'mt-auto w-full' })}><Plus />New career</Link></section>
@@ -38,9 +41,10 @@ export function Start() {
                 <Crest id={clubs.data?.find(k => k.name === c.club)?.id ?? 0} code={c.code} primary={c.primaryColor} secondary={c.secondaryColor} size={40} />
                 <span className="min-w-0"><span className="num block truncate text-xl font-semibold leading-tight">{c.club}</span><span className="block truncate text-sm text-muted-foreground">{c.managerName}, {date(c.today)}</span></span>
               </button>
-              <Button variant="ghost" size="icon" aria-label={`Delete ${c.name}`} onClick={() => setGone(c)}><Trash2 /></Button>
+              {c.host !== false && <Button variant="ghost" size="icon" aria-label={`Delete ${c.name}`} onClick={() => setGone(c)}><Trash2 /></Button>}
             </li>))}</ul>}</Load></div>
         </section>
+        {native && <p className="mt-auto text-sm text-muted-foreground">Connected to {server().replace(/^https?:\/\//, '')} <button type="button" className="min-h-11 px-2 text-foreground underline underline-offset-4" onClick={() => setChanging(true)}>Change</button></p>}
       </main>
       <div className="relative hidden overflow-hidden lg:block">{ground && <><img src={media.data!.stadiums[ground.id]} alt={ground.stadium ?? ''} className="absolute inset-0 size-full object-cover" /><p className="absolute bottom-4 right-4 bg-background/85 px-3 py-1.5 text-sm">{ground.stadium}, {ground.name}</p></>}</div>
       <Dialog open={gone !== null} onOpenChange={o => !o && setGone(null)}>

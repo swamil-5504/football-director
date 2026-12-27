@@ -18,6 +18,7 @@ import { usePreview } from '@/features/tactics/usePreview'
 import { get, post, queryClient, useApi, useMedia, useMeta, worldChanged } from '@/lib/api'
 import { ink, kits, minute, stageName, surname } from '@/lib/format'
 import { nightOf, useNight } from '@/lib/night'
+import { useAwake } from '@/lib/awake'
 import { cn } from '@/lib/utils'
 import type { Fixture, Live as LiveT, LiveSide, Tactic } from '@/types/api'
 
@@ -44,6 +45,7 @@ function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
   const nav = useNavigate(), busy = useRef(false), now = useRef(m)
   const update = useCallback((v: LiveT) => { now.current = v; setM(v); queryClient.setQueryData([`/careers/${id}/live`], v) }, [id])
   const names = useMemo(() => [f.home, f.away], [f]), me = m.sides[m.mySide], both = m.together, follows = both !== null && !both.drives
+  useAwake(playing || follows && !m.finished)
 
   useEffect(() => {
     if (!playing || m.finished || follows) return
@@ -85,10 +87,10 @@ function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
       <section className="border border-line bg-card">
         <div className="relative overflow-hidden"><Ground f={f} /><div className="relative">
         <p className="pt-3 text-center text-sm text-muted-foreground">{f.competition}, {stageName(f)}{f.stadium && !f.neutral ? `. ${f.stadium}` : ''}</p>
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-5 px-5 py-3">
-          <h1 className="contents"><span className="flex items-center justify-end gap-3 text-right"><span className="num text-2xl font-bold leading-none">{f.home}</span><Crest id={f.homeId} code={f.homeCode} primary={f.homePrimary} secondary={f.homeSecondary} size={46} /></span>
-            <span className="text-center"><span className="num block text-[54px] font-bold leading-[0.9]">{m.homeGoals}–{m.awayGoals}</span><span className="num mt-1 block text-lg text-primary">{m.finished ? 'Full time' : started ? minute(m.clock, m.period) + "'" : 'Kick-off'}<span className="ml-2 text-sm text-muted-foreground">{!m.finished && started && PERIOD[m.period - 1]}</span></span></span>
-            <span className="flex items-center gap-3"><Crest id={f.awayId} code={f.awayCode} primary={f.awayPrimary} secondary={f.awaySecondary} size={46} /><span className="num text-2xl font-bold leading-none">{f.away}</span></span></h1>
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-5 px-5 py-3 max-md:gap-2 max-md:px-3">
+          <h1 className="contents"><span className="flex items-center justify-end gap-3 text-right max-md:flex-col-reverse max-md:justify-center max-md:gap-2 max-md:text-center"><span className="num text-2xl font-bold leading-none max-md:text-lg">{f.home}</span><Crest id={f.homeId} code={f.homeCode} primary={f.homePrimary} secondary={f.homeSecondary} size={46} /></span>
+            <span className="text-center"><span className="num block whitespace-nowrap text-[54px] font-bold leading-[0.9]">{m.homeGoals}–{m.awayGoals}</span><span className="num mt-1 block text-lg text-primary">{m.finished ? 'Full time' : started ? minute(m.clock, m.period) + "'" : 'Kick-off'}<span className="ml-2 text-sm text-muted-foreground">{!m.finished && started && PERIOD[m.period - 1]}</span></span></span>
+            <span className="flex items-center gap-3 max-md:flex-col max-md:gap-2 max-md:text-center"><Crest id={f.awayId} code={f.awayCode} primary={f.awayPrimary} secondary={f.awaySecondary} size={46} /><span className="num text-2xl font-bold leading-none max-md:text-lg">{f.away}</span></span></h1>
         </div>
         <Scorers m={m} name={nameOf} />
         </div></div>
@@ -98,18 +100,18 @@ function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
             : <Button onClick={() => { if (both?.stoppedByMe) hold.mutate(false); setPlaying(p => !p) }} className="min-w-32">{playing ? <><Pause />Pause</> : <><Play />{breakTime ? 'Start second half' : started ? 'Resume' : 'Kick off'}</>}</Button>}
           {both && !m.finished && <span role="status" className="text-sm text-muted-foreground">{!both.bothHere ? 'Waiting for your friend to open the match' : both.stoppedByMe ? 'You stopped the match' : !both.running ? 'Your friend stopped the match' : follows ? 'The home side starts the match and sets the speed' : 'You control the clock'}</span>}
           {!follows && <Segmented label="Match speed" value={mode} onChange={setMode} options={(Object.keys(MODES) as Mode[]).map(k => ({ value: k, label: MODES[k].label }))} />}
-          <span className="ml-auto flex gap-2">{!m.finished && <><Button variant="secondary" onClick={() => open('tactics')}><Shield />Tactics</Button><Button variant="secondary" onClick={() => open('subs')}><Repeat2 />Substitutions <span className="text-muted-foreground">{me.subsUsed}/5</span></Button>{!both && <Button variant="ghost" disabled={finish.isPending} onClick={() => finish.mutate()}>{finish.isPending ? <Loader2 className="animate-spin" /> : <FastForward />}Play to the end</Button>}</>}</span>
+          <span className="ml-auto flex gap-2 max-md:ml-0 max-md:flex-wrap">{!m.finished && <><Button variant="secondary" onClick={() => open('tactics')}><Shield />Tactics</Button><Button variant="secondary" onClick={() => open('subs')}><Repeat2 />Substitutions <span className="text-muted-foreground">{me.subsUsed}/5</span></Button>{!both && <Button variant="ghost" disabled={finish.isPending} onClick={() => finish.mutate()}>{finish.isPending ? <Loader2 className="animate-spin" /> : <FastForward />}Play to the end</Button>}</>}</span>
         </div>
       </section>
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(360px,1fr)]">
-        <div className="flex min-w-0 flex-col gap-3">
-          <section className="border border-line bg-card"><LivePitch m={m} f={f} />
+        <div className="flex min-w-0 flex-col gap-3 max-md:contents">
+          <section className="border border-line bg-card max-md:order-1"><LivePitch m={m} f={f} />
             <p aria-live="polite" className="flex min-h-11 items-center gap-3 border-t border-line px-3 py-2 text-[15px]">{last ? <><span className="num text-lg text-muted-foreground">{minute(last.second, last.period)}'</span>{last.text}</> : <span className="text-muted-foreground">The teams are ready.</span>}</p></section>
-          <Panel title="Momentum" action={<span className="flex gap-4 text-xs text-muted-foreground"><span className="flex items-center gap-1.5"><i className="size-2.5 bg-home" />{f.home}</span><span className="flex items-center gap-1.5"><i className="size-2.5 bg-away" />{f.away}</span></span>}><Momentum values={m.momentum} home={f.home} away={f.away} /></Panel>
-          <Panel title="Your players" flush><SideTable s={me} /></Panel>
+          <Panel className="max-md:order-3" title="Momentum" action={<span className="flex gap-4 text-xs text-muted-foreground"><span className="flex items-center gap-1.5"><i className="size-2.5 bg-home" />{f.home}</span><span className="flex items-center gap-1.5"><i className="size-2.5 bg-away" />{f.away}</span></span>}><Momentum values={m.momentum} home={f.home} away={f.away} /></Panel>
+          <Panel className="max-md:order-4" title="Your players" flush><SideTable s={me} /></Panel>
         </div>
-        <Panel flush title={<Segmented label="Details" value={tab} onChange={setTab} options={['Commentary', 'Statistics', 'Shots', 'Opponent'].map(v => ({ value: v, label: v }))} />}>
-          <div className="max-h-[calc(100dvh-150px)] min-h-96 overflow-y-auto">
+        <Panel className="max-md:order-2" flush title={<Segmented label="Details" value={tab} onChange={setTab} options={['Commentary', 'Statistics', 'Shots', 'Opponent'].map(v => ({ value: v, label: v }))} />}>
+          <div className="max-h-[calc(100dvh-150px)] min-h-96 overflow-y-auto max-md:max-h-[55dvh] max-md:min-h-52">
             {tab === 'Commentary' && (m.commentary.length ? <Commentary lines={m.commentary} names={names} level={MODES[mode].level} /> : <p className="p-4 text-muted-foreground">Commentary starts with kick-off. Every line describes something that happened in the simulation.</p>)}
             {tab === 'Statistics' && <div className="p-3"><Stats m={m} /></div>}
             {tab === 'Shots' && <div className="p-3"><ShotMap shots={m.shots} name={nameOf} /></div>}
@@ -130,7 +132,7 @@ function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
 function Scorers({ m, name }: { m: LiveT; name: (id: number) => string }) {
   const goals = m.shots.filter(s => s.outcome === 'GOAL')
   if (!goals.length) return null
-  return <div className="grid grid-cols-2 gap-[9.5rem] px-5 pb-2 text-sm text-muted-foreground">{[0, 1].map(s => <p key={s} className={s === 0 ? 'text-right' : ''}>{goals.filter(g => g.side === s).map(g => `${surname(name(g.player))} ${g.minute}'`).join(', ')}</p>)}</div>
+  return <div className="grid grid-cols-2 gap-[9.5rem] px-5 max-md:gap-16 max-md:px-3 pb-2 text-sm text-muted-foreground">{[0, 1].map(s => <p key={s} className={s === 0 ? 'text-right' : ''}>{goals.filter(g => g.side === s).map(g => `${surname(name(g.player))} ${g.minute}'`).join(', ')}</p>)}</div>
 }
 
 /** The engine gives every position in that team's own attacking direction; the home team is drawn attacking right. */
@@ -160,7 +162,7 @@ function SubDialog({ id, side, update }: { id: number; side: LiveSide; update: (
   const Row = ({ p, extra, sel, pick }: { p: { id: number; name: string; condition: number }; extra: string; sel: boolean; pick: () => void }) => <li><button type="button" aria-pressed={sel} onClick={pick} className={cn('flex w-full items-center gap-2.5 border-b border-line/60 px-2 py-1 text-left text-sm hover:bg-accent/60', sel && 'bg-primary/15')}><Face id={p.id} name={p.name} size={26} /><span className="font-medium">{p.name}</span><span className="num text-[15px] text-muted-foreground">{extra}</span><span className="ml-auto"><Condition value={p.condition} /></span></button></li>
   return <><DialogHeader><DialogTitle className="text-2xl">Substitutions</DialogTitle><DialogDescription>{5 - side.subsUsed} of 5 left. The match is paused.</DialogDescription></DialogHeader>
     <div className="grid gap-5 sm:grid-cols-2"><section><h3 className="mb-1 text-lg font-semibold">Coming off</h3><ul>{side.players.map(p => <Row key={p.id} p={p} extra={`${p.role}, ${p.rating.toFixed(1)}`} sel={off === p.id} pick={() => setOff(p.id)} />)}</ul></section><section><h3 className="mb-1 text-lg font-semibold">Coming on</h3>{side.bench.length ? <ul>{side.bench.map(p => <Row key={p.id} p={p} extra={p.position} sel={on === p.id} pick={() => setOn(p.id)} />)}</ul> : <p className="text-muted-foreground">Nobody is left on the bench.</p>}</section></div>
-    <Button disabled={off === null || on === null || go.isPending} onClick={() => go.mutate()}><Repeat2 />Make substitution</Button></>
+    <Button className="max-md:sticky max-md:bottom-0 max-md:z-10 max-md:h-12 max-md:disabled:opacity-100 max-md:disabled:bg-secondary max-md:disabled:text-muted-foreground" disabled={off === null || on === null || go.isPending} onClick={() => go.mutate()}><Repeat2 />Make substitution</Button></>
 }
 
 function TacticDialog({ id, side, color, done }: { id: number; side: LiveSide; color: string; done: (v: LiveT) => void }) {
@@ -173,7 +175,7 @@ function TacticDialog({ id, side, color, done }: { id: number; side: LiveSide; c
     <div className="grid gap-4 lg:grid-cols-[1.05fr_1fr]">
       <TacticBoard maxFromTop={250} slots={t.slots} tokens={t.slots.map((_, i) => { const p = bySlot.get(i); return p ? { name: surname(p.name), shirt: p.shirt, photo: photos?.[p.id] } : null })} codes={t.slots.map(s => meta?.roles.find(r => r.id === s.role)?.code ?? '')} shape={null} selected={slot} color={color} onSelect={i => { setSlot(i); setTab('Player') }} onMove={(i, x, y) => setT(v => ({ ...v, formation: 'Custom', slots: v.slots.map((s, k) => (k === i ? { ...s, x, y } : s)) }))} />
       <div className="flex flex-col gap-3"><div className="flex flex-wrap items-center justify-between gap-2"><Segmented label="Edit" value={tab} onChange={setTab} options={['Team instructions', 'Player'].map(v => ({ value: v, label: v }))} /><select aria-label="Formation" className={cn(selectClass, 'w-32')} value={meta?.formations.some(x => x.name === t.formation) ? t.formation : ''} onChange={e => { const x = meta!.formations.find(k => k.name === e.target.value)!; setT(v => ({ ...v, formation: x.name, slots: x.slots })) }}><option value="" disabled>Custom</option>{meta?.formations.map(x => <option key={x.name}>{x.name}</option>)}</select></div>
-        <div className="max-h-[62dvh] overflow-y-auto pr-2">{tab === 'Player' ? slot === null ? <p className="text-muted-foreground">Select a player on the pitch.</p> : <><p className="num mb-2 text-xl font-bold">{bySlot.get(slot)?.name ?? 'Empty place'}</p><SlotEditor slot={t.slots[slot]} position={preview.data?.slotPositions[slot] ?? ''} onChange={s => setT(v => ({ ...v, slots: v.slots.map((x, k) => (k === slot ? s : x)) }))} /></> : <Instructions value={t.instructions} onChange={instructions => setT(v => ({ ...v, instructions }))} />}</div>
-        <Button disabled={go.isPending} onClick={() => go.mutate()}>Apply changes</Button></div>
+        <div className="max-h-[62dvh] overflow-y-auto pr-2 max-md:max-h-none max-md:pr-0">{tab === 'Player' ? slot === null ? <p className="text-muted-foreground">Select a player on the pitch.</p> : <><p className="num mb-2 text-xl font-bold">{bySlot.get(slot)?.name ?? 'Empty place'}</p><SlotEditor slot={t.slots[slot]} position={preview.data?.slotPositions[slot] ?? ''} onChange={s => setT(v => ({ ...v, slots: v.slots.map((x, k) => (k === slot ? s : x)) }))} /></> : <Instructions value={t.instructions} onChange={instructions => setT(v => ({ ...v, instructions }))} />}</div>
+        <Button className="max-md:sticky max-md:bottom-0 max-md:z-10 max-md:h-12" disabled={go.isPending} onClick={() => go.mutate()}>Apply changes</Button></div>
     </div></>
 }

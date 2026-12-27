@@ -2,7 +2,7 @@ export type Id = number
 
 export interface ClubLite { id: Id; name: string; code: string; primaryColor: string; secondaryColor: string }
 export interface ClubChoice extends ClubLite { country: string; stadium: string | null; capacity: number | null; founded: number | null; reputation: number; leagueId: number; league: string; tier: number; players: number; generated: number; leagueRank: number }
-export interface CareerCard { id: Id; name: string; places: number; managerName: string; today: string; seasonYear: number; playedAt: string; club: string; code: string; primaryColor: string; secondaryColor: string }
+export interface CareerCard { id: Id; name: string; /** False in a career somebody else began. */ host?: boolean; places: number; managerName: string; today: string; seasonYear: number; playedAt: string; club: string; code: string; primaryColor: string; secondaryColor: string }
 export interface Fixture {
   id: Id; seasonId: Id; stage: string; round: number; tie: number; ties: number | null; leg: number; matchDate: string; matchTime: string; status: string; neutral: boolean; competition: string; competitionType: string; competitionId: number
   homeId: Id; home: string; homeCode: string; homePrimary: string; homeSecondary: string; stadium: string | null; awayId: Id; away: string; awayCode: string; awayPrimary: string; awaySecondary: string

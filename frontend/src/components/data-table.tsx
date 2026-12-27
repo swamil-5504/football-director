@@ -27,6 +27,8 @@ export function DataTable<T>({ rows, cols, rowKey, sort, rowClass, stripe, capti
   }, [cols])
   const data = useMemo(() => rows.map(r => ({ r })), [rows])
   const table = useTable({ features, columns, data, initialState: { sorting: sort ? [sort] : [] }, getRowId: x => String(rowKey(x.r)) })
+  // On a phone the name stays in sight while the numbers are pushed aside.
+  const held = cols.find(c => ['name', 'player', 'club'].includes(c.id))?.id, hold = (id: string) => id === held && 'max-md:sticky max-md:left-0 max-md:z-[1] max-md:shadow-[1px_0_0_var(--line)]'
   const meta = useMemo(() => Object.fromEntries(cols.map(c => [c.id, c])), [cols])
   return (
     <div className="overflow-x-auto">
@@ -35,14 +37,14 @@ export function DataTable<T>({ rows, cols, rowKey, sort, rowClass, stripe, capti
         <thead className="sticky top-0 z-10 bg-raise">
           {table.getHeaderGroups().map(g => <tr key={g.id}>{g.headers.map(h => {
             const c = meta[h.column.id], s = h.column.getIsSorted()
-            return <th key={h.id} scope="col" aria-sort={s ? (s === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('whitespace-nowrap border-b border-line px-2 py-0 text-left text-xs font-medium text-muted-foreground', c.align === 'right' && 'text-right', c.align === 'center' && 'text-center')}>
+            return <th key={h.id} scope="col" aria-sort={s ? (s === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('whitespace-nowrap border-b border-line px-2 py-0 text-left text-xs font-medium text-muted-foreground', c.align === 'right' && 'text-right', c.align === 'center' && 'text-center', hold(c.id), c.id === held && 'max-md:bg-raise')}>
               <button type="button" title={c.title ?? c.head} aria-label={'Sort by ' + (c.title ?? c.head)} onClick={h.column.getToggleSortingHandler()} className={cn('inline-flex min-h-8 items-center gap-0.5 hover:text-foreground', s && 'text-foreground')}>{c.head}{s === 'asc' ? <ArrowUp className="size-3" /> : s === 'desc' ? <ArrowDown className="size-3" /> : null}</button>
             </th>
           })}</tr>)}
         </thead>
         <tbody>
           {table.getRowModel().rows.map(row => <tr key={row.id} className={cn('border-b border-line/70 hover:bg-accent/50', rowClass?.(row.original.r))}>
-            {row.getAllCells().map((cell, i) => { const c = meta[cell.column.id]; return <td key={cell.id} className={cn('h-[34px] whitespace-nowrap px-2', c.align === 'right' && 'text-right', c.align === 'center' && 'text-center', c.className)} style={i === 0 && stripe ? { boxShadow: `inset 3px 0 0 ${stripe(row.original.r) ?? 'transparent'}` } : undefined}><table.FlexRender cell={cell} /></td> })}
+            {row.getAllCells().map((cell, i) => { const c = meta[cell.column.id]; return <td key={cell.id} className={cn('h-[34px] whitespace-nowrap px-2', c.align === 'right' && 'text-right', c.align === 'center' && 'text-center', c.className, hold(c.id), c.id === held && 'max-md:bg-card')} style={i === 0 && stripe ? { boxShadow: `inset 3px 0 0 ${stripe(row.original.r) ?? 'transparent'}` } : undefined}><table.FlexRender cell={cell} /></td> })}
           </tr>)}
         </tbody>
       </table>

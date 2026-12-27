@@ -1,6 +1,6 @@
 # Football Director
 
-A football management simulator that runs entirely on your Windows PC. Real clubs, real squads, and a match engine that plays every pass, so tactics decide matches through what players do on the pitch.
+A football management simulator that runs entirely on your Windows PC, with apps for Android and iOS. Real clubs, real squads, and a match engine that plays every pass, so tactics decide matches through what players do on the pitch.
 
 ## Start
 
@@ -13,6 +13,8 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
 Then open http://localhost:5173. The first start imports the football database. About 2,500 pictures are downloaded in the background, slowly, because Wikimedia limits the speed; you can play meanwhile, and an interrupted download continues at the next start. Close with Ctrl+C. Your careers stay in the database.
+
+**On a phone:** the same game runs as an Android and an iOS app. Start `friends.ps1` instead and follow [Android and iOS](docs/mobile.md).
 
 Starting the parts by hand, each in its own terminal:
 
@@ -51,4 +53,4 @@ cd backend
 | `data` | Imported football data, corrections and the import tools |
 | `docs` | How it works |
 
-Documentation: [architecture](docs/architecture.md), [match engine](docs/match-engine.md), [tactics](docs/tactics.md), [database](docs/database.md), [API](docs/api.md), [data and licences](docs/data.md), [progress and known limits](docs/progress.md).
+Documentation: [architecture](docs/architecture.md), [match engine](docs/match-engine.md), [tactics](docs/tactics.md), [database](docs/database.md), [API](docs/api.md), [Android and iOS](docs/mobile.md), [data and licences](docs/data.md), [progress and known limits](docs/progress.md).

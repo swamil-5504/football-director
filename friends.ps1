@@ -19,4 +19,7 @@ $jar = Get-ChildItem "$out\app-*.jar" | Where-Object Name -notlike '*plain*' | S
 $env:WEB_DIR = Join-Path $PSScriptRoot 'frontend\dist'
 Write-Host 'If Windows asks, allow access on private networks only. Never do this on a public Wi-Fi.' -ForegroundColor Yellow
 Write-Host 'You play at http://localhost:8080. The Friends page shows the address and code for the others.' -ForegroundColor Green
+# The network with a way to the internet is the one phones are in; other adapters have addresses too.
+$home4 = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } | ForEach-Object { $_.IPv4Address.IPAddress } | Select-Object -First 1
+if ($home4) { Write-Host "Phones on the same Wi-Fi: type $home4 in the app, or open http://${home4}:8080 in the phone's browser." -ForegroundColor Green }
 java -jar $jar.FullName --server.address=0.0.0.0

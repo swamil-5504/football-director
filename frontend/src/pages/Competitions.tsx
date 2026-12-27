@@ -15,6 +15,7 @@ import { selectClass } from '@/features/tactics/SlotEditor'
 import { decide, useApi, worldChanged } from '@/lib/api'
 import { date, shortDate, signed, stageName, words } from '@/lib/format'
 import { nightOf, useNight } from '@/lib/night'
+import { usePhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
 import type { CompetitionRow, Fixture, HistoryRow, Leader, LeagueTable, Race, SeasonInfo, TableRow } from '@/types/api'
 
@@ -68,15 +69,16 @@ const C = {
 }
 const COLS: Record<string, Col<TableRow>[]> = {
   Full: [C.pos, C.club, C.p, C.w, C.d, C.l, C.gf, C.ga, C.gd, C.pts, C.form], Form: [C.pos, C.club, C.p, C.w, C.d, C.l, C.gf, C.ga, C.gd, C.pts, C.form, C.winS, C.unb, C.los, C.winP],
+  Phone: [C.pos, C.club, C.p, C.gd, C.pts, C.form],
   Goals: [C.pos, C.club, C.p, C.gf, C.ga, C.gd, C.gpm, C.cpm], 'Clean sheets': [C.pos, C.club, C.p, C.cs, C.csr, C.ga, C.cpm],
 }
 
 function Table({ season, current }: { season: number; current: boolean }) {
-  const c = useClub(), [view, setView] = useState<string>('Full'), [last, setLast] = useState(5), [ruling, setRuling] = useState(false)
+  const c = useClub(), [view, setView] = useState<string>('Full'), [last, setLast] = useState(5), [ruling, setRuling] = useState(false), phone = usePhone()
   const path = view === 'Home' ? '/table/home' : view === 'Away' ? '/table/away' : view === 'Form' ? `/table/form?last=${last}` : '/table'
   return <Panel flush title={<span className="flex flex-wrap items-center gap-2"><Segmented label="Table" value={view} onChange={setView} options={VIEWS.map(v => ({ value: v, label: v }))} />{view === 'Form' && <Segmented label="Matches" value={last} onChange={setLast} options={[{ value: 5, label: 'Last 5' }, { value: 10, label: 'Last 10' }]} />}</span>} action={current && <Button size="sm" variant="ghost" onClick={() => setRuling(true)}><Gavel />Points rulings</Button>}>
     <Load q={useApi<LeagueTable>(`/seasons/${season}${path}`)}>{t => <>
-      <DataTable key={view + last} rows={t.rows} cols={COLS[view] ?? COLS.Full} rowKey={r => r.clubId} sort={view === 'Goals' ? { id: 'gf', desc: true } : view === 'Clean sheets' ? { id: 'cs', desc: true } : { id: 'pos', desc: false }} rowClass={r => (r.clubId === c.clubId ? 'bg-primary/10' : undefined)} stripe={['Full', 'Goals', 'Clean sheets'].includes(view) ? r => (t.reserveSides?.includes(r.clubId) && r.zone?.startsWith('PROMOTION') ? undefined : zoneColor(r.zone)) : undefined} caption={`${view} table`} />
+      <DataTable key={view + last} rows={t.rows} cols={(phone && view === 'Full' ? undefined : COLS[view]) ?? (phone ? COLS.Phone : COLS.Full)} rowKey={r => r.clubId} sort={view === 'Goals' ? { id: 'gf', desc: true } : view === 'Clean sheets' ? { id: 'cs', desc: true } : { id: 'pos', desc: false }} rowClass={r => (r.clubId === c.clubId ? 'bg-primary/10' : undefined)} stripe={['Full', 'Goals', 'Clean sheets'].includes(view) ? r => (t.reserveSides?.includes(r.clubId) && r.zone?.startsWith('PROMOTION') ? undefined : zoneColor(r.zone)) : undefined} caption={`${view} table`} />
       <div className="flex flex-col gap-2 px-3 py-3">{view === 'Full' && <ZoneKey zones={t.zones} />}<p className="text-xs text-muted-foreground">{t.pointsRule[0]} points for a win, {t.pointsRule[1]} for a draw. Level clubs are separated by {t.tieBreakers.filter(x => x !== 'POINTS').map(x => words(x).toLowerCase()).join(', then ')}.{!!t.reserveSides?.length && ` ${new Intl.ListFormat('en').format(t.rows.filter(x => t.reserveSides!.includes(x.clubId)).map(x => x.club))} ${t.reserveSides.length > 1 ? 'are reserve sides' : 'is a reserve side'} and cannot be promoted. The place goes to the next club.`}</p>
         {t.adjustments.length > 0 && <div><h3 className="mt-1 text-lg font-semibold">Official points rulings</h3><ul className="text-sm">{t.adjustments.map(a => <li key={a.id} className="border-t border-line/60 py-1.5"><b>{a.club} {signed(a.points)}</b> <span className={a.status === 'ACTIVE' ? 'text-bad' : 'text-muted-foreground'}>({words(a.status).toLowerCase()})</span>. {a.reason}. <span className="text-muted-foreground">{a.authority}, {date(a.decided)}</span></li>)}</ul></div>}</div>
       <Dialog open={ruling} onOpenChange={setRuling}><DialogContent className="sm:max-w-[620px]"><Rulings season={season} t={t} /></DialogContent></Dialog></>}</Load>
