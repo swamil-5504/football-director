@@ -27,6 +27,9 @@ public class MediaController {
         Map<Object, String> players = new HashMap<>(), badges = new HashMap<>(), stadiums = new HashMap<>();
         for (var r : sql.rows("select m.kind, m.file, coalesce(p.id, c.id) id from media m left join player p on m.kind = 'PLAYER' and p.external_id = m.owner left join club c on m.kind <> 'PLAYER' and c.external_id = m.owner"))
             if (r.get("id") != null && Files.exists(Files.dir.resolve((String) r.get("file")))) (r.get("kind").equals("PLAYER") ? players : r.get("kind").equals("BADGE") ? badges : stadiums).put(r.get("id"), "/media/" + r.get("file"));
+        Map<Long, String> clubs = new HashMap<>();
+        for (var r : sql.rows("select id, name from club")) clubs.put((Long) r.get("id"), (String) r.get("name"));
+        badges.putAll(Logos.find(Files.dir, clubs));
         return Map.of("players", players, "badges", badges, "stadiums", stadiums);
     }
 
