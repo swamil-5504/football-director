@@ -26,11 +26,15 @@ export function Competitions() {
   }}</Load>
 }
 
-/** Countries first, then their competitions. */
+const EUROPEAN = ['UCL', 'UEL', 'UECL']
+
+/** The user's own competitions and the European cups are always one click away; every other league is in one list. */
 function Chooser({ list, k }: { list: CompetitionRow[]; k: CompetitionRow }) {
-  const c = useClub(), nav = useNavigate(), go = (id: number) => void nav(`/career/${c.id}/competitions/${id}`), countries = [...new Set(list.map(x => x.country))]
-  return <><Segmented label="Country" value={k.country} onChange={v => go(list.find(x => x.country === v)!.id)} options={countries.map(v => ({ value: v, label: v }))} />
-    <Segmented label="Competition" value={k.id} onChange={go} options={list.filter(x => x.country === k.country).map(x => ({ value: x.id, label: x.name }))} /></>
+  const c = useClub(), nav = useNavigate(), go = (id: number) => void nav(`/career/${c.id}/competitions/${id}`)
+  const mine = list.filter(x => x.mine && x.type !== 'EUROPE'), europe = EUROPEAN.flatMap(code => list.filter(x => x.code === code)), near = [...mine, ...europe], rest = list.filter(x => !near.includes(x)), countries = [...new Set(rest.map(x => x.country))]
+  return <><Segmented label="Competition" value={k.id} onChange={go} options={near.map(x => ({ value: x.id, label: x.mine && x.type === 'EUROPE' ? <span className="flex items-center gap-1.5">{x.name}<span className="size-1.5 rounded-full bg-current" title="You play in it" /></span> : x.name }))} />
+    <select aria-label="Other competitions" className={cn(selectClass, 'w-56', rest.includes(k) ? 'border-primary text-foreground' : 'text-muted-foreground')} value={rest.includes(k) ? k.id : ''} onChange={e => go(Number(e.target.value))}>
+      <option value="" disabled>Other leagues and cups</option>{countries.map(v => <optgroup key={v} label={v}>{rest.filter(x => x.country === v).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)}</select></>
 }
 
 function Competition({ k }: { k: CompetitionRow }) {

@@ -40,6 +40,9 @@ public class Career {
     @Transient public Long clubId = NOBODY;
     @Transient public String managerName, managerNationality, style;
 
+    /** Nobody is looking yet. */
+    @PostLoad void loaded() { if (today == null) today = world; }
+
     public void sit(Seat s) {
         seat = s == null ? null : (Long) s.id;
         clubId = s == null ? NOBODY : (Long) s.clubId;
