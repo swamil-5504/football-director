@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
@@ -8,7 +8,9 @@ import { useClub } from '@/components/fixture'
 import { Face, levelColor, PlayerLink, Pos } from '@/components/football'
 import { Empty, Load, Panel, Segmented } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
+import { useFriends } from '@/features/friends'
 import { FindPlayers } from '@/features/market/FindPlayers'
+import { FriendsMarket } from '@/features/market/FriendsMarket'
 import { Money, Talks, Target } from '@/features/market/forms'
 import { TransferList } from '@/features/market/TransferList'
 import { call, post, queryClient, useApi, worldChanged } from '@/lib/api'
@@ -16,29 +18,31 @@ import { date, money, pct, shortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Deal, Market, MarketPerson, Registration, Squad } from '@/types/api'
 
-const TABS = ['Deals', 'Transfer list', 'Find players', 'Registration', 'Rumours']
+const TABS = ['Deals', 'Friends', 'Transfer list', 'Find players', 'Registration', 'Rumours']
 const STAGE: Record<string, string> = { OFFER: 'Offer made', COUNTERED: 'Club wants more', NEGOTIATION: 'Contract talks', AGREEMENT: 'Agreed, being completed', COMPLETED: 'Completed', COLLAPSED: 'Collapsed' }
 const closed = (d: Deal) => d.stage === 'COMPLETED' || d.stage === 'COLLAPSED'
 
 export default function Transfers() {
-  const c = useClub(), [params, setParams] = useSearchParams(), tab = TABS.find(t => t === params.get('tab')) ?? 'Deals'
+  const c = useClub(), [params, setParams] = useSearchParams(), shared = c.places > 1, tabs = TABS.filter(t => shared || t !== 'Friends'), tab = tabs.find(t => t === params.get('tab')) ?? 'Deals'
+  // Friends make and answer offers on their own computers.
+  useEffect(() => { if (!shared) return; const id = setInterval(() => void queryClient.invalidateQueries({ queryKey: [`/careers/${c.id}/market`], exact: true }), 5000); return () => clearInterval(id) }, [shared, c.id])
   const setTab = (t: string) => setParams(p => { p.set('tab', t); return p }, { replace: true })
   return <Load q={useApi<Market>(`/careers/${c.id}/market`)}>{m => <div className="flex flex-col gap-3">
-    <div className="flex flex-wrap items-end gap-x-8 gap-y-2"><h1 className="mr-2 text-3xl font-bold">Transfers</h1><Segmented label="View" value={tab} onChange={setTab} options={TABS.map(v => ({ value: v, label: v }))} />
+    <div className="flex flex-wrap items-end gap-x-8 gap-y-2"><h1 className="mr-2 text-3xl font-bold">Transfers</h1><Segmented label="View" value={tab} onChange={setTab} options={tabs.map(v => ({ value: v, label: v }))} />
       <dl className="ml-auto flex flex-wrap gap-x-7 [&_dd]:text-xl [&_dd]:font-bold [&_dt]:text-xs [&_dt]:text-muted-foreground"><div><dt>Transfer window</dt><dd className={cn('num', m.windowOpen ? 'text-good' : 'text-muted-foreground')}>{m.windowOpen ? `Open, ${m.windowDays} ${m.windowDays === 1 ? 'day' : 'days'} left` : 'Closed'}</dd></div><div><dt>Transfer budget</dt><dd className="num">{money(m.transferBudget)}</dd></div>
         <div><dt>Weekly wages</dt><dd className={cn('num', m.wages > m.wageBudget && 'text-bad')}>{money(m.wages)} of {money(m.wageBudget)}</dd></div></dl></div>
-    {tab === 'Deals' && <Deals m={m} seeAll={() => setTab('Transfer list')} />}{tab === 'Transfer list' && <TransferList m={m} />}{tab === 'Find players' && <FindPlayers m={m} />}{tab === 'Registration' && <Register />}
+    {tab === 'Deals' && <Deals m={m} seeAll={() => setTab('Transfer list')} />}{tab === 'Friends' && <FriendsMarket m={m} />}{tab === 'Transfer list' && <TransferList m={m} />}{tab === 'Find players' && <FindPlayers m={m} />}{tab === 'Registration' && <Register />}
     {tab === 'Rumours' && <Panel flush>{m.rumours.length ? <ul>{m.rumours.map((r, i) => <li key={i} className="flex gap-3 border-b border-line/60 px-3 py-2.5 last:border-0"><Face id={r.playerId} name={r.title} size={38} /><div className="min-w-0 flex-1"><PlayerLink id={r.playerId} className="font-semibold">{r.title}</PlayerLink><p className="text-sm text-muted-foreground">{r.body}</p></div><span className="shrink-0 text-right text-xs text-muted-foreground">{shortDate(r.day)}<span className="num block text-base text-foreground">{pct(r.certainty)} likely</span></span></li>)}</ul> : <Empty>No rumours yet. The papers start writing when clubs start talking.</Empty>}</Panel>}
   </div>}</Load>
 }
 
 function Deals({ m, seeAll }: { m: Market; seeAll: () => void }) {
-  const c = useClub(), [open, setOpen] = useState<Deal | null>(null), [talk, setTalk] = useState<Deal | null>(null), [ask, setAsk] = useState<{ id: number; fee: number } | null>(null)
+  const c = useClub(), friends = useFriends(c).data?.friends, [open, setOpen] = useState<Deal | null>(null), [talk, setTalk] = useState<Deal | null>(null), [ask, setAsk] = useState<{ id: number; fee: number } | null>(null)
   const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSuccess: async () => { setAsk(null); await worldChanged() }, onError: e => toast.error(e.message) })
   const base = `/careers/${c.id}/market`, reply = (d: Deal, r: string, asking?: number) => act.mutate(() => post(`${base}/deals/${d.id}/reply`, { reply: r, asking }))
   const terms = (d: Deal) => d.loan ? `Loan until ${date(d.loan.until)}, ${pct(d.loan.wageShare)} of the wage${d.loan.fee ? `, ${money(d.loan.fee)} fee` : ''}${d.loan.option ? `, ${d.loan.obligation ? 'must buy' : 'may buy'} for ${money(d.loan.option)}` : ''}` : d.offer ? `${money(d.offer.fee)}${d.offer.instalments ? ` over ${d.offer.instalments + 1} years` : ''}${d.offer.addOn ? `, ${money(d.offer.addOn)} more after ${d.offer.addOnMatches} matches` : ''}${d.offer.sellOn ? `, ${pct(d.offer.sellOn)} of the next sale` : ''}` : d.kind === 'RENEWAL' ? 'New contract' : 'Free transfer'
   const row = (d: Deal, actions: ReactNode) => <li key={d.id} className="flex flex-wrap items-center gap-3 border-b border-line/60 px-3 py-2.5 last:border-0"><Face id={d.player.id} name={d.player.name} size={42} />
-    <div className="min-w-52 flex-1"><p><PlayerLink id={d.player.id} className="font-semibold">{d.player.name}</PlayerLink>{d.other && d.kind !== 'RENEWAL' && <span className="text-sm text-muted-foreground"> {d.buying ? 'from' : 'to'} {d.other}</span>}</p><p className="text-sm">{terms(d)}</p>{d.reason && <p className="text-xs text-muted-foreground">{d.reason}</p>}</div>
+    <div className="min-w-52 flex-1"><p><PlayerLink id={d.player.id} className="font-semibold">{d.player.name}</PlayerLink>{d.other && d.kind !== 'RENEWAL' && <span className="text-sm text-muted-foreground"> {d.buying ? 'from' : 'to'} {d.other}{friends?.filter(f => !f.you && f.club === d.other).map(f => <span key={f.clubId} className="text-primary"> ({f.manager})</span>)}</span>}</p><p className="text-sm">{terms(d)}</p>{d.reason && <p className="text-xs text-muted-foreground">{d.reason}</p>}</div>
     <div className="text-sm"><p className={cn('font-medium', d.stage === 'COMPLETED' ? 'text-good' : d.stage === 'COLLAPSED' ? 'text-muted-foreground' : 'text-warn')}>{!d.buying && d.stage === 'OFFER' ? 'Waiting for your answer' : STAGE[d.stage]}</p>{!closed(d) && d.answerBy && <p className="text-xs text-muted-foreground">{!d.buying && d.stage === 'OFFER' ? 'Answer by' : 'Next step'} {shortDate(d.answerBy)}</p>}{d.stage === 'COUNTERED' && d.asking && <p className="num text-base">{money(d.asking)} asked</p>}</div>
     <div className="flex flex-wrap gap-1.5">{actions}</div></li>
   const live = m.deals.filter(d => !closed(d)), ins = live.filter(d => d.buying), outs = live.filter(d => !d.buying), done = m.deals.filter(closed)
