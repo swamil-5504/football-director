@@ -19,6 +19,9 @@ def nodes():
     for n in re.findall(r'<node [^>]*>', adb('shell', 'cat', '/sdcard/ui.xml')):
         a = dict(re.findall(r'([\w-]+)="([^"]*)"', n))
         x1, y1, x2, y2 = map(int, re.findall(r'-?\d+', a['bounds']))
+        # What lies below the screen is listed too, squashed against its edge.
+        if y2 - y1 < 20 or x2 - x1 < 20:
+            continue
         found.append((a.get('text') or a.get('content-desc') or '', a['class'], (x1 + x2) // 2, (y1 + y2) // 2))
     return found
 
