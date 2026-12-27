@@ -340,7 +340,8 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
                 // Judged by the target the board named during the season.
                 int target = me.get("season_target") == null ? Board.expected(rank.get(c.clubId), mine.clubs, id.ambition()) : ((Number) me.get("season_target")).intValue();
                 boolean longEnough = ((java.sql.Date) me.get("since")).toLocalDate().isBefore(c.today.minusDays(180));
-                double verdict = longEnough ? Board.verdict(mine.position, target, mine.clubs, id.patience()) : .35;
+                // Nobody is satisfied with a relegation, even one they feared.
+                double verdict = longEnough ? Math.max(mine.down ? .6 : 0, Board.verdict(mine.position, target, mine.clubs, id.patience())) : .35;
                 news.add(c, "BOARD", verdict > .52 ? "The board is disappointed with the season" : verdict < .25 ? "The board praises the season" : "The board has reviewed the season", "They expected around " + SeasonService.ordinal(target) + " place. The team finished " + SeasonService.ordinal(mine.position) + "." + (verdict > .52 ? " They expect a better start next season." : ""), null, "board:" + c.today);
                 db.update("update seat set manager_reputation = greatest(45, least(92, coalesce(manager_reputation, 65) + ?)), board_pressure = ? where id = ?", Board.season(mine.position, target, mine.clubs, mine.trophy, mine.up, mine.down), verdict, c.seat);
                 boolean out = longEnough && c.at(c.clubId).filter(s -> !s.away()).isPresent() && Board.disaster(mine.position, target, mine.clubs, mine.down);
