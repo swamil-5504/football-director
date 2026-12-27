@@ -90,10 +90,10 @@ export interface Credit { kind: string; subject: string; author: string; licence
 
 export interface Session { type: string; minutes: number; intensity: number }
 export interface DevPlan { role: string | null; newPosition: string | null; attributes: string[]; mentor: boolean; rest: number }
-export interface TrainingPlayer { id: Id; name: string; age: number; condition: number; readiness: number; workload: number; weeklyLoad: number; risk: 'NORMAL' | 'RAISED' | 'HIGH'; injured: boolean; attendance: number; understanding: number; learning: Record<string, number>; progress: Record<string, number>; plan: DevPlan | null }
+export interface TrainingPlayer { id: Id; name: string; age: number; condition: number; readiness: number; workload: number; weeklyLoad: number; risk: 'NORMAL' | 'RAISED' | 'HIGH'; injured: boolean; attendance: number; understanding: number; learning: Record<string, number>; progress: Record<string, number>; plan: DevPlan | null; rating: number; change: number | null; total: number }
 export interface SessionChoice { id: string; category: string; load: number; tactical: number; technical: number; risk: number; attributes: string[]; areas: string[] }
 export interface TrainingDay { date: string; match: boolean; sessions: Session[]; note: string | null; chosen: boolean; load: number }
-export interface Training { week: TrainingDay[]; players: TrainingPlayer[]; understanding: Record<string, number>; attendance: number; readiness: number; choices: SessionChoice[] }
+export interface Training { week: TrainingDay[]; players: TrainingPlayer[]; understanding: Record<string, number>; attendance: number; readiness: number; choices: SessionChoice[]; report: { done: number; every: number; day: string | null } }
 export interface RoomPlayer { id: Id; name: string; age: number; rank: string; expects: string; expectedShare: number; actualShare: number; mood: string; trust: string; morale: number; assessment: string[]; promisedBy: string | null; promisedShare: number | null; captain: boolean }
 export interface DressingRoom { players: RoomPlayer[]; bonds: { a: Id; nameA: string; b: Id; nameB: string; kind: string }[]; events: { id: Id; day: string; kind: string; playerId: Id; title: string; body: string }[]; cohesion: { value: number; together: number; relations: number; knowledge: number; mood: number; reasons: string[] } }
 

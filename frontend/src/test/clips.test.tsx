@@ -34,19 +34,23 @@ it.each(groups)('%s looks different for every choice and stays in the picture', 
 
 it('has a clip for every match plan change', () => expect(Object.keys(MOVE_SCENES).sort()).toEqual(Object.keys(MOVES).sort()))
 
-it('opens the clips on a change, marks before and now, and lets a clip be chosen', async () => {
+it('previews a setting without a click, marks before and now, and lets a clip be chosen', async () => {
   vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{}'))))
   const start = { mentality: 0, passing: 'MIXED', tempo: 3, width: 3, focus: 'BALANCED', pressing: 3 } as TeamInstructions
   function Page() { const [v, setV] = useState(start); return <><Instructions value={v} onChange={setV} /><output>{v.width}</output></> }
   render(<QueryClientProvider client={new QueryClient()}><Page /></QueryClientProvider>)
-  await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Attacking width' })).getByRole('radio', { name: 'Wide' }))
-  const clips = screen.getByRole('region', { name: 'Attacking width on the pitch' })
+  const clips = screen.getByRole('region', { name: 'Preview on the pitch' }), width = within(screen.getByRole('radiogroup', { name: 'Attacking width' }))
+  expect(within(clips).getByRole('button', { name: /^Even\s*Now/ })).toBeInTheDocument() // the first setting plays from the start
+  await userEvent.hover(width.getByRole('radio', { name: 'Very narrow' }))
+  expect(within(clips).getByRole('button', { name: /^Very narrow\s*Click to use/ })).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('3') // looking changes nothing
+  await userEvent.click(width.getByRole('radio', { name: 'Wide' }))
   expect(within(clips).getByRole('button', { name: /^Normal\s*Before/ })).toBeInTheDocument()
   expect(within(clips).getByRole('button', { name: /^Wide\s*Now/ })).toHaveAttribute('aria-pressed', 'true')
-  await userEvent.click(within(clips).getByRole('button', { name: /^Very wide/ }))
-  expect(screen.getByRole('status')).toHaveTextContent('5')
-  await userEvent.click(screen.getByRole('button', { name: 'Show attacking width on the pitch' }))
-  expect(screen.queryByRole('region', { name: 'Attacking width on the pitch' })).toBeNull()
+  await userEvent.click(within(clips).getByRole('button', { name: /^Normal/ }))
+  expect(screen.getByRole('status')).toHaveTextContent('3')
+  await userEvent.click(screen.getByRole('tab', { name: 'Out of possession' }))
+  expect(within(clips).getAllByRole('button', { name: /^(High press|Mid-block|Low block)/ })).toHaveLength(2)
 })
 
 it('names what stands out and lists what changed', () => {

@@ -75,3 +75,6 @@ export function Range({ low, high }: { low: number; high: number }) {
   return <span className="inline-flex items-center gap-2"><span className="num w-[52px] text-[17px] font-semibold" style={{ color: levelColor(mid) }}>{low === high ? Math.round(low) : `${Math.round(low)}–${Math.round(high)}`}</span>
     <span aria-hidden className="relative h-1.5 w-20 bg-line"><span className="absolute inset-y-0" style={{ left: `${at(low)}%`, width: `max(3px, ${at(high) - at(low)}%)`, background: levelColor(mid) }} /></span></span>
 }
+
+/** The captain's armband, or the vice-captain's. */
+export const Armband = ({ vice }: { vice?: boolean }) => <span role="img" aria-label={vice ? 'Vice-captain' : 'Captain'} title={vice ? 'Vice-captain' : 'Captain'} className={cn('num inline-grid h-[18px] min-w-[18px] shrink-0 place-items-center border px-0.5 text-[13px] font-bold leading-none', vice ? 'border-warn text-warn' : 'border-warn bg-warn text-background')}>{vice ? 'VC' : 'C'}</span>

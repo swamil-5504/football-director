@@ -24,6 +24,7 @@ export function Training() {
   return <Load q={useApi<T>(path)}>{t => <div className="flex flex-col gap-3">
     <div className="flex flex-wrap items-end justify-between gap-4"><h1 className="text-3xl font-bold">Training</h1><dl className="flex gap-8 text-sm [&_dt]:text-xs [&_dt]:text-muted-foreground"><div><dt>Match readiness</dt><dd className="num text-2xl font-bold">{pct(t.readiness)}</dd></div><div><dt>Attendance, last seven days</dt><dd className="num text-2xl font-bold">{pct(t.attendance)}</dd></div></dl></div>
     <Week t={t} open={setDay} />
+    <Report t={t} />
     <div className="grid items-start gap-3 xl:grid-cols-[1fr_330px]"><Panel title="Players" flush><Players t={t} open={setWho} /></Panel>
       <Panel title="Understanding of your tactic"><ul className="flex flex-col gap-2.5">{Object.entries(t.understanding).sort((a, b) => a[1] - b[1]).map(([k, v]) => <li key={k}><div className="flex justify-between text-sm"><span>{words(k)}</span><b className="num text-base">{pct(v)}</b></div><div className="mt-0.5 h-1.5 bg-input/60"><div className="h-full bg-good" style={{ width: pct(v) }} /></div></li>)}</ul><p className="mt-3 text-xs text-muted-foreground">Weakest first. Tactical and team sessions raise these areas. Players who know the plan react faster and hold their shape better in matches.</p></Panel></div>
     <Dialog open={day !== null} onOpenChange={o => !o && setDay(null)}><DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[760px]">{day && <DayEditor day={day} t={t} path={path} close={() => setDay(null)} />}</DialogContent></Dialog>
@@ -40,9 +41,22 @@ function Week({ t, open }: { t: T; open: (d: TrainingDay) => void }) {
       {!d.match && <span className="mt-auto pt-1"><span className="text-xs text-muted-foreground">Load</span><span className="mt-0.5 block h-1 bg-input/60"><span className="block h-full bg-warn" style={{ width: `${(100 * d.load) / top}%` }} /></span></span>}</button></li> })}</ol></div></Panel>
 }
 
+const Change = ({ v }: { v: number }) => { const n = Math.abs(v) < 0.005 ? 0 : v; return <span className={cn('num text-[16px] font-semibold', n > 0 ? 'text-good' : n < 0 ? 'text-bad' : 'text-muted-foreground')}>{n > 0 ? '▲ +' : n < 0 ? '▼ −' : ''}{Math.abs(n).toFixed(2)}</span> }
+
+/** Who got better and worse in the last round of sessions. */
+function Report({ t }: { t: T }) {
+  const { done, every, day } = t.report, moved = t.players.flatMap(p => (p.change === null || Math.abs(p.change) < 0.005 ? [] : [{ ...p, change: p.change }])).sort((a, b) => b.change - a.change)
+  const list = (title: string, ps: typeof moved, none: string) => <section><h3 className="mb-1 text-[17px] font-semibold">{title}</h3>{ps.length ? <ul>{ps.map(p => <li key={p.id} className="flex items-center gap-2.5 border-b border-line/60 py-1 text-sm"><Face id={p.id} name={p.name} size={26} /><PlayerLink id={p.id} className="min-w-0 flex-1 truncate font-medium">{p.name}</PlayerLink><span className="num text-[16px] text-muted-foreground">{p.rating.toFixed(1)}</span><span className="w-20 text-right"><Change v={p.change} /></span></li>)}</ul> : <p className="text-sm text-muted-foreground">{none}</p>}</section>
+  return <Panel title="Training report" action={<span className="flex items-center gap-2 text-xs text-muted-foreground">Next report: {done} of {every} sessions<span className="block h-1.5 w-28 bg-input/60"><span className="block h-full bg-primary" style={{ width: `${(100 * done) / every}%` }} /></span></span>}>
+    {day ? <div className="grid gap-x-8 gap-y-3 md:grid-cols-2">{list('Improved most', moved.filter(p => p.change > 0).slice(0, 5), 'Nobody improved this time.')}{list('Dropped most', moved.filter(p => p.change < 0).reverse().slice(0, 5), 'Nobody got worse.')}</div>
+      : <p className="text-sm text-muted-foreground">After every {every} sessions, about two weeks, you see here whose rating went up or down. The first report comes after {every - done} more.</p>}
+    {day && <p className="mt-2 text-xs text-muted-foreground">Changes over the round of {every} sessions that ended on {new Date(day + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}, matches included. The table below has every player.</p>}</Panel>
+}
+
 function Players({ t, open }: { t: T; open: (p: TrainingPlayer) => void }) {
   const cols = useMemo((): Col<TrainingPlayer>[] => [
     { id: 'name', head: 'Player', value: p => p.name, ascending: true, cell: p => <span className="flex items-center gap-2.5"><Face id={p.id} name={p.name} size={26} /><PlayerLink id={p.id} className="font-medium">{p.name}</PlayerLink>{p.injured && <span className="text-xs text-bad">injured</span>}</span> },
+    { id: 'rating', head: 'Rating', title: 'Ability, with the progress towards the next point', value: p => p.rating, align: 'right', cell: p => <b className="num text-[16px]">{p.rating.toFixed(1)}</b> }, { id: 'total', head: 'Since start', title: 'Rating change since the player began training with you', value: p => p.total, align: 'right', cell: p => <Change v={p.total} /> }, { id: 'change', head: 'Last report', title: 'Rating change in the last training report', value: p => p.change, align: 'right', cell: p => (p.change === null ? <span className="text-muted-foreground">-</span> : <Change v={p.change} />) },
     { id: 'age', head: 'Age', value: p => p.age, align: 'right', ascending: true }, { id: 'condition', head: 'Condition', value: p => p.condition, cell: p => <Condition value={p.condition} /> },
     { id: 'ready', head: 'Readiness', title: 'Readiness to play', value: p => p.readiness, align: 'right', cell: p => pct(p.readiness) }, { id: 'load', head: 'Load, 7 days', title: 'Physical load, where 1 is a full match', value: p => p.weeklyLoad, align: 'right', cell: p => p.weeklyLoad.toFixed(1) },
     { id: 'risk', head: 'Injury risk', value: p => ['NORMAL', 'RAISED', 'HIGH'].indexOf(p.risk), cell: p => <span className={RISK[p.risk][1]}>{RISK[p.risk][0]}</span> }, { id: 'und', head: 'Knows tactic', value: p => p.understanding, align: 'right', cell: p => pct(p.understanding) },

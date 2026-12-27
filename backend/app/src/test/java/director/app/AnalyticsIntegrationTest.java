@@ -53,6 +53,12 @@ class AnalyticsIntegrationTest {
         assertThrows(ApiException.class, () -> hub.team(career, career.clubId, 2031));
     }
 
+    @Test void theCompetitionListOpensAndMarksTheUsersOwn() {
+        var list = app.getBean(director.app.web.CompetitionController.class).list(career.id);
+        assertEquals(1, list.stream().filter(k -> "LEAGUE".equals(k.get("type")) && Boolean.TRUE.equals(k.get("mine"))).count());
+        assertTrue(list.stream().anyMatch(k -> Boolean.FALSE.equals(k.get("mine"))));
+    }
+
     @Test void playerSearchComparesLikeWithLike() {
         var forwards = hub.players(career, filter(Group.FORWARD, null, null, null, "xg"));
         assertTrue(forwards.size() > 10 && forwards.stream().allMatch(r -> r.profile().group() == Group.FORWARD));

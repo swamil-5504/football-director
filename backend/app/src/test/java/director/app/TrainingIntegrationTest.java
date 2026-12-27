@@ -114,4 +114,22 @@ class TrainingIntegrationTest {
         assertTrue(young > 0 && old < 0);
         assertEquals(ability, db.queryForObject("select avg(ability) from career_player where career_id = ?", Double.class, career), .5, "a month changes little");
     }
+
+    @Test @Order(4) void aReportComesAfterEveryTwentySessions() {
+        LocalDate last = training.view(c()).report().day();
+        assertNotNull(last, "a month of training brings reports");
+        Map<Long, Double> start = new HashMap<>();
+        db.query("select player_id, since from training_rating", rs -> { start.put(rs.getLong(1), rs.getDouble(2)); });
+        var v = training.view(c());
+        for (int i = 0; i < 40 && v.report().day().equals(last); i++) {
+            var fixture = app.getBean(WorldService.class).advance(career, WorldService.Step.DAY).userFixture();
+            if (fixture != null) app.getBean(director.app.match.LiveMatchService.class).instant(career, fixture);
+            v = training.view(c());
+        }
+        assertTrue(v.report().day().isAfter(last) && v.report().done() < v.report().every());
+        for (var p : v.players()) if (start.containsKey(p.id()) && p.change() != null) assertEquals(p.rating() - start.get(p.id()), p.change(), .02, p.name());
+        var change = v.players().stream().filter(p -> p.change() != null).mapToDouble(TrainingService.PlayerView::change).summaryStatistics();
+        System.out.println("rating change in one report: " + change + ", since the start " + v.players().stream().mapToDouble(TrainingService.PlayerView::total).summaryStatistics());
+        assertTrue(change.getMax() > .01 && change.getMax() < 2 && change.getMin() > -2);
+    }
 }

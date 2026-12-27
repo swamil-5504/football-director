@@ -32,8 +32,12 @@ export function Pitch({ s, t }: { s: Scene; t: number }) {
 
 export interface Clip { id: string; label: string; scene: Scene; on?: boolean; note?: string; pick?: () => void }
 
-/** The choices of one instruction next to each other, playing in step. Choosing a clip chooses the setting. */
-export function Clips({ clips, title }: { clips: Clip[]; title: string }) {
+/**
+ * The choices of one instruction next to each other, playing in step. Choosing a clip chooses the setting.
+ * @param film starts from the beginning whenever this changes
+ * @param wide text beside each picture, for a low strip
+ */
+export function Clips({ clips, title, film, wide }: { clips: Clip[]; title: string; film?: string; wide?: boolean }) {
   const [playing, setPlaying] = useState(() => !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches), [t, setT] = useState(playing ? 0 : END)
   useEffect(() => {
     if (!playing) return
@@ -41,11 +45,11 @@ export function Clips({ clips, title }: { clips: Clip[]; title: string }) {
     const f = (now: number) => { start ??= now; setT(((now - start) / 1000 / SECONDS) % 1); id = requestAnimationFrame(f) }
     id = requestAnimationFrame(f)
     return () => cancelAnimationFrame(id)
-  }, [playing])
+  }, [playing, film])
   return <section aria-label={title} className="w-full border border-line bg-background p-2">
-    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(${clips.length > 2 ? 118 : 150}px, 1fr))` }}>{clips.map(c => {
-      const inside = <><Pitch s={c.scene} t={t} /><span className="block w-full px-1.5 py-1"><span className="flex flex-wrap justify-between gap-x-2 text-[13px] font-semibold"><span>{c.label}</span>{(c.note ?? (c.on && 'Now')) && <span className={cn('text-xs font-normal', c.on ? 'text-primary' : 'text-muted-foreground')}>{c.note ?? 'Now'}</span>}</span><span className="block text-xs leading-snug text-muted-foreground">{c.scene.text}</span></span></>
-      const look = cn('flex max-w-64 flex-col justify-start border text-left', c.on ? 'border-primary' : 'border-input')
+    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(${wide ? 210 : clips.length > 2 ? 118 : 150}px, 1fr))` }}>{clips.map(c => {
+      const inside = <><span className={cn('block shrink-0', wide ? 'w-[46%] max-w-52' : 'w-full')}><Pitch s={c.scene} t={t} /></span><span className={cn('block min-w-0 flex-1 px-1.5 py-1', !wide && 'w-full')}><span className="flex flex-wrap justify-between gap-x-2 text-[13px] font-semibold"><span>{c.label}</span>{(c.note ?? (c.on && 'Now')) && <span className={cn('text-xs font-normal', c.on ? 'text-primary' : 'text-muted-foreground')}>{c.note ?? 'Now'}</span>}</span><span className="block text-xs leading-snug text-muted-foreground">{c.scene.text}</span></span></>
+      const look = cn('flex justify-start border text-left', wide ? 'items-start' : 'max-w-64 flex-col', c.on ? 'border-primary' : 'border-input')
       return c.pick ? <button key={c.id} type="button" aria-pressed={!!c.on} onClick={c.pick} className={cn(look, 'outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring')}>{inside}</button> : <div key={c.id} className={look}>{inside}</div>
     })}</div>
     <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground"><span><span className="text-good">Green</span> is your team, <span className="text-bad">red</span> the opponent. Simplified to show the idea.</span>

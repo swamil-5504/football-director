@@ -3,17 +3,19 @@ import { useMemo, useState } from 'react'
 
 import { DataTable, type Col } from '@/components/data-table'
 import { useClub } from '@/components/fixture'
-import { Condition, Face, levelColor, morale, PlayerLink, Pos, Rating } from '@/components/football'
+import { Armband, Condition, Face, levelColor, morale, PlayerLink, Pos, Rating } from '@/components/football'
 import { Load, Panel, Segmented } from '@/components/ui-kit'
 import { Input } from '@/components/ui/input'
 import { useApi, useMeta } from '@/lib/api'
 import { date, money } from '@/lib/format'
-import type { Squad as SquadT, SquadPlayer } from '@/types/api'
+import { useCaptains } from '@/features/tactics/useCaptains'
+import type { Squad as SquadT, SquadPlayer, TacticView } from '@/types/api'
 
 const Num = ({ v }: { v: number }) => <span className="num text-[17px] font-semibold" style={{ color: levelColor(v) }}>{Math.round(v)}</span>
-export const squadCols: Col<SquadPlayer>[] = [
+type Row = SquadPlayer & { band?: 'captain' | 'vice' }
+export const squadCols: Col<Row>[] = [
   { id: 'shirt', head: '#', title: 'Shirt number', value: p => p.shirt, align: 'right', ascending: true, className: 'text-muted-foreground w-8' },
-  { id: 'name', head: 'Player', value: p => p.name, ascending: true, cell: p => <span className="flex items-center gap-2.5"><Face id={p.id} name={p.name} size={27} /><span className="leading-tight"><PlayerLink id={p.id} className="font-semibold">{p.name}</PlayerLink><span className="block text-xs text-muted-foreground">{p.nationality}{p.injury ? <span className="text-bad">, injured until {date(p.injuredUntil!)}</span> : p.suspendedMatches ? <span className="text-bad">, suspended</span> : !p.registered ? <span className="text-warn">, not registered</span> : p.parentId ? ', on loan' : p.listed !== 'NO' ? <span className="text-warn">, listed</span> : p.source === 'GENERATED' ? ', invented player' : ''}</span></span></span> },
+  { id: 'name', head: 'Player', value: p => p.name, ascending: true, cell: p => <span className="flex items-center gap-2.5"><Face id={p.id} name={p.name} size={27} /><span className="leading-tight"><span className="flex items-center gap-1.5"><PlayerLink id={p.id} className="font-semibold">{p.name}</PlayerLink>{p.band && <Armband vice={p.band === 'vice'} />}</span><span className="block text-xs text-muted-foreground">{p.nationality}{p.injury ? <span className="text-bad">, injured until {date(p.injuredUntil!)}</span> : p.suspendedMatches ? <span className="text-bad">, suspended</span> : !p.registered ? <span className="text-warn">, not registered</span> : p.parentId ? ', on loan' : p.listed !== 'NO' ? <span className="text-warn">, listed</span> : p.source === 'GENERATED' ? ', invented player' : ''}</span></span></span> },
   { id: 'pos', head: 'Pos', title: 'Position', value: p => ORDER.indexOf(p.positions.split(',')[0]), ascending: true, cell: p => <span className="flex gap-1">{p.positions.split(',').slice(0, 3).map(x => <Pos key={x} value={x} />)}</span> },
   { id: 'age', head: 'Age', value: p => p.age, align: 'right', ascending: true },
   { id: 'ability', head: 'Abi', title: 'Ability (estimated)', value: p => p.ability, align: 'right', cell: p => <Num v={p.ability} /> },
@@ -31,7 +33,7 @@ export const squadCols: Col<SquadPlayer>[] = [
 const ORDER = ['GK', 'RB', 'RWB', 'CB', 'LB', 'LWB', 'DM', 'CM', 'RM', 'LM', 'AM', 'RW', 'LW', 'ST']
 const UNIT: Record<string, string> = { GK: 'Goalkeepers', CENTRE_DEF: 'Defenders', WIDE_DEF: 'Defenders', MIDFIELD: 'Midfielders', ATTACK_MID: 'Attackers', WIDE_ATT: 'Attackers', STRIKER: 'Attackers' }
 
-export function SquadTable({ squad }: { squad: SquadT }) {
+export function SquadTable({ squad, captains }: { squad: SquadT; captains?: number[] }) {
   const meta = useMeta(), [q, setQ] = useState(''), [unit, setUnit] = useState('All')
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
@@ -43,12 +45,12 @@ export function SquadTable({ squad }: { squad: SquadT }) {
       <Segmented label="Show" value={unit} onChange={setUnit} options={['All', 'Goalkeepers', 'Defenders', 'Midfielders', 'Attackers', 'Unavailable'].map(v => ({ value: v, label: v }))} />
       <span className="ml-auto text-xs text-muted-foreground">{rows.length} players</span>
     </div>
-    {rows.length ? <DataTable rows={rows} cols={squadCols} rowKey={p => p.id} sort={{ id: 'pos', desc: false }} caption={`${squad.name} squad`} /> : <p className="p-6 text-muted-foreground">No player matches. Clear the search or choose another group.</p>}
+    {rows.length ? <DataTable rows={rows.map((p): Row => ({ ...p, band: p.id === captains?.[0] ? 'captain' : p.id === captains?.[1] ? 'vice' : undefined }))} cols={squadCols} rowKey={p => p.id} sort={{ id: 'pos', desc: false }} caption={`${squad.name} squad`} /> : <p className="p-6 text-muted-foreground">No player matches. Clear the search or choose another group.</p>}
   </>
 }
 
 export function Squad() {
-  const c = useClub()
-  return <><h1 className="mb-3 text-3xl font-bold">Squad</h1><Load q={useApi<SquadT>(`/careers/${c.id}/squad`)}>{s => <Panel flush><SquadTable squad={s} /></Panel>}</Load>
+  const c = useClub(), xi = useApi<TacticView[]>(`/careers/${c.id}/tactics`).data?.find(t => t.active)?.starters ?? [], lead = useCaptains(c.id, xi)
+  return <><h1 className="mb-3 text-3xl font-bold">Squad</h1><Load q={useApi<SquadT>(`/careers/${c.id}/squad`)}>{s => <Panel flush><SquadTable squad={s} captains={lead.ids} /></Panel>}</Load>
     <p className="mt-2 text-xs text-muted-foreground">Names, squads and positions come from public sources. Ability, potential, wages and values are the game's own estimates.</p></>
 }

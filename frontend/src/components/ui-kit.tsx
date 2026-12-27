@@ -24,10 +24,10 @@ export function Load<T>({ q, children }: { q: { data?: T; error: unknown; isPend
 
 export function Empty({ children }: { children: ReactNode }) { return <p className="p-4 text-sm text-muted-foreground">{children}</p> }
 
-export function Segmented<T extends string | number>({ value, options, onChange, label, disabled }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string; disabled?: boolean }) {
+export function Segmented<T extends string | number>({ value, options, onChange, label, disabled, onLook }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string; disabled?: boolean; /** The pointer or the keyboard is on this option. */ onLook?: (v: T) => void }) {
   return (
     <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap border border-input bg-background p-px">
-      {options.map(o => <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} disabled={disabled} onClick={() => onChange(o.value)}
+      {options.map(o => <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} disabled={disabled} onClick={() => onChange(o.value)} onPointerEnter={onLook && (() => onLook(o.value))} onFocus={onLook && (() => onLook(o.value))}
         className={cn('min-h-7 px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50', o.value === value && 'bg-primary font-semibold text-primary-foreground hover:text-primary-foreground')}>{o.label}</button>)}
     </div>
   )

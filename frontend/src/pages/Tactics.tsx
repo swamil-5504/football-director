@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { useClub } from '@/components/fixture'
-import { Condition, Face, levelColor, Pos } from '@/components/football'
+import { Armband, Condition, Face, levelColor, Pos } from '@/components/football'
 import { Load, Panel, Segmented } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,13 +14,14 @@ import { BALL, shapeFacts, tacticChanges } from '@/features/tactics/identity'
 import { Instructions } from '@/features/tactics/Instructions'
 import { settleRole, SlotEditor } from '@/features/tactics/SlotEditor'
 import { Responsibilities } from '@/features/tactics/Takers'
+import { useCaptains } from '@/features/tactics/useCaptains'
 import { TacticBoard, type Token } from '@/features/tactics/TacticBoard'
 import { useHistory } from '@/features/tactics/useHistory'
 import { usePreview } from '@/features/tactics/usePreview'
 import { call, post, queryClient, useApi, useMedia, useMeta } from '@/lib/api'
 import { pct, surname } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { Meta, Preview, SetPiecePlan, Squad, SquadPlayer, Tactic, TacticView } from '@/types/api'
+import type { Meta, Preview, Squad, SquadPlayer, Tactic, TacticView } from '@/types/api'
 
 const PHASES = [['BASE', 'Base'], ['BUILD_UP', 'Build-up'], ['ATTACK', 'Attack'], ['COUNTER', 'Counter'], ['DEFEND', 'Defend'], ['HIGH_PRESS', 'High press']] as const
 const TOUR = ['BUILD_UP', 'ATTACK', 'COUNTER', 'DEFEND', 'HIGH_PRESS']
@@ -89,8 +90,7 @@ function Editor({ view, all, squad, meta, choose }: { view: TacticView; all: Tac
   const formation = (name: string) => { const f = meta.formations.find(k => k.name === name)!; setTactic({ formation: name, slots: f.slots }); setPhase('BASE'); setTour(false) }
 
   const out = (p?: SquadPlayer) => (p?.injury ? 'Injured' : p && p.suspendedMatches > 0 ? 'Suspended' : p && !p.registered ? 'Not registered' : undefined)
-  // The armband goes to the first named captain in the line-up, as in a match.
-  const captain = useApi<SetPiecePlan>(`/careers/${c.id}/set-pieces`).data?.captains.find(x => d.starters.includes(x))
+  const lead = useCaptains(c.id, d.starters), captain = lead.ids[0], skipper = captain === undefined ? undefined : byId.get(captain)
   const tokens: (Token | null)[] = d.starters.map((pid, i) => { const p = pid === null ? undefined : byId.get(pid); return p ? { name: surname(p.name), shirt: p.shirt, photo: photos?.[p.id], rating: preview.data?.ratings[i]?.find(r => r.player === p.id)?.rating, warn: out(p), captain: p.id === captain } : null })
   const roleCode = (r: string) => meta.roles.find(x => x.id === r)?.code ?? ''
   const shape = phase === 'BASE' ? null : preview.data?.shapes[phase] ?? null
@@ -113,9 +113,10 @@ function Editor({ view, all, squad, meta, choose }: { view: TacticView; all: Tac
         </span>
       </div>
       {dirty && listing && <section aria-label="Unsaved changes" className="flex flex-wrap items-center gap-x-6 gap-y-1.5 border border-warn/50 bg-card px-3 py-2 text-sm">{changes.map(x => <span key={x.label}><span className="text-muted-foreground">{x.label}: </span>{x.from && <><span className="line-through opacity-60">{x.from}</span>{' '}</>}<b className="font-semibold">{x.to}</b></span>)}<Button size="sm" variant="ghost" className="ml-auto" onClick={() => { setD(() => draftOf(view)); setListing(false) }}>Undo all</Button></section>}
-      <section aria-label="This tactic" className="grid grid-cols-2 border border-line bg-card md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_1fr_1fr] [&>*]:border-line [&>*]:px-3 [&>*]:py-2 md:[&>*+*]:border-l" style={{ boxShadow: 'inset 3px 0 0 var(--club)' }}>
+      <section aria-label="This tactic" className="grid grid-cols-2 border border-line bg-card md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_minmax(0,1.3fr)_1fr_1fr] [&>*]:border-line [&>*]:px-3 [&>*]:py-2 md:[&>*+*]:border-l" style={{ boxShadow: 'inset 3px 0 0 var(--club)' }}>
         <button type="button" aria-expanded={shapes} onClick={() => setShapes(v => !v)} className="flex items-center gap-3 text-left outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"><MiniPitch slots={d.tactic.slots} className="h-14 shrink-0" /><span><span className="block text-xs text-muted-foreground">Formation</span><span className="num block text-[26px] font-bold leading-tight">{d.tactic.formation}</span><span className="flex items-center text-xs text-primary">{shapes ? 'Close' : 'Change'}<ChevronDown className={cn('size-3.5 transition-transform', shapes && 'rotate-180')} /></span></span></button>
         <label className="text-xs text-muted-foreground">Name<Input className="mt-1 h-9 text-base text-foreground" maxLength={40} value={d.name} onChange={e => { const name = e.target.value; setD(x => ({ ...x, name }), 'name') }} /></label>
+        <button type="button" onClick={() => setTab('Roles')} className="flex items-center gap-2.5 text-left outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring">{skipper && <Face id={skipper.id} name={skipper.name} size={40} />}<span className="min-w-0"><span className="block text-xs text-muted-foreground">Captain{skipper && !lead.chosen && ', by the coaches'}</span><span className="flex items-center gap-1.5">{skipper && <Armband />}<b className="truncate text-[15px] font-semibold">{skipper ? surname(skipper.name) : 'Nobody named'}</b></span><span className="block text-xs text-primary">Captain and takers</span></span></button>
         <div><p className="text-xs text-muted-foreground">Line-up level</p><p className="num text-[26px] font-bold leading-tight" style={{ color: levels.length ? levelColor(levels.reduce((a, b) => a + b, 0) / levels.length) : undefined }}>{levels.length ? (levels.reduce((a, b) => a + b, 0) / levels.length).toFixed(1) : '-'}</p><p className="text-xs text-muted-foreground">Average in these positions</p></div>
         <div><p className="text-xs text-muted-foreground">Familiarity</p><p className="num text-[26px] font-bold leading-tight">{pct(view.familiarity)}</p><span className="mt-1 block h-1.5 bg-input"><span className="block h-full" style={{ width: pct(view.familiarity), background: view.familiarity > 0.8 ? 'var(--good)' : view.familiarity > 0.55 ? 'var(--warn)' : 'var(--bad)' }} /></span></div>
       </section>
@@ -130,12 +131,12 @@ function Editor({ view, all, squad, meta, choose }: { view: TacticView; all: Tac
               {d.bench.length < BENCH && <li><button type="button" onClick={() => setTab('Squad')} className="flex h-full min-h-10 w-full items-center justify-center gap-1 border border-dashed border-input text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><Plus className="size-3.5" />Add to bench</button></li>}</ul></div>
           {warnings.length > 0 && <ul className="border-t border-line px-3 py-2 text-sm">{warnings.map(w => <li key={w} className="flex gap-2 py-0.5 text-warn"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</li>)}</ul>}
         </Panel>
-        <Panel title={<Segmented label="Edit" value={tab} onChange={setTab} options={['Team', 'Player', 'Squad', 'Captain'].map(v => ({ value: v, label: v === 'Team' ? 'Team instructions' : v === 'Captain' ? 'Captain and takers' : v }))} />} action={<Button size="sm" variant="secondary" disabled={pick.isPending} onClick={() => pick.mutate()}><Wand2 />Pick best team</Button>} className="xl:sticky xl:top-[66px] xl:max-h-[calc(100dvh-80px)]">
+        <Panel title={<Segmented label="Edit" value={tab} onChange={setTab} options={['Team', 'Player', 'Roles', 'Squad'].map(v => ({ value: v, label: v === 'Team' ? 'Instructions' : v === 'Roles' ? 'Captain and takers' : v }))} />} action={<Button size="sm" variant="secondary" disabled={pick.isPending} onClick={() => pick.mutate()}><Wand2 />Pick best team</Button>} className="xl:sticky xl:top-[66px] xl:max-h-[calc(100dvh-80px)]">
           <div className="xl:max-h-[calc(100dvh-145px)] xl:overflow-y-auto xl:pr-2">
             {tab === 'Team' && <Instructions value={d.tactic.instructions} saved={view.tactic.instructions} onChange={instructions => setTactic({ instructions })} />}
             {tab === 'Player' && (slot === null ? <p className="text-muted-foreground">Select a player on the pitch.</p> : <SlotPanel i={slot} position={positions[slot] ?? ''} d={d} byId={byId} fits={preview.data?.ratings[slot] ?? []} assign={pid => assign(slot, pid)} out={out}>
               <SlotEditor key={slot} slot={d.tactic.slots[slot]} position={positions[slot] ?? ''} onChange={s => setTactic({ slots: d.tactic.slots.map((x, k) => (k === slot ? s : x)) })} /></SlotPanel>)}
-            {tab === 'Captain' && <Responsibilities squad={squad} />}
+            {tab === 'Roles' && <Responsibilities squad={squad} xi={d.starters} />}
             {tab === 'Squad' && <div><p className="mb-2 text-sm text-muted-foreground">Drag a player onto the pitch, or click one to add them to the bench or take them off it. {d.bench.length} of {BENCH} places filled.</p><ul>{[...squad.players].filter(p => !d.starters.includes(p.id)).sort((a, b) => Number(d.bench.includes(b.id)) - Number(d.bench.includes(a.id)) || b.ability - a.ability).map(p => { const on = d.bench.includes(p.id); return <li key={p.id} draggable onDragStart={e => { e.dataTransfer.setData('text/player', String(p.id)); e.dataTransfer.effectAllowed = 'move' }}><button type="button" aria-pressed={on} disabled={!on && d.bench.length >= BENCH} onClick={() => toggleBench(p.id)} className={cn('flex w-full items-center gap-2.5 border-b border-line/60 px-2 py-1 text-left text-sm hover:bg-accent/60 disabled:opacity-50', on && 'bg-primary/10')}><Check className={cn('size-4 text-primary', !on && 'invisible')} /><Face id={p.id} name={p.name} size={24} /><span className="font-medium">{p.name}</span><Pos value={p.positions.split(',')[0]} />{out(p) && <span className="text-xs text-bad">{out(p)}</span>}<span className="ml-auto"><Condition value={p.condition} /></span><b className="num w-6 text-right text-[16px]" style={{ color: levelColor(p.ability) }}>{Math.round(p.ability)}</b></button></li> })}</ul></div>}
           </div>
         </Panel>

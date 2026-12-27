@@ -34,6 +34,8 @@ public class TrainingService {
     private static final double STRANGER = .3;
     /** Knowledge of a settled squad under a manager whose training is not simulated day by day. */
     private static final int HORIZON = 7;
+    /** Sessions between two training reports, about two ordinary weeks. In one week hardly anyone moves enough to notice. */
+    static final int REPORT = 20;
 
     private final JdbcTemplate db;
     private final Json json;
@@ -61,7 +63,15 @@ public class TrainingService {
         }
     }
 
-    private record Member(Trainee trainee, State state, long club, String name, List<Position> positions, double morale) {}
+    private record Member(Trainee trainee, State state, long club, String name, List<Position> positions, double morale, double ability) {
+        /** The rating with the points still being worked on, so that a week of training can be seen. */
+        double rating() { return exact(ability, trainee); }
+    }
+
+    static double exact(double ability, Trainee t) {
+        double now = Ability.in(t.attributes(), t.position());
+        return ability + t.progress().entrySet().stream().mapToDouble(e -> e.getValue() * (Ability.in(t.attributes().with(e.getKey(), Math.min(100, t.attributes().get(e.getKey()) + 1)), t.position()) - now)).sum();
+    }
 
     /** A learned position counts as natural from here on. */
     static final double LEARNED = .92;
@@ -81,7 +91,7 @@ public class TrainingService {
             var positions = SquadService.positions(rs.getString("positions"));
             var t = new Trainee(id, Period.between(rs.getDate("dob").toLocalDate(), c.today).getYears(), positions.getFirst(), a, rs.getDouble("potential"), Learner.of(a).application(), w,
                     known.getOrDefault(id, Understanding.uniform(STRANGER)), s.progress() == null ? Map.of() : s.progress(), s.positions() == null ? Map.of() : s.positions(), 0, 0, hurt);
-            return new Member(t, s, rs.getLong("club_id"), rs.getString("name"), positions, rs.getDouble("morale"));
+            return new Member(t, s, rs.getLong("club_id"), rs.getString("name"), positions, rs.getDouble("morale"), rs.getDouble("ability"));
         }, c.id, c.clubId == -1 ? c.humans() : new Long[]{c.clubId});
     }
 
@@ -155,6 +165,7 @@ public class TrainingService {
         db.query("select m.player_id, m.minutes from player_match m join fixture f on f.id = m.fixture_id join competition_season s on s.id = m.season_id where s.career_id = ? and m.club_id = ? and f.match_date = ?", rs -> { minutes.put(rs.getLong(1), rs.getInt(2)); }, c.id, c.clubId, day);
         var club = new TrainingGround.Club(people.staff(c).coaches(), Complexity.of(squads.read(t), 0), cohesion(c));
         List<Object[]> rows = new ArrayList<>(), knowledge = new ArrayList<>(), log = new ArrayList<>();
+        Map<Long, Double> after = new HashMap<>();
         double bonding = 0;
         for (Member m : squad) {
             var rng = random(c, m.trainee.id());
@@ -163,10 +174,13 @@ public class TrainingService {
             Injuries hurt = o.injuredIn() == null || m.trainee.injured() ? null : Injuries.pick(rng, c.today);
             if (hurt != null) news.add(c, "INJURY", m.name + " injured in training", hurt.name() + " during " + words(o.injuredIn()) + ". Expected back " + NewsService.day(hurt.until()) + ".", null, "player:" + m.trainee.id());
             rows.add(row(c, m, o.player(), hurt, o.player().workload().condition()));
+            double moved = Ability.in(o.player().attributes(), o.player().position()) - Ability.in(m.trainee.attributes(), m.trainee.position());
+            after.put(m.trainee.id(), exact(Math.clamp(m.ability + moved, 1, 99), o.player()));
             knowledge.add(new Object[]{t.id, m.trainee.id(), json.write(o.player().understanding().asMap())});
             log.add(new Object[]{c.id, day, m.trainee.id(), o.attended(), o.load(), o.player().workload().readiness(), hurt == null ? null : o.injuredIn().name()});
         }
         save(rows);
+        report(c, day, squad, after, (int) sessions.stream().filter(s -> s.type().category != SessionType.Category.RECOVERY).count());
         know(knowledge);
         setPieces.dayEnded(c, sessions.stream().filter(s -> s.type() == SessionType.SET_PIECE_PRACTICE).mapToDouble(s -> s.minutes() / 60.0).sum(), Coach.quality(club.staff(), SessionType.SET_PIECE_PRACTICE));
         // Work on the next opponent counts until the match is played.
@@ -176,6 +190,16 @@ public class TrainingService {
         db.batchUpdate("insert into training_log values (?,?,?,?,?,?,?) on conflict do nothing", log);
         db.update("delete from training_choice where seat_id = ? and day <= ?", c.seat, day);
         refreshFamiliarity(t.id, t.starters);
+    }
+
+    /** Counts the day's sessions. After every {@link #REPORT} the change of each player's rating is kept and a new round starts. */
+    private void report(Career c, LocalDate day, List<Member> squad, Map<Long, Double> after, int sessions) {
+        db.update("delete from training_rating where seat_id = ? and player_id <> all(?)", c.seat, squad.stream().map(m -> m.trainee.id()).toArray(Long[]::new));
+        db.batchUpdate("insert into training_rating (seat_id, player_id, began, since) values (?,?,?,?) on conflict do nothing", squad.stream().map(m -> new Object[]{c.seat, m.trainee.id(), m.rating(), m.rating()}).toList());
+        int done = db.queryForObject("update seat set report_sessions = report_sessions + ? where id = ? returning report_sessions", Integer.class, sessions, c.seat);
+        if (done < REPORT) return;
+        db.batchUpdate("update training_rating set change = ?::numeric - since, since = ? where seat_id = ? and player_id = ?", after.entrySet().stream().map(e -> new Object[]{e.getValue(), e.getValue(), c.seat, e.getKey()}).toList());
+        db.update("update seat set report_sessions = report_sessions - ?, report_day = ? where id = ?", REPORT, day, c.seat);
     }
 
     private static List<Microcycle.Day> lastMonth(Career c) {
@@ -363,23 +387,28 @@ public class TrainingService {
 
     // ------------------------------------------------------------------ screens
 
-    public record PlayerView(long id, String name, int age, double condition, double readiness, double workload, double weeklyLoad, String risk, boolean injured, double attendance, double understanding, Map<Position, Double> learning, Map<Attr, Double> progress, DevelopmentPlan plan) {}
+    public record PlayerView(long id, String name, int age, double condition, double readiness, double workload, double weeklyLoad, String risk, boolean injured, double attendance, double understanding, Map<Position, Double> learning, Map<Attr, Double> progress, DevelopmentPlan plan, double rating, Double change, double total) {}
+
+    /** @param done sessions since the last report @param every sessions between reports @param day when the last one came, or null */
+    public record Report(int done, int every, LocalDate day) {}
 
     public record Choice(SessionType id, SessionType.Category category, double load, double tactical, double technical, double risk, List<Attr> attributes, List<Area> areas) {}
 
-    public record View(List<Planned> week, List<PlayerView> players, Map<Area, Double> understanding, Effectiveness effectiveness, double attendance, double readiness, List<Choice> choices) {}
+    public record View(List<Planned> week, List<PlayerView> players, Map<Area, Double> understanding, Effectiveness effectiveness, double attendance, double readiness, List<Choice> choices, Report report) {}
 
     public View view(Career c) {
         UserTactic ut = squads.active(c);
         List<Member> squad = mine(c, ut);
         Map<Long, Double> attended = new HashMap<>(), load = new HashMap<>();
         db.query("select player_id, avg(attended), sum(load) from training_log where career_id = ? and day >= ? group by 1", rs -> { attended.put(rs.getLong(1), rs.getDouble(2)); load.put(rs.getLong(1), rs.getDouble(3)); }, c.id, c.today.minusDays(7));
+        Map<Long, Double> changes = new HashMap<>(), began = new HashMap<>();
+        db.query("select player_id, change, began from training_rating where seat_id = ?", rs -> { if (rs.getObject(2) != null) changes.put(rs.getLong(1), rs.getDouble(2)); began.put(rs.getLong(1), rs.getDouble(3)); }, c.seat);
         List<PlayerView> players = squad.stream().map(m -> {
             Trainee t = m.trainee;
             Workload w = t.workload();
             // An hour of ordinary work, compared with what the same player would risk when settled.
             double k = w.injuryRisk(.5, t.attributes(), t.age()) / Workload.settled().injuryRisk(.5, t.attributes(), 25);
-            return new PlayerView(t.id(), m.name, t.age(), w.condition(), w.readiness(), w.ratio(), load.getOrDefault(t.id(), 0.0), k > 2.2 ? "HIGH" : k > 1.4 ? "RAISED" : "NORMAL", t.injured(), attended.getOrDefault(t.id(), 1.0), t.understanding().average(), t.positionWork(), t.progress(), m.state.planned());
+            return new PlayerView(t.id(), m.name, t.age(), w.condition(), w.readiness(), w.ratio(), load.getOrDefault(t.id(), 0.0), k > 2.2 ? "HIGH" : k > 1.4 ? "RAISED" : "NORMAL", t.injured(), attended.getOrDefault(t.id(), 1.0), t.understanding().average(), t.positionWork(), t.progress(), m.state.planned(), m.rating(), changes.get(t.id()), began.containsKey(t.id()) ? m.rating() - began.get(t.id()) : 0);
         }).toList();
         var line = squads.lineup(c, ut);
         var known = understanding(ut.id);
@@ -393,7 +422,8 @@ public class TrainingService {
         }
         return new View(plan(c, c.today, HORIZON, squad), players, levels(squad), Effectiveness.of(line.tactic(), xi, 0, standard, OptionalDouble.of(preparation(c))),
                 players.stream().mapToDouble(PlayerView::attendance).average().orElse(1), players.stream().filter(p -> !p.injured).mapToDouble(PlayerView::readiness).average().orElse(1),
-                Arrays.stream(SessionType.values()).map(s -> new Choice(s, s.category, s.load, s.tacticalValue(), s.technicalValue(), s.risk, s.attributes, s.areas)).toList());
+                Arrays.stream(SessionType.values()).map(s -> new Choice(s, s.category, s.load, s.tacticalValue(), s.technicalValue(), s.risk, s.attributes, s.areas)).toList(),
+                db.queryForObject("select report_sessions, report_day from seat where id = ?", (rs, i) -> new Report(rs.getInt(1), REPORT, rs.getObject(2, LocalDate.class)), c.seat));
     }
 
     @Transactional
