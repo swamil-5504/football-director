@@ -37,3 +37,14 @@ it('a link with the code goes straight to the clubs, and a club taken meanwhile 
   await u.click(screen.getByRole('button', { name: 'Manage Everton' }))
   expect(await screen.findByText('Managed by Ben')).toBeInTheDocument(); expect(await screen.findByRole('button', { name: 'Choose a club first' })).toBeDisabled()
 })
+
+it('a personal link names the club the host chose', async () => {
+  const u = userEvent.setup(), { sent } = show('/join?code=GOOD&club=2')
+  expect(await screen.findByText('Host has chosen your club')).toBeInTheDocument(); expect(screen.queryByLabelText('Clubs')).toBeNull()
+  await u.type(screen.getByLabelText('Your name'), 'Ana'); await u.type(screen.getByLabelText('Nationality'), 'Spain'); await u.click(screen.getByRole('button', { name: 'Manage Everton' }))
+  await waitFor(() => expect(sent).toMatchObject([{ code: 'GOOD', clubId: 2 }]))
+})
+
+it('a link to a club that is taken lets the friend choose another', async () => {
+  show('/join?code=GOOD&club=1'); expect(await screen.findByText(/Host manages Arsenal already/)).toBeInTheDocument(); expect(screen.getByLabelText('Clubs')).toBeInTheDocument()
+})
