@@ -51,6 +51,6 @@ export function SquadTable({ squad, captains }: { squad: SquadT; captains?: numb
 
 export function Squad() {
   const c = useClub(), xi = useApi<TacticView[]>(`/careers/${c.id}/tactics`).data?.find(t => t.active)?.starters ?? [], lead = useCaptains(c.id, xi)
-  return <><h1 className="mb-3 text-3xl font-bold">Squad</h1><Load q={useApi<SquadT>(`/careers/${c.id}/squad`)}>{s => <Panel flush><SquadTable squad={s} captains={lead.ids} /></Panel>}</Load>
+  return <><h1 className="mb-3 text-3xl font-bold">Squad</h1><Load q={useApi<SquadT>(`/careers/${c.id}/squad`)}>{s => <Panel flush><SquadTable squad={s} captains={lead.club} /></Panel>}</Load>
     <p className="mt-2 text-xs text-muted-foreground">Names, squads and positions come from public sources. Ability, potential, wages and values are the game's own estimates.</p></>
 }
