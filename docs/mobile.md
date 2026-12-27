@@ -1,6 +1,6 @@
 # Android and iOS
 
-There is one interface. `frontend` is what the desktop shows in the browser, and [Capacitor](https://capacitorjs.com) puts the same screens inside a native Android and a native iOS app. A change to the game reaches all three versions; only screens narrower than 768 pixels get the phone's navigation and layouts.
+There is one interface. `frontend` is what the desktop shows in the browser, and [Capacitor](https://capacitorjs.com) puts the same screens inside a native Android and a native iOS app. A change to the game reaches all three versions; only screens narrower than 768 pixels, and touch screens held sideways that are lower than 500, get the phone's navigation and layouts. The apps always run sideways.
 
 The apps contain the screens, not the game. Careers, matches and the football world stay in the Java server and its database, so a phone needs a server it can reach. For now that is the computer at home; later it is a hosted one.
 
@@ -47,10 +47,15 @@ GitHub signs its Android builds too once the repository has the secrets `ANDROID
 | Server address and the phone's key | `frontend/src/lib/server.ts` |
 | First screen, asks for the address | `frontend/src/features/Connect.tsx` |
 | Phone navigation | `frontend/src/layouts/PhoneFrame.tsx` |
+| The tabs that long pages turn into | `frontend/src/lib/sections.tsx` |
 | Android's back gesture | `frontend/src/lib/app.ts` |
 | Who may ask for what | `WebConfig.Doorkeeper`, tested in `PhoneIntegrationTest` |
 
 Each phone makes up a random 256-bit key and sends it as `X-Device-Key`. The server stores only a hash of it, a different one for every career.
+
+## What GitHub checks
+
+*Server tests* runs every test of the server, spread over several machines. *Phone apps* tests the screens, builds both apps, and opens the Android app in an emulator against the real game: connect, begin a career, look at the tactics, go back, restart. Its screenshots are under *Artifacts*. The iOS app is only built, not opened.
 
 ## Before the public release
 
