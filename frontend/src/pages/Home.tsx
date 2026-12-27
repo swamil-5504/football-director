@@ -2,11 +2,12 @@ import { HeartPulse, Mic, Newspaper } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { AwayCrest, ClubMatchRow, Ground, HomeCrest, useClub } from '@/components/fixture'
-import { ClubLink, Condition, Crest, FormGuide, morale, PlayerLink, Pos, Rating, Face } from '@/components/football'
+import { Condition, morale, PlayerLink, Pos, Rating, Face } from '@/components/football'
 import { Empty, Load, Panel } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
+import { HomeTable } from '@/features/HomeTable'
 import { useApi } from '@/lib/api'
-import { date, longDate, ordinal, shortDate, signed, stageName, time } from '@/lib/format'
+import { date, longDate, shortDate, stageName, time } from '@/lib/format'
 import { nightOf } from '@/lib/night'
 import { cn } from '@/lib/utils'
 import { usePress } from '@/lib/press'
@@ -29,10 +30,7 @@ export function Home() {
         </Panel>
       </div>
       <div className="flex min-w-0 flex-col gap-3">
-        <Panel title={p.standing?.competition ?? 'League'} flush action={p.standing && p.standing.played > 0 && <span className="text-xs text-muted-foreground">{ordinal(p.standing.position)} of {p.standing.clubs}</span>}>
-          <table className="w-full text-[13px]"><thead className="text-xs text-muted-foreground"><tr className="border-b border-line [&>th]:h-7 [&>th]:font-medium"><th className="w-8 text-right">#</th><th className="pl-3 text-left">Club</th><th className="text-right">P</th><th className="text-right">GD</th><th className="px-3 text-right">Pts</th><th className="hidden pr-3 text-right sm:table-cell">Form</th></tr></thead>
-            <tbody>{p.table.map(r => <tr key={r.clubId} className={cn('border-b border-line/60 [&>td]:h-[26px]', r.clubId === c.clubId && 'bg-primary/10 font-semibold')}><td className="text-right text-muted-foreground">{r.position}</td><td className="pl-3"><span className="flex items-center gap-2"><Crest id={r.clubId} code={r.code} primary={r.primaryColor} secondary={r.secondaryColor} size={18} /><ClubLink id={r.clubId} className="truncate">{r.name}</ClubLink></span></td><td className="text-right">{r.played}</td><td className="text-right">{signed(r.goalDifference)}</td><td className="px-3 text-right font-bold">{r.officialPoints}</td><td className="hidden pr-3 text-right sm:table-cell"><FormGuide form={r.form ?? ''} /></td></tr>)}</tbody></table>
-        </Panel>
+        <HomeTable p={p} base={base} />
         <Panel title="Squad condition"><dl className="grid grid-cols-3 gap-3 text-sm [&_dt]:text-xs [&_dt]:text-muted-foreground"><div><dt>Average condition</dt><dd className="mt-1"><Condition value={p.squad.condition} /></dd></div><div><dt>Mood</dt><dd className="num text-xl font-semibold">{morale(p.squad.morale)}</dd></div><div><dt>Needing rest</dt><dd className="num text-xl font-semibold">{p.squad.tired} of {p.squad.players}</dd></div></dl></Panel>
         <Panel title={<span className="flex items-center gap-2"><HeartPulse className="size-4 text-muted-foreground" />Unavailable</span>} flush>{p.absences.length ? <ul>{p.absences.map(a => <li key={a.id} className="flex items-center gap-2.5 border-b border-line/70 px-3 py-1.5 text-sm"><Face id={a.id} name={a.name} size={26} /><PlayerLink id={a.id} className="font-medium">{a.name}</PlayerLink><Pos value={a.positions.split(',')[0]} /><span className="ml-auto text-right text-xs text-bad">{a.injuredUntil && a.injuredUntil > c.today ? `${a.injury}, back ${date(a.injuredUntil)}` : `Suspended for ${a.suspendedMatches} ${a.suspendedMatches === 1 ? 'match' : 'matches'}`}</span></li>)}</ul> : <Empty>Everyone is fit and available.</Empty>}</Panel>
         <Panel title="In form" flush>{p.leaders.length ? <ul>{p.leaders.map(l => <li key={l.id} className="flex items-center gap-2.5 border-b border-line/70 px-3 py-1.5 text-sm"><Face id={l.id} name={l.name} size={30} /><PlayerLink id={l.id} className="font-medium">{l.name}</PlayerLink><span className="ml-auto text-xs text-muted-foreground">{l.goals} goals, {l.assists} assists in {l.apps}</span><Rating value={l.rating} /></li>)}</ul> : <Empty>Ratings appear after the first match.</Empty>}</Panel>
