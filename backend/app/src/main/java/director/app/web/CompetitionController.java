@@ -33,7 +33,7 @@ public class CompetitionController {
 
     @GetMapping("/competitions")
     public List<Map<String, Object>> list(@RequestParam long careerId) {
-        return sql.rows("select k.id, k.code, k.name, k.country, k.type, k.tier, s.id season_id, s.status, s.current_matchday, w.name winner, (select max(round) from fixture f where f.season_id = s.id and f.stage = 'LEAGUE') matchdays, exists(select 1 from competition_registration r where r.season_id = s.id and r.club_id = c.club_id and r.status = 'REGISTERED') mine from career c join competition_season s on s.career_id = c.id and s.season_year = c.season_year join competition k on k.id = s.competition_id left join club w on w.id = s.winner_id where c.id = ? order by k.country, k.type desc, k.tier", careerId);
+        return sql.rows("select k.id, k.code, k.name, k.country, k.type, k.tier, s.id season_id, s.status, s.current_matchday, w.name winner, (select max(round) from fixture f where f.season_id = s.id and f.stage = 'LEAGUE') matchdays, exists(select 1 from competition_registration r where r.season_id = s.id and r.club_id = ? and r.status = 'REGISTERED') mine from career c join competition_season s on s.career_id = c.id and s.season_year = c.season_year join competition k on k.id = s.competition_id left join club w on w.id = s.winner_id where c.id = ? order by k.country, k.type desc, k.tier", careers.get(careerId).clubId, careerId);
     }
 
     @GetMapping("/competitions/{id}")
