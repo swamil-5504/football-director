@@ -32,7 +32,7 @@ export function NewCareer({ friends = false }: { friends?: boolean }) {
       {friends && <div className="mb-5 flex flex-wrap items-end gap-x-8 gap-y-3 border border-line bg-card p-4">
         <div><p className="mb-1 text-sm">Managers, you included</p><Segmented label="Number of managers" value={places} options={[2, 3, 4].map(n => ({ value: n, label: String(n) }))} onChange={setPlaces} /></div>
         <div><p className="mb-1 text-sm">Your friends' clubs</p><Segmented label="Where friends play" value={same ? 'same' : 'any'} options={[{ value: 'any', label: 'From any league' }, { value: 'same', label: 'Only from my league' }]} onChange={v => setSame(v === 'same')} /></div>
-        <p className="basis-full text-sm text-muted-foreground">Your friends choose their own clubs when they join.</p>
+        <p className="basis-full text-sm text-muted-foreground">Start with your own club. On the next screen you choose a club for each friend and get a link to send.</p>
       </div>}
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <Load q={clubs}>{all => <ClubPicker clubs={all} id={id} onPick={setId} />}</Load>
