@@ -50,15 +50,28 @@ public class FinanceService {
                 select ?, club, ?, 'WAGES', -round(sum(w) * ?) from (
                     select x.club_id club, x.wage * coalesce((l.terms->>'wageShare')::numeric, 1) w from career_player x left join loan l on l.career_id = x.career_id and l.player_id = x.player_id and l.ended is null where x.career_id = ? and x.club_id is not null
                     union all select l.parent, x.wage * (1 - (l.terms->>'wageShare')::numeric) from career_player x join loan l on l.career_id = x.career_id and l.player_id = x.player_id and l.ended is null where x.career_id = ?) q group by club""", c.id, c.today, weeks, c.id, c.id);
-        db.update(put + """
-                select ?, f.home_id, ?, 'TICKETS', round(sum((d.occasion->>'attendance')::numeric * (6 + 0.7 * greatest(0, k.reputation - 60)) * d.ticket)) from fixture f join match_detail d on d.fixture_id = f.id join competition_season s on s.id = f.season_id join club k on k.id = f.home_id
-                where s.career_id = ? and f.match_date >= ? and f.match_date < ? and not f.neutral and d.occasion is not null group by f.home_id""", c.id, c.today, c.id, from, c.today);
-        db.update(put + """
-                select ?, m.club_id, ?, 'BONUSES', -sum((x.terms->>'appearance')::int + m.goals * (x.terms->>'goal')::int + m.assists * (x.terms->>'assist')::int + case when m.minutes >= 60 and case when f.home_id = m.club_id then r.away_goals else r.home_goals end = 0 then (x.terms->>'cleanSheet')::int else 0 end)
-                from player_match m join competition_season s on s.id = m.season_id join fixture f on f.id = m.fixture_id join match_result r on r.fixture_id = f.id join career_player x on x.career_id = s.career_id and x.player_id = m.player_id
-                where s.career_id = ? and f.match_date >= ? and f.match_date < ? and x.terms ? 'appearance' group by m.club_id""".replace("x.terms ? 'app", "x.terms ?? 'app"), c.id, c.today, c.id, from, c.today);
+        matches(c, put, "f.match_date >= ? and f.match_date < ?", from, c.today);
         db.update("delete from ledger where id > ? and amount = 0", last);
         db.update("update club_finance f set balance = balance + coalesce((select sum(amount) from ledger l where l.id > ? and l.career_id = f.career_id and l.club_id = f.club_id), 0), settled = ? where career_id = ?", last, c.today, c.id);
+    }
+
+    /** Tickets and bonuses of the chosen matches. */
+    private void matches(Career c, String put, String which, Object... choice) {
+        Object[] args = java.util.stream.Stream.concat(java.util.stream.Stream.of(c.id, c.today, c.id), java.util.Arrays.stream(choice)).toArray();
+        db.update((put + """
+                select ?, f.home_id, ?, 'TICKETS', round(sum((d.occasion->>'attendance')::numeric * (6 + 0.7 * greatest(0, k.reputation - 60)) * d.ticket)) from fixture f join match_detail d on d.fixture_id = f.id join competition_season s on s.id = f.season_id join club k on k.id = f.home_id
+                where s.career_id = ? and WHICH and not f.neutral and d.occasion is not null group by f.home_id""").replace("WHICH", which), args);
+        db.update((put + """
+                select ?, m.club_id, ?, 'BONUSES', -sum((x.terms->>'appearance')::int + m.goals * (x.terms->>'goal')::int + m.assists * (x.terms->>'assist')::int + case when m.minutes >= 60 and case when f.home_id = m.club_id then r.away_goals else r.home_goals end = 0 then (x.terms->>'cleanSheet')::int else 0 end)
+                from player_match m join competition_season s on s.id = m.season_id join fixture f on f.id = m.fixture_id join match_result r on r.fixture_id = f.id join career_player x on x.career_id = s.career_id and x.player_id = m.player_id
+                where s.career_id = ? and WHICH and x.terms ? 'appearance' group by m.club_id""").replace("x.terms ? 'app", "x.terms ?? 'app").replace("WHICH", which), args);
+    }
+
+    /** A match played after its month was settled is paid at once. */
+    public void late(Career c, Long[] fixtures) {
+        long last = db.queryForObject("select coalesce(max(id), 0) from ledger", Long.class);
+        matches(c, "insert into ledger (career_id, club_id, day, kind, amount) ", "f.id = any(?) and f.match_date < (select min(settled) from club_finance where career_id = s.career_id)", (Object) fixtures);
+        db.update("update club_finance f set balance = balance + q.sum from (select club_id, sum(amount) sum from ledger where id > ? and career_id = ? group by club_id) q where f.career_id = ? and f.club_id = q.club_id", last, c.id, c.id);
     }
 
     record Due(long id, long payer, long receiver, long player, long amount, boolean addOn) {}

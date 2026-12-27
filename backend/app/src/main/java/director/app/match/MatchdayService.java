@@ -35,10 +35,11 @@ public class MatchdayService {
     private final OccasionService occasions;
     private final ManagerService managers;
     private final MediaService media;
+    private final director.app.world.FinanceService money;
     private final Json json;
 
-    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, TrainingService training, PeopleService people, ScoutingService scouting, SetPieceService setPieces, OccasionService occasions, ManagerService managers, MediaService media, Json json) {
-        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.training = training; this.people = people; this.scouting = scouting; this.setPieces = setPieces; this.occasions = occasions; this.managers = managers; this.media = media; this.json = json;
+    public MatchdayService(JdbcTemplate db, Clubs clubs, SquadService squads, ResultService results, SeasonService seasons, NewsService news, TrainingService training, PeopleService people, ScoutingService scouting, SetPieceService setPieces, OccasionService occasions, ManagerService managers, MediaService media, director.app.world.FinanceService money, Json json) {
+        this.db = db; this.clubs = clubs; this.squads = squads; this.results = results; this.seasons = seasons; this.news = news; this.training = training; this.people = people; this.scouting = scouting; this.setPieces = setPieces; this.occasions = occasions; this.managers = managers; this.media = media; this.money = money; this.json = json;
     }
 
     /** Everything needed to play one match, independent of the database. */
@@ -165,7 +166,12 @@ public class MatchdayService {
                     suspended_matches = suspended_matches + ? + case when ? and (season_yellows + 1) % 5 = 0 then 1 else 0 end, season_yellows = season_yellows + case when ? then 1 else 0 end where career_id = ? and player_id = ?""", effects);
         for (Played p : matches) for (long k : new long[]{p.match.fixture.homeId(), p.match.fixture.awayId()}) c.as(k, () -> report(c, p));
         media.afterMatches(c, matches.stream().map(p -> new MediaService.Finished(p.match.fixture, p.result.homeGoals(), p.result.awayGoals(), p.analysis.teams[0].xg(), p.analysis.teams[1].xg(), occasions.rivalry(c, p.match.fixture), p.match.context.importance())).toList());
-        seasons.progress(c);
+        Long[] late = matches.stream().filter(p -> p.match.fixture.matchDate().isBefore(c.world)).map(p -> p.match.fixture.id()).toArray(Long[]::new);
+        if (late.length > 0) money.late(c, late);
+        // New rounds are drawn from the day the world has reached, also after a match that was played late.
+        LocalDate day = c.clock;
+        c.clock = null;
+        try { c.nobody(() -> seasons.progress(c)); } finally { c.clock = day; }
     }
 
     private static Result.Discipline discipline(MatchResult r, int side) {

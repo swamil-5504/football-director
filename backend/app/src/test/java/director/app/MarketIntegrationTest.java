@@ -175,7 +175,7 @@ class MarketIntegrationTest {
         db.update("update fixture set status = 'CANCELLED' where status = 'SCHEDULED' and season_id in (select id from competition_season where career_id = ?)", career);
         int ending = db.queryForObject("select count(*) from career_player where career_id = ? and contract_until = date '2027-06-30'", Integer.class, career);
         System.out.println("contracts ending next summer after renewals so far: " + ending);
-        db.update("update career set today = date '2026-12-31' where id = ?", career);
+        db.update("with x as (update career set today = date '2026-12-31' where id = ? returning id, today) update seat s set today = x.today from x where s.career_id = x.id", career);
         for (int i = 0; i < 40; i++) app.getBean(WorldService.class).advance(career, WorldService.Step.DAY);
         System.out.println("winter window deals " + db.queryForObject("select count(*) from deal where career_id = ? and stage = 'COMPLETED' and changed > date '2026-12-31'", Integer.class, career) + ", contracts still ending in 2027 " + db.queryForObject("select count(*) from career_player where career_id = ? and contract_until = date '2027-06-30'", Integer.class, career));
         assertTrue(db.queryForObject("select count(*) from career_player where career_id = ? and contract_until = date '2027-06-30'", Integer.class, career) < ending, "clubs extend with players they want to keep");

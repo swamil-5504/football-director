@@ -160,7 +160,7 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
         for (Place p : table(c)) {
             if (p.club % 4 != turn) continue;
             boolean danger = p.danger && p.expected < p.clubs - 3;
-            if (c.human(p.club)) { c.as(p.club, () -> judge(c, p, danger, r)); continue; }
+            if (c.human(p.club)) { if (behind(c, p.club)) continue; c.as(p.club, () -> judge(c, p, danger, r)); continue; }
             Boss b = all.get(p.club);
             if (b == null) continue;
             double now = Math.clamp(Board.pressure(b.pressure, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger) + .12 * (.55 - p.standing), 0, 1);
@@ -169,6 +169,9 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
             if (c.today.getMonthValue() != 6 && r.nextDouble() < Board.dismissal(now, p.played, (int) ChronoUnit.WEEKS.between(b.since, c.today), p.id.patience())) leave(c, b, "DISMISSED", "They were " + SeasonService.ordinal(p.position) + "; the club expected around " + SeasonService.ordinal(p.expected) + " place.", r, 1.2);
         }
     }
+
+    /** With matches in hand the table says nothing yet about a manager who is behind the world. */
+    private boolean behind(Career c, long club) { return db.queryForObject("select count(*) from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date < ? and f.status in ('SCHEDULED', 'POSTPONED') and (f.home_id = ? or f.away_id = ?)", Integer.class, c.id, c.world, club, club) > 0; }
 
     private void judge(Career c, Place p, boolean danger, SplittableRandom r) {
         double before = db.queryForObject("select board_pressure from seat where id = ?", Double.class, c.seat), now = Math.clamp(Board.pressure(before, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger) + .12 * (.55 - p.standing), 0, 1);
@@ -385,8 +388,8 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
     @Transactional
     public void accept(Career c, long club) {
         if (db.queryForObject("select count(*) from vacancy where career_id = ? and club_id = ? and offered and seat_id = ?", Integer.class, c.id, club, c.seat) == 0) throw ApiException.conflict("This club has not offered you the job");
-        if (db.queryForObject("select count(*) from live_match where career_id = ?", Integer.class, c.id) > 0) throw ApiException.conflict("Finish the match in progress first");
         long old = c.clubId;
+        if (db.queryForObject("select count(*) from live_match l join fixture f on f.id = l.fixture_id where l.career_id = ? and (f.home_id in (?, ?) or f.away_id in (?, ?))", Integer.class, c.id, old, club, old, club) > 0) throw ApiException.conflict("Finish the match in progress first");
         db.update("insert into manager_history (career_id, club_id, since, until, reason) values (?,?,(select coalesce(club_since, ?) from seat where id = ?),?,(select case when dismissed is null then 'MOVED' else 'DISMISSED' end from seat where id = ?))", c.id, old, c.today, c.seat, c.today, c.seat);
         // Talks led by the user end with the job.
         db.update("update deal set stage = 'COLLAPSED', reason = 'The manager left.', changed = ? where career_id = ? and (buyer = ? or seller = ?) and stage not in ('COMPLETED', 'COLLAPSED')", c.today, c.id, old, old);

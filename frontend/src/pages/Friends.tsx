@@ -13,6 +13,7 @@ import { ClubPicker } from '@/features/ClubPicker'
 import { doing, useAway, useFriends, usePlaces } from '@/features/friends'
 import { selectClass } from '@/features/tactics/SlotEditor'
 import { get, useApi } from '@/lib/api'
+import { shortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Career, ClubChoice, FriendsTable, Invitation } from '@/types/api'
 
@@ -26,11 +27,11 @@ export function Friends() {
     const host = t.friends.some(f => f.you && f.host), open = t.places - t.friends.length
     return (
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-baseline gap-x-4"><h1 className="text-3xl font-bold">Friends</h1><p className="text-muted-foreground">{t.places < 2 ? 'You play alone at the moment. Invite a friend whenever you like; your career goes on from today.' : open ? `${t.friends.length} of ${t.places} managers are here. Time stands still until everybody has joined.` : 'Everybody is here. Time moves on when all of you have pressed Continue.'}</p></div>
+        <div className="flex flex-wrap items-baseline gap-x-4"><h1 className="text-3xl font-bold">Friends</h1><p className="text-muted-foreground">{t.places < 2 ? 'You play alone at the moment. Invite a friend whenever you like; your career goes on from today.' : open ? `${t.friends.length} of ${t.places} managers are here. You can play on; a friend starts on the day the career has reached.` : 'Everyone plays at their own pace. You only wait for each other when your teams meet, when a cup draw needs a result, or at the end of the season.'}</p></div>
         <ul aria-label="Managers" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{t.friends.map(f => { const k = clubs?.find(x => x.id === f.clubId); return (
           <li key={f.clubId} className="flex flex-col border border-line bg-card" style={{ borderTop: `4px solid ${k?.primaryColor ?? 'var(--line)'}` }}>
             <div className="flex flex-1 flex-col items-center gap-2 px-4 py-5 text-center"><Crest id={f.clubId} code={f.code} primary={k?.primaryColor ?? '#22314c'} secondary={k?.secondaryColor ?? '#93a1b8'} size={72} /><Link to={`/career/${c.id}/club/${f.clubId}`} className="num text-2xl font-bold leading-tight hover:underline">{f.club}</Link><p>{f.manager}<span className="text-muted-foreground">{f.you && ' (you)'}{f.host && ', host'}</span></p></div>
-            <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-t border-line bg-raise px-3 py-1.5 text-sm"><span className={f.ready ? 'text-good' : 'text-muted-foreground'}>{doing(f)}</span>
+            <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-t border-line bg-raise px-3 py-1.5 text-sm"><span className="text-muted-foreground"><b className="num font-semibold text-foreground">{shortDate(f.today)}</b> {doing(f)}</span>
               {t.places > 1 && (f.you || host) && <Button size="sm" variant="ghost" disabled={away.isPending} onClick={() => away.mutate({ clubId: f.clubId, away: !f.away })}>{f.away ? f.you ? 'I am back' : 'Friend is back' : 'Let the assistant manage'}</Button>}</div></li>) })}
           {!host && Array.from({ length: open }, (_, i) => <li key={i} className="flex min-h-48 items-center justify-center border border-dashed border-input p-4 text-center text-muted-foreground">Waiting for a friend</li>)}
           {host && open > 0 && <Places key={t.friends.length} c={c} t={t} open={open} />}

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowLeftRight, Binoculars, BarChart3, Wallet, Briefcase, Building2, CalendarDays, ChevronDown, ClipboardList, GraduationCap, Dumbbell, FastForward, Handshake, Home, Loader2, LogOut, MessagesSquare, Mic, Play, ScrollText, Shield, Trophy, Users } from 'lucide-react'
+import { ArrowLeftRight, Binoculars, BarChart3, Wallet, Briefcase, Building2, CalendarDays, CalendarPlus, ChevronDown, ClipboardList, GraduationCap, Dumbbell, FastForward, Handshake, Home, Loader2, LogOut, MessagesSquare, Mic, Play, ScrollText, Shield, Trophy, Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -9,7 +9,7 @@ import { Load } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { FriendsBar } from '@/features/friends'
+import { FriendsBar, lateFor, useTable } from '@/features/friends'
 import { Dismissed } from '@/pages/Dismissed'
 import { get, post, useCareer, worldChanged } from '@/lib/api'
 import { ink, longDate } from '@/lib/format'
@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
 import type { Career } from '@/types/api'
 
 type Step = 'DAY' | 'WEEK' | 'NEXT_MATCH' | 'SEASON_END' | 'NEW_SEASON'
-interface Advanced { today: string; days: number; matchesPlayed: number; userFixture: number | null; newSeason: boolean; seasonOver: boolean; more: boolean; waitingFor: string[] }
+interface Advanced { today: string; days: number; matchesPlayed: number; userFixture: number | null; newSeason: boolean; seasonOver: boolean; more: boolean; waitingFor: string[]; why: 'MATCH' | 'CUP' | 'SEASON' | null }
 
 export function Shell() {
   const { careerId = '' } = useParams()
@@ -49,7 +49,7 @@ function Frame({ c }: { c: Career }) {
       if (r.newSeason) toast.success('A new season has begun', { description: 'Final tables are in the archive under Competitions.' })
       else if (r.seasonOver) toast.success('The season is over', { description: `${r.matchesPlayed} matches were played.` })
       else if (r.userFixture) toast('Matchday', { description: 'Your team is ready. Check the line-up and play.' })
-      else if (r.waitingFor.length) toast('You are ready', { description: `Waiting for ${r.waitingFor.join(', ')}.` })
+      else if (r.waitingFor.length) toast(`Waiting for ${r.waitingFor.join(' and ')}`, { description: r.why === 'MATCH' ? 'Your teams meet today. Play the match together, or let your friend simulate up to it as well.' : r.why === 'CUP' ? 'The next cup draw needs the result of their match.' : 'They still have matches to play before the season can end.' })
       else toast(`${r.days} ${r.days === 1 ? 'day' : 'days'} passed`, { description: `${r.matchesPlayed} matches were played.` })
     },
     onError: e => toast.error(e.message), onSettled: () => setStopping(false),
@@ -61,8 +61,9 @@ function Frame({ c }: { c: Career }) {
     ['', 'Home', Home], ['squad', 'Squad', Users], ['tactics', 'Tactics', Shield], ['training', 'Training', Dumbbell], ['dressing-room', 'Dressing room', MessagesSquare], ['scouting', 'Scouting', Binoculars], ['transfers', 'Transfers', ArrowLeftRight], ['matches', 'Matches', CalendarDays],
     ['competitions', 'Competitions', Trophy], ['data', 'Data Hub', BarChart3], ['academy', 'Academy', GraduationCap], ['staff', 'Staff', ClipboardList], ['finances', 'Finances', Wallet], [`club/${c.clubId}`, 'Club', Building2], ['press', 'Press and fans', Mic], ['manager', 'Career', Briefcase], ['friends', 'Friends', Handshake],
   ] as const
-  const together = c.places > 1, live = c.liveFixture !== null, onLive = loc.pathname.endsWith('/live')
+  const together = c.places > 1, late = lateFor(c, useTable(c).data), live = c.liveFixture !== null, onLive = loc.pathname.endsWith('/live')
   const simulate = <Button variant="secondary" className="mr-2" disabled={go.isPending} onClick={() => setAsking(true)}><FastForward />Simulate season</Button>
+  const day = <Button variant="secondary" className="mr-2" disabled={go.isPending} onClick={() => go.mutate('DAY')}><CalendarPlus />One day</Button>
   return (
     <div className="grid min-h-dvh grid-cols-[60px_minmax(0,1fr)] lg:grid-cols-[196px_minmax(0,1fr)]" style={{ '--club': c.primaryColor, '--club-ink': ink(c.primaryColor) } as React.CSSProperties}>
       <aside className="sticky top-0 flex h-dvh flex-col border-r border-line bg-[var(--chrome)]">
@@ -81,16 +82,16 @@ function Frame({ c }: { c: Career }) {
           <div><p className="num text-[19px] font-semibold leading-tight">{longDate(c.today)}</p><p className="text-xs text-muted-foreground">Season {c.seasonLabel}</p></div>
           <div className="flex items-center gap-px">
             {c.dismissed ? null : live ? !onLive && <Button onClick={() => void nav(`${base}/live`)}><Play />Return to match</Button>
-              : c.seasonOver ? <><Button variant="secondary" className="mr-2" onClick={() => void nav(`${base}/season`)}><Trophy />Season review</Button><Button disabled={go.isPending} onClick={() => go.mutate('NEW_SEASON')}>{go.isPending ? <Loader2 className="animate-spin" /> : <Play />}Start next season</Button><Advance disabled={go.isPending} run={s => go.mutate(s)} steps={[['DAY', 'One day'], ['WEEK', 'One week']]} /></>
-              : c.dueFixture ? <>{simulate}<Button disabled={go.isPending} onClick={() => void nav(`${base}/preview/${c.dueFixture!.id}`)}><Play />Play {c.dueFixture.homeId === c.clubId ? c.dueFixture.away : c.dueFixture.home}</Button></>
-              : <>{simulate}<Button disabled={go.isPending} onClick={() => go.mutate('NEXT_MATCH')}>{go.isPending ? <Loader2 className="animate-spin" /> : <Play />}{go.isPending ? 'Simulating the world' : 'Continue to next match'}</Button><Advance disabled={go.isPending} run={s => go.mutate(s)} steps={[['DAY', 'One day'], ['WEEK', 'One week']]} /></>}
+              : c.seasonOver ? <><Button variant="secondary" className="mr-2" onClick={() => void nav(`${base}/season`)}><Trophy />Season review</Button>{day}<Button disabled={go.isPending} onClick={() => go.mutate('NEW_SEASON')}>{go.isPending ? <Loader2 className="animate-spin" /> : <Play />}Start next season</Button><Advance disabled={go.isPending} run={s => go.mutate(s)} steps={[['WEEK', 'One week']]} /></>
+              : c.dueFixture ? <>{simulate}<Button disabled={go.isPending} onClick={() => void nav(`${base}/preview/${c.dueFixture!.id}`)}><Play />{late ? 'Prepare for' : 'Play'} {c.dueFixture.homeId === c.clubId ? c.dueFixture.away : c.dueFixture.home}</Button></>
+              : <>{simulate}{day}<Button disabled={go.isPending} onClick={() => go.mutate('NEXT_MATCH')}>{go.isPending ? <Loader2 className="animate-spin" /> : <Play />}{go.isPending ? 'Simulating the world' : 'Continue to next match'}</Button><Advance disabled={go.isPending} run={s => go.mutate(s)} steps={[['WEEK', 'One week']]} /></>}
           </div>
         </header>
         <FriendsBar c={c} />
         {go.isPending && <Progress id={c.id} from={c.today} season={go.variables === 'SEASON_END'} stopping={stopping} stop={() => { stop.current = true; setStopping(true) }} />}
         <main className="min-w-0 flex-1 p-3 lg:p-4">{c.dismissed ? <Dismissed c={c} /> : <Outlet context={c} />}</main>
         <Dialog open={asking} onOpenChange={setAsking}><DialogContent>
-          <DialogHeader><DialogTitle className="text-2xl">Simulate the season?</DialogTitle><DialogDescription>Your assistant picks the team and plays all your remaining matches. You see the final table at the end, and the next season waits until you start it.{together && ' Your friends have to choose this too.'} This takes several minutes. You can stop on the way.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle className="text-2xl">Simulate the season?</DialogTitle><DialogDescription>Your assistant picks the team and plays all your remaining matches. You see the final table at the end, and the next season waits until you start it.{together && ' It stops when you meet a friend, unless they simulate the season too.'} This takes several minutes. You can stop on the way.</DialogDescription></DialogHeader>
           <DialogFooter><Button variant="secondary" onClick={() => setAsking(false)}>Cancel</Button><Button onClick={() => { setAsking(false); go.mutate('SEASON_END') }}><FastForward />Simulate season</Button></DialogFooter>
         </DialogContent></Dialog>
       </div>

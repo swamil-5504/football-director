@@ -156,18 +156,31 @@ public class ResultService {
         return LeagueTable.calculate(rules(s), clubs(s.id), results(s.id), adj, scope, last, s.id);
     }
 
-    @Transactional
-    public void rebuild(long seasonId) {
-        CompetitionSeason s = seasons.findById(seasonId).orElseThrow();
-        if (rules(s).format() != CompetitionRules.Format.LEAGUE) return;
+    private static final String STANDING = "season_id, club_id, position, shared, played, wins, draws, losses, goals_for, goals_against, goal_difference, sporting_points, points_deducted, points_added, official_points, clean_sheets, fair_play, form) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+
+    private List<Object[]> rows(CompetitionSeason s) {
         List<Object[]> rows = new ArrayList<>();
         for (Standing t : table(s, LeagueTable.Scope.ALL, Integer.MAX_VALUE)) {
             StringBuilder form = new StringBuilder();
             t.form().forEach(form::append);
-            rows.add(new Object[]{seasonId, t.club(), t.position(), t.shared(), t.played(), t.wins(), t.draws(), t.losses(), t.goalsFor(), t.goalsAgainst(), t.goalDifference(), t.sportingPoints(), t.deducted(), t.added(), t.points(), t.cleanSheets(), t.fairPlay(), form.toString()});
+            rows.add(new Object[]{s.id, t.club(), t.position(), t.shared(), t.played(), t.wins(), t.draws(), t.losses(), t.goalsFor(), t.goalsAgainst(), t.goalDifference(), t.sportingPoints(), t.deducted(), t.added(), t.points(), t.cleanSheets(), t.fairPlay(), form.toString()});
         }
+        return rows;
+    }
+
+    /** Works out every table of a season from the results that can be seen now and stores it elsewhere. @param first what stands before the usual columns, with the value for it */
+    @Transactional
+    public void standings(long career, int year, String first, long value) {
+        for (CompetitionSeason s : seasons.findByCareerIdAndSeasonYearOrderByCompetitionId(career, year)) if (rules(s).format() == CompetitionRules.Format.LEAGUE)
+            db.batchUpdate(first + STANDING.replace("values (", "values (?,"), rows(s).stream().map(r -> { Object[] a = new Object[r.length + 1]; a[0] = value; System.arraycopy(r, 0, a, 1, r.length); return a; }).toList());
+    }
+
+    @Transactional
+    public void rebuild(long seasonId) {
+        CompetitionSeason s = seasons.findById(seasonId).orElseThrow();
+        if (rules(s).format() != CompetitionRules.Format.LEAGUE) return;
         db.update("delete from league_standing where season_id = ?", seasonId);
-        db.batchUpdate("insert into league_standing (season_id, club_id, position, shared, played, wins, draws, losses, goals_for, goals_against, goal_difference, sporting_points, points_deducted, points_added, official_points, clean_sheets, fair_play, form) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows);
+        db.batchUpdate("insert into league_standing (" + STANDING, rows(s));
         // The current matchday is the latest round that has begun.
         db.update("update competition_season set current_matchday = coalesce((select max(round) from fixture where season_id = ? and stage = 'LEAGUE' and status = 'COMPLETED'), 0) where id = ?", seasonId, seasonId);
     }

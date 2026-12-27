@@ -43,7 +43,22 @@ public final class WebConfig {
         private final JdbcTemplate db;
         private final ArrayDeque<Long> attempts = new ArrayDeque<>();
 
-        Doorkeeper(JdbcTemplate db) { this.db = db; }
+        private final Seen seen;
+
+        Doorkeeper(JdbcTemplate db, Seen seen) { this.db = db; this.seen = seen; }
+
+        /** The career a request reads from, if it is one. */
+        private Long career(String path, HttpServletRequest q) {
+            Matcher m = CAREER.matcher(path);
+            if (m.matches()) return Long.parseLong(m.group(1));
+            String asked = q.getParameter("careerId"), season = q.getParameter("seasonId");
+            if (asked != null && asked.matches("\\d{1,18}")) return Long.parseLong(asked);
+            m = SEASON.matcher(path);
+            if (m.matches()) season = m.group(1);
+            if (season != null && season.matches("\\d{1,18}")) return db.queryForList("select career_id from competition_season where id = ?", Long.class, Long.parseLong(season)).stream().findFirst().orElse(null);
+            m = MATCH.matcher(path);
+            return m.matches() ? db.queryForList("select s.career_id from fixture f join competition_season s on s.id = f.season_id where f.id = ?", Long.class, Long.parseLong(m.group(1))).stream().findFirst().orElse(null) : null;
+        }
 
         private static boolean here(HttpServletRequest q) throws IOException {
             return InetAddress.getByName(q.getRemoteAddr()).isLoopbackAddress() && Set.of("localhost", "127.0.0.1").contains(q.getServerName());
@@ -82,7 +97,7 @@ public final class WebConfig {
             // Both need the code, so both count as attempts to guess it.
             boolean joining = path.equals("/api/friends/join") && q.getMethod().equals("POST") || path.equals("/api/friends/clubs") && q.getMethod().equals("GET");
             if (joining && !here && tooMany()) { s.sendError(429, "Too many attempts. Wait a minute"); return; }
-            Pass pass = here ? career && !passes.isEmpty() ? passes.getFirst() : null : null;
+            Pass pass = here && career && !passes.isEmpty() ? passes.getFirst() : null;
             if (!here && path.startsWith("/api/") && !joining && !(read && Set.of("/api/meta", "/api/clubs", "/api/media", "/api/media/credits").contains(path))) {
                 for (Pass p : passes) if (allowed(path, q.getMethod(), read, q, p)) { pass = p; break; }
                 // The list of a phone's own careers, which can be empty, and a new one.
@@ -93,7 +108,8 @@ public final class WebConfig {
             // On the host's computer the key only counts for the career it belongs to.
             Seats.asking(pass == null ? null : pass.seat);
             Seats.device(device);
-            try { chain.doFilter(q, s); } finally { Seats.asking(null); Seats.device(null); }
+            // Friends and the date of the career are the same for everybody; what happened on later days is not shown.
+            try { if (read && path.startsWith("/api/")) seen.through(career(path, q), () -> chain.doFilter(q, s)); else chain.doFilter(q, s); } finally { Seats.asking(null); Seats.device(null); }
         }
 
         private record Pass(long seat, long career, boolean host) {}

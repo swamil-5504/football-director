@@ -61,7 +61,7 @@ export interface Shot { seq: number; side: number; minute: number; player: Id; x
 export interface OnPitch { id: Id; name: string; shirt: number; slot: number; condition: number; yellows: number; x: number; y: number; rating: number; goals: number; role: string }
 export interface LiveSide { clubId: Id; name: string; tactic: Tactic; players: OnPitch[]; bench: { id: Id; name: string; shirt: number; position: string; condition: number }[]; subsUsed: number; stats: TeamStats }
 export interface Live { fixtureId: Id; mySide: number; finished: boolean; clock: number; period: number; homeGoals: number; awayGoals: number; possessionSide: number; ballX: number; ballY: number; sides: LiveSide[]; commentary: Line[]; momentum: number[]; shots: Shot[]; weather: string; together: { drives: boolean; running: boolean; bothHere: boolean; stoppedByMe: boolean } | null }
-export interface Friend { clubId: Id; club: string; code: string; manager: string; host: boolean; you: boolean; ready: boolean; wants: string | null; away: boolean; matchToday: boolean }
+export interface Friend { clubId: Id; club: string; code: string; manager: string; host: boolean; you: boolean; today: string; simulating: boolean; away: boolean; matchToday: boolean }
 export interface FriendsTable { places: number; code: string; league: number | null; today: string; friends: Friend[]; addresses: string[] }
 /** What a friend with the code can choose from. */
 export interface Invitation { host: string; places: number; joined: number; clubs: (ClubLite & { country: string; stadium: string | null; capacity: number | null; founded: number | null; league: string; tier: number; players: number; leagueRank: number; takenBy: string | null })[] }
