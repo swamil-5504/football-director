@@ -14,6 +14,8 @@ def shot(name):
 
 
 def nodes():
+    # A failed dump must not leave the screen before it to be read again.
+    adb('shell', 'rm', '-f', '/sdcard/ui.xml')
     adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml')
     found = []
     for n in re.findall(r'<node [^>]*>', adb('shell', 'cat', '/sdcard/ui.xml')):
@@ -87,6 +89,10 @@ adb('shell', 'input', 'keyevent', '4')
 wait('Set the team')
 adb('shell', 'am', 'force-stop', APP)
 adb('shell', 'am', 'start', '-n', f'{APP}/.MainActivity')
-wait('Tester', 90)  # the phone remembers the game and its career
+wait('New career', 90)
+wait('Tester')  # the phone remembers the game and its career
 shot('5-again')
+tap('Tester')
+wait('Set the team')
+shot('6-continued')
 print('The app works on', width, 'x', height)
