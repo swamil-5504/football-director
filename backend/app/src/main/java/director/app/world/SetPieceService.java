@@ -51,7 +51,7 @@ public class SetPieceService {
         SetPiecePlan old = plan(c);
         Set<Long> all = new HashSet<>();
         for (List<Long> l : Arrays.asList(x.takers, x.penaltyTakers, x.freeKickTakers, x.captains)) if (l != null) {
-            if (l.contains(null) || new HashSet<>(l).size() != l.size() || l.size() > 5) throw ApiException.invalid("Name up to five different players for each job");
+            if (l.stream().anyMatch(Objects::isNull) || new HashSet<>(l).size() != l.size() || l.size() > 5) throw ApiException.invalid("Name up to five different players for each job");
             all.addAll(l);
         }
         if (!all.isEmpty() && db.queryForObject("select count(*) from career_player where career_id = ? and club_id = ? and player_id = any(?)", Integer.class, c.id, c.clubId, all.toArray(new Long[0])) != all.size()) throw ApiException.invalid("A chosen player is not in your squad");
