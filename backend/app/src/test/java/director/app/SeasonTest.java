@@ -97,8 +97,8 @@ class SeasonTest {
         assertEquals(0, world.advance(career.id, WorldService.Step.NEXT_MATCH).days());
         var review = app.getBean(director.app.web.CareerController.class).review(career.id);
         var league = (Map<?, ?>) review.get("league");
-        assertEquals(38, league.get("played"));
-        assertEquals(n("select official_points from league_standing where season_id = ? and club_id = ?", season("ENG1", 2026).id, app.getBean(Seats.class).get(career.id).clubId), league.get("points"));
+        assertEquals(46, league.get("played"), "Lincoln City play in the Championship");
+        assertEquals(n("select official_points from league_standing where season_id = ? and club_id = ?", season("ENG2", 2026).id, app.getBean(Seats.class).get(career.id).clubId), league.get("points"));
         assertTrue(((List<?>) review.get("honours")).stream().allMatch(h -> ((Map<?, ?>) h).get("winner") != null), "every competition has a winner");
         assertFalse(((List<?>) review.get("players")).isEmpty());
         for (int i = 0; i < 8; i++) world.advance(career.id, WorldService.Step.WEEK);
