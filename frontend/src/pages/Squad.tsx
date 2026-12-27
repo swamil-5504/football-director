@@ -33,7 +33,7 @@ export const squadCols: Col<Row>[] = [
 const ORDER = ['GK', 'RB', 'RWB', 'CB', 'LB', 'LWB', 'DM', 'CM', 'RM', 'LM', 'AM', 'RW', 'LW', 'ST']
 const UNIT: Record<string, string> = { GK: 'Goalkeepers', CENTRE_DEF: 'Defenders', WIDE_DEF: 'Defenders', MIDFIELD: 'Midfielders', ATTACK_MID: 'Attackers', WIDE_ATT: 'Attackers', STRIKER: 'Attackers' }
 
-export function SquadTable({ squad, captains }: { squad: SquadT; captains?: number[] }) {
+export function SquadTable({ squad, captains }: { squad: SquadT; captains?: (number | undefined)[] }) {
   const meta = useMeta(), [q, setQ] = useState(''), [unit, setUnit] = useState('All')
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
@@ -51,6 +51,6 @@ export function SquadTable({ squad, captains }: { squad: SquadT; captains?: numb
 
 export function Squad() {
   const c = useClub(), xi = useApi<TacticView[]>(`/careers/${c.id}/tactics`).data?.find(t => t.active)?.starters ?? [], lead = useCaptains(c.id, xi)
-  return <><h1 className="mb-3 text-3xl font-bold">Squad</h1><Load q={useApi<SquadT>(`/careers/${c.id}/squad`)}>{s => <Panel flush><SquadTable squad={s} captains={lead.club} /></Panel>}</Load>
+  return <><h1 className="mb-3 text-3xl font-bold">Squad</h1><Load q={useApi<SquadT>(`/careers/${c.id}/squad`)}>{s => <Panel flush><SquadTable squad={s} captains={[lead.ids[0], lead.vice]} /></Panel>}</Load>
     <p className="mt-2 text-xs text-muted-foreground">Names, squads and positions come from public sources. Ability, potential, wages and values are the game's own estimates.</p></>
 }
