@@ -39,6 +39,6 @@ public class Seats {
     }
 
     void refresh(Career c) {
-        c.seats = db.query("select * from seat where career_id = ? order by id", (rs, i) -> new Seat(rs.getLong("id"), rs.getLong("club_id"), rs.getString("manager_name"), rs.getString("manager_nationality"), rs.getString("style"), rs.getBoolean("host"), rs.getString("ready"), rs.getBoolean("away")), c.id);
+        c.seats = db.query("select * from seat where career_id = ? order by id", (rs, i) -> new Seat(rs.getLong("id"), rs.getLong("club_id"), rs.getString("manager_name"), rs.getString("manager_nationality"), rs.getString("style"), rs.getBoolean("host"), rs.getString("ready"), rs.getBoolean("away"), rs.getObject("today", java.time.LocalDate.class)), c.id);
     }
 }

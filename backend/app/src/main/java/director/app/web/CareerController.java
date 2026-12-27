@@ -68,7 +68,7 @@ public class CareerController {
 
     @GetMapping("/careers")
     public List<Map<String, Object>> list() {
-        return sql.rows("select k.id, k.name, k.places, e.manager_name, k.today, k.season_year, k.played_at, c.name club, c.code, c.primary_color, c.secondary_color from career k join seat e on e.career_id = k.id and (e.id = ? or ?::bigint is null and e.host) join club c on c.id = e.club_id order by k.played_at desc", Seats.asking(), Seats.asking());
+        return sql.rows("select k.id, k.name, k.places, e.manager_name, e.today, k.season_year, k.played_at, c.name club, c.code, c.primary_color, c.secondary_color from career k join seat e on e.career_id = k.id and (e.id = ? or ?::bigint is null and e.host) join club c on c.id = e.club_id order by k.played_at desc", Seats.asking(), Seats.asking());
     }
 
     @PostMapping("/careers")
@@ -77,7 +77,7 @@ public class CareerController {
 
     @GetMapping("/careers/{id}")
     public Map<String, Object> get(@PathVariable long id) {
-        Map<String, Object> m = sql.one("Career", "select k.id, k.name, k.places, e.manager_name, e.manager_nationality, e.style, e.dismissed, e.dismissal, k.today, k.season_year, e.club_id, c.name club, c.code, c.primary_color, c.secondary_color, c.stadium from career k join seat e on e.career_id = k.id join club c on c.id = e.club_id where k.id = ? and e.id = ?", id, careers.get(id).seat);
+        Map<String, Object> m = sql.one("Career", "select k.id, k.name, k.places, e.manager_name, e.manager_nationality, e.style, e.dismissed, e.dismissal, e.today, k.season_year, e.club_id, c.name club, c.code, c.primary_color, c.secondary_color, c.stadium from career k join seat e on e.career_id = k.id join club c on c.id = e.club_id where k.id = ? and e.id = ?", id, careers.get(id).seat);
         m.put("seasonLabel", SeasonService.label((Integer) m.get("seasonYear")));
         m.put("liveFixture", live.find(id).map(l -> l.match().fixture().id()).orElse(null));
         m.put("seasonOver", world.over(careers.get(id)));

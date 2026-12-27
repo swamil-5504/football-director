@@ -13,15 +13,20 @@ import java.util.function.Supplier;
  */
 @Entity
 public class Career {
-    /** @param away the assistant decides for this manager */
-    public record Seat(long id, long clubId, String managerName, String nationality, String style, boolean host, String ready, boolean away) {}
+    /** @param away the assistant decides for this manager, @param today how far this manager has got; never beyond {@link #world} */
+    public record Seat(long id, long clubId, String managerName, String nationality, String style, boolean host, String ready, boolean away, LocalDate today) {}
 
     /** No club has this number, so nothing belongs to "me" while nobody is looking. */
     private static final Long NOBODY = -1L;
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) public Long id;
     public String name, joinCode;
-    public LocalDate today;
+    /** How far the world has been played: the date of whoever is furthest ahead. */
+    @Column(name = "today") public LocalDate world;
+    /** The date where one is looking from: a manager's own, or the world's from nobody's seat. */
+    @Transient public LocalDate today;
+    /** Set while a manager who is behind plays a match, so that it happens on that day and not on the world's. */
+    @Transient public LocalDate clock;
     public int seasonYear, places = 1;
     public Integer league;
     public long seed;
@@ -38,6 +43,7 @@ public class Career {
     public void sit(Seat s) {
         seat = s == null ? null : (Long) s.id;
         clubId = s == null ? NOBODY : (Long) s.clubId;
+        today = s != null ? s.today : clock != null ? clock : world;
         managerName = s == null ? null : s.managerName;
         managerNationality = s == null ? null : s.nationality;
         style = s == null ? null : s.style;
@@ -70,6 +76,24 @@ public class Career {
 
     /** Once for every human manager. */
     public void each(Runnable work) { for (Seat s : seats) from(s, () -> { work.run(); return null; }); }
+
+    /** Once for each of these seats. */
+    public void each(List<Long> ids, Runnable work) { for (long id : ids) from(now(id), () -> { work.run(); return null; }); }
+
+    public Seat seat(long id) { return now(id); }
+
+    /** A manager reaches another day. */
+    public void reach(long id, LocalDate day) {
+        seats = seats.stream().map(s -> s.id == id ? new Seat(s.id, s.clubId, s.managerName, s.nationality, s.style, s.host, s.ready, s.away, day) : s).toList();
+        if (Objects.equals(seat, id)) today = day;
+    }
+
+    /** Does something that belongs to an earlier day than the one the world has reached. */
+    public void on(LocalDate day, Runnable work) {
+        LocalDate before = clock;
+        clock = day;
+        try { nobody(work); } finally { clock = before; }
+    }
 
     /** From the seat of the human in charge of the club; does nothing if there is none. */
     public void as(Long club, Runnable work) { at(club).ifPresent(s -> from(s, () -> { work.run(); return null; })); }

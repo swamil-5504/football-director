@@ -39,7 +39,7 @@ class AcademyIntegrationTest {
     static Career c() { return app.getBean(CareerService.class).get(career); }
     static int count(String sql, Object... a) { return db.queryForObject(sql, Integer.class, a); }
     static void until(LocalDate day) { while (c().today.isBefore(day)) app.getBean(WorldService.class).advance(career, WorldService.Step.DAY); }
-    static void jump(LocalDate day) { db.update("update career set today = ? where id = ?", day, career); }
+    static void jump(LocalDate day) { db.update("with x as (update career set today = ? where id = ? returning id, today) update seat s set today = x.today from x where s.career_id = x.id", day, career); }
 
     @Test @Order(1) void prospectsGrowAndCanBeSigned() {
         var v = academy.view(c());

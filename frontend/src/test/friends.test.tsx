@@ -12,7 +12,7 @@ afterEach(() => { vi.unstubAllGlobals(); queryClient.clear(); localStorage.clear
 const club = (id: number, name: string, takenBy: string | null = null) => ({ id, name, code: 'ABC', country: 'England', league: 'Premier League', leagueId: 1, takenBy, primaryColor: '#112233', secondaryColor: '#ffffff', stadium: null, capacity: 1, founded: 1900, tier: 1, players: 25, leagueRank: 2 })
 
 function show(addresses: string[], places = 3) {
-  const clubs = [club(1, 'Arsenal', 'Host'), club(2, 'Everton'), club(3, 'Fulham')], table = { places, code: 'GOOD', league: null, today: '2026-08-01', addresses, friends: [{ clubId: 1, club: 'Arsenal', code: 'ARS', manager: 'Host', host: true, you: true, ready: false, wants: null, away: false, matchToday: false }] }
+  const clubs = [club(1, 'Arsenal', 'Host'), club(2, 'Everton'), club(3, 'Fulham')], table = { places, code: 'GOOD', league: null, today: '2026-08-01', addresses, friends: [{ clubId: 1, club: 'Arsenal', code: 'ARS', manager: 'Host', host: true, you: true, today: '2026-08-01', simulating: false, away: false, matchToday: false }] }
   queryClient.setQueryData(['/media'], { players: {}, badges: {}, stadiums: {} })
   vi.stubGlobal('fetch', vi.fn(async (u: string, o?: RequestInit) => { if (o?.method === 'PUT') table.places = (JSON.parse(String(o.body)) as { places: number }).places; return new Response(JSON.stringify(u.includes('/careers/1/friends') ? table : u.endsWith('/api/clubs') ? clubs : { host: 'Host', places: 3, joined: 1, clubs })) }))
   return render(<QueryClientProvider client={queryClient}><MemoryRouter><Friends /></MemoryRouter></QueryClientProvider>)

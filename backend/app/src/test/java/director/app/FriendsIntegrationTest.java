@@ -50,7 +50,6 @@ class FriendsIntegrationTest {
         Career c = careers.create("Friends", "Host", "England", "BALANCED", db.queryForObject("select min(e.club_id) from initial_entry e where e.competition_id = ?", Long.class, league), 5L, 4, league);
         id = c.id;
         code = c.joinCode;
-        assertThrows(ApiException.class, () -> world.advance(id, Step.DAY), "nobody starts alone");
         assertThrows(ApiException.class, () -> careers.join("WRONGONE", "X", "England", "BALANCED", null));
         assertThrows(ApiException.class, () -> careers.invitation("WRONGONE"));
         var offer = careers.invitation(code.toLowerCase());
@@ -93,23 +92,18 @@ class FriendsIntegrationTest {
         db.update("update seat set board_pressure = 0.35 where id = ?", seats.get(2));
     }
 
-    @Test @Order(3) void timeWaitsForEveryone() {
+    @Test @Order(3) void nobodyWaitsForAnotherManagersTurn() {
         var today = as(0).today;
-        for (int i = 0; i < 3; i++) {
-            as(i);
-            var a = world.advance(id, i == 1 ? Step.DAY : Step.NEXT_MATCH);
-            assertEquals(3 - i, a.waitingFor().size());
-            assertEquals(today, careers.get(id).today);
-        }
-        as(3);
         var a = world.advance(id, Step.WEEK);
-        assertEquals(today.plusDays(1), a.today(), "the shortest wish counts");
-        assertEquals(0, count("select count(*) from seat where career_id = ? and ready is not null", id));
+        assertEquals(today.plusDays(7), a.today());
+        assertTrue(a.waitingFor().isEmpty());
+        assertEquals(today, as(1).today, "a friend keeps their own date");
+        assertEquals(0, count("select count(*) from training_log l join career_player x on x.career_id = l.career_id and x.player_id = l.player_id where l.career_id = ? and x.club_id = ?", id, as(1).clubId));
+        assertEquals(today.plusDays(1), world.advance(id, Step.DAY).today());
+        assertEquals(today.plusDays(7), as(0).today, "whoever is ahead is not pulled back");
+        assertEquals(today.plusDays(7), as(1).world);
         assertThrows(ApiException.class, () -> world.advance(id, Step.NEW_SEASON), "the season is not over");
-        // Simulating the season needs everyone; whoever wants less decides.
-        assertFalse(world.advance(id, Step.SEASON_END).waitingFor().isEmpty());
-        assertEquals("SEASON_END", careers.table(careers.get(id)).friends().stream().filter(CareerService.Friend::you).findFirst().orElseThrow().wants());
-        db.update("update seat set ready = null where career_id = ?", id);
+        assertEquals(List.of(today.plusDays(7), today.plusDays(1), today, today), careers.table(as(1)).friends().stream().map(CareerService.Friend::today).toList());
         assertThrows(ApiException.class, () -> careers.away(as(1), as(2).clubId, true));
     }
 
@@ -120,10 +114,17 @@ class FriendsIntegrationTest {
         long a = as(0).clubId, b = as(1).clubId;
         long meeting = db.queryForObject("select f.id from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.stage = 'LEAGUE' and f.home_id = ? and f.away_id = ?", Long.class, id, a, b);
         var day = as(0).today.plusDays(2);
+        assertTrue(day.isAfter(as(1).today));
         db.update("update fixture set match_date = ? where season_id in (select id from competition_season where career_id = ?) and match_date <= ? and (home_id in (?, ?) or away_id in (?, ?))", day.plusDays(200), id, day, a, b, a, b);
         db.update("update fixture set match_date = ? where id = ?", day, meeting);
-        onward();
+        as(0);
+        assertEquals(meeting, world.advance(id, Step.NEXT_MATCH).userFixture());
         assertEquals(day, as(0).today);
+        assertThrows(ApiException.class, () -> live.start(id, meeting, false), "the friend has not got there yet");
+        assertEquals(List.of("Ana"), world.advance(id, Step.SEASON_END).waitingFor(), "even the assistant waits for a match between friends");
+        assertEquals(day, as(0).today);
+        onward();
+        assertEquals(day, as(1).today);
         assertThrows(ApiException.class, () -> { as(0); live.instant(id, meeting); }, "a match between friends is played together");
         as(0);
         var l = live.start(id, meeting, false);
@@ -173,16 +174,24 @@ class FriendsIntegrationTest {
         int matches = 0;
         // Someone has to leave: the assistant takes over that team.
         careers.away(as(0), as(3).clubId, true);
-        for (int round = 0; round < 6; round++) {
-            for (int i = 0; i < 3; i++) {
-                Career c = as(i);
-                var due = db.queryForList("select f.id from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date <= ? and f.status = 'SCHEDULED' and (f.home_id = ? or f.away_id = ?)", Long.class, id, c.today, c.clubId, c.clubId);
-                for (long f : due) { matches++; try { live.instant(id, f); } catch (ApiException together) { live.start(id, f, false); as(i == 0 ? 1 : 0); for (int k = 0; k < 3; k++) { as(k); if (live.find(id).isPresent()) live.start(id, f, false); } for (int k = 0; k < 3; k++) { as(k); while (live.find(id).isPresent() && live.drives(careers.get(id), live.get(id)) && !live.get(id).sim().finished()) live.advance(id, 3000); } as(i); live.finish(id); } }
-            }
-            for (int i = 0; i < 3; i++) { as(i); world.advance(id, Step.NEXT_MATCH); }
+        for (int round = 0; round < 6; round++) for (int i = 0; i < 3; i++) {
+            final int mine = i;
+            Career c = as(i);
+            // Everyone plays when they like; only a match between friends needs both of them there.
+            if (world.advance(id, Step.NEXT_MATCH).userFixture() == null) continue;
+            c = as(i);
+            long f = db.queryForList("select f.id from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date <= ? and f.status = 'SCHEDULED' and (f.home_id = ? or f.away_id = ?) order by f.match_date", Long.class, id, c.today, c.clubId, c.clubId).getFirst();
+            int other = java.util.stream.IntStream.range(0, 3).filter(x -> count("select count(*) from fixture where id = ? and ? in (home_id, away_id)", f, as(x).clubId) > 0).filter(x -> x != mine).findFirst().orElse(-1);
+            as(i);
+            if (other < 0) { live.instant(id, f); matches++; continue; }
+            var meet = c.today;
+            if (as(other).today.isBefore(meet)) continue;
+            as(i); live.start(id, f, false); as(other); live.start(id, f, false);
+            for (int k : new int[]{i, other}) { as(k); while (live.drives(careers.get(id), live.get(id)) && !live.get(id).sim().finished()) live.advance(id, 3000); }
+            live.finish(id);
+            matches++;
         }
         System.out.printf("%d matches of friends, now %s (%.0f s)%n", matches, as(0).today, (System.nanoTime() - t) / 1e9);
-        // The first round only brings everyone to a matchday; each of the other five stops at a match.
         assertTrue(matches >= 5, matches + " matches");
         assertTrue(count("select count(*) from match_result r join fixture f on f.id = r.fixture_id where f.home_id = ? or f.away_id = ?", as(3).clubId, as(3).clubId) >= 1, "the assistant plays for the absent friend");
         for (int i = 0; i < 4; i++) {
@@ -198,7 +207,7 @@ class FriendsIntegrationTest {
         var market = app.getBean(MarketService.class);
         long buyer = as(0).clubId, seller = as(1).clubId;
         db.update("update club_finance set transfer_budget = 300000000, wage_budget = 9000000, balance = 400000000 where career_id = ? and club_id = ?", id, buyer);
-        db.update("update career set today = ? where id = ?", java.time.LocalDate.of(as(0).seasonYear + 1, 1, 8), id);
+        db.update("with x as (update career set today = ? where id = ? returning id, today) update seat s set today = x.today from x where s.career_id = x.id", java.time.LocalDate.of(as(0).seasonYear + 1, 1, 8), id);
         long player = db.queryForObject("select x.player_id from career_player x join player p on p.id = x.player_id where x.career_id = ? and x.club_id = ? and x.parent_id is null and p.positions not like 'GK%' order by x.ability desc offset 12 limit 1", Long.class, id, seller);
         long value = db.queryForObject("select value from career_player where career_id = ? and player_id = ?", Long.class, id, player);
         long deal = market.bid(as(0), player, new director.world.market.Sale.Offer(value, 0, 0, 0, 0), null);
@@ -207,7 +216,7 @@ class FriendsIntegrationTest {
         assertThrows(ApiException.class, () -> market.reply(as(2), deal, MarketService.Reply.ACCEPT, null), "not their player");
         assertThrows(ApiException.class, () -> market.reply(as(0), deal, MarketService.Reply.ACCEPT, null), "the buyer cannot accept");
         // Three nights later the offer still waits for the friend's answer.
-        for (int i = 0; i < 3; i++) { db.update("update career set today = today + 1 where id = ?", id); Career c = as(0); c.nobody(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(market, "day", c)); }
+        for (int i = 0; i < 3; i++) { db.update("with x as (update career set today = today + 1 where id = ? returning id, today) update seat s set today = x.today from x where s.career_id = x.id", id); Career c = as(0); c.nobody(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(market, "day", c)); }
         assertEquals("OFFER", db.queryForObject("select stage from deal where id = ?", String.class, deal));
         market.reply(as(1), deal, MarketService.Reply.COUNTER, value * 2);
         assertEquals(1, count("select count(*) from news where seat_id = ? and title like '%want more for%' and source = ?", seats.get(0), "deal:" + deal));
@@ -267,7 +276,6 @@ class FriendsIntegrationTest {
         assertThrows(ApiException.class, () -> careers.places(c.id, 5));
         var t = careers.places(c.id, 2);
         assertEquals(2, t.places());
-        assertThrows(ApiException.class, () -> world.advance(c.id, Step.DAY), "the world waits for the friend");
         assertEquals(1, careers.places(c.id, 1).places());
         world.advance(c.id, Step.DAY);
         assertEquals(t.code(), careers.places(c.id, 2).code(), "a link sent earlier still works");
@@ -276,9 +284,10 @@ class FriendsIntegrationTest {
         assertThrows(ApiException.class, () -> careers.places(c.id, 1), "the friend is not thrown out");
         Seats.asking(db.queryForObject("select id from seat where career_id = ? and not host", Long.class, c.id));
         assertThrows(ApiException.class, () -> careers.places(c.id, 3), "only the host invites");
-        assertFalse(world.advance(c.id, Step.DAY).waitingFor().isEmpty());
-        Seats.asking(null);
+        assertEquals(began.plusDays(2), careers.get(c.id).today, "a friend starts on the day the world has reached");
         assertEquals(began.plusDays(3), world.advance(c.id, Step.DAY).today());
+        Seats.asking(null);
+        assertEquals(began.plusDays(2), careers.get(c.id).today);
         careers.places(c.id, 4);
         assertEquals(2, careers.places(c.id, 2).friends().size());
     }

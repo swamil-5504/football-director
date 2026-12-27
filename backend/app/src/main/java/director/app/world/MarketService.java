@@ -228,10 +228,19 @@ public class MarketService {
         if (!open && busy == 0 && !renewals) return;
         Book b = new Book(c);
         var r = new SplittableRandom(c.seed * 7_919 + c.today.toEpochDay());
-        if (busy > 0) { deals(b, r); b = new Book(c); }
+        // Talks of a manager who is behind go on when that manager gets there.
+        var behind = c.seats.stream().filter(s -> s.today().isBefore(c.world)).map(Career.Seat::clubId).collect(Collectors.toSet());
+        if (busy > 0) { deals(b, r, d -> !behind.contains(d.buyer) && !behind.contains(d.seller)); b = new Book(c); }
         if (renewals) renew(b, r);
         if (open) for (K k : b.clubs.values()) if (!c.human(k.id) && k.league.rules().open(c.today) && Math.floorMod(k.id + c.today.toEpochDay(), 5) == 0) think(b, k, r);
         if (b.clubs.values().stream().map(k -> k.league.rules()).distinct().anyMatch(x -> x.daysLeft(c.today) == 0)) registration.submit(c, b.clubs.keySet());
+    }
+
+    /** The talks of one manager on a day that the rest of the world has already seen. */
+    void ownDay(Career c) {
+        long club = c.clubId;
+        if (db.queryForObject("select count(*) from deal where career_id = ? and " + OPEN + " and respond_on <= ? and (buyer = ? or seller = ?)", Integer.class, c.id, c.today, club, club) == 0) return;
+        c.on(c.today, () -> deals(new Book(c), new SplittableRandom(c.seed * 7_919 + c.today.toEpochDay() + club), d -> d.buyer == club || Objects.equals(d.seller, club)));
     }
 
     /** Values follow ability and age. */
@@ -319,9 +328,10 @@ public class MarketService {
         db.update("insert into agent_club values (?,?,?,?) on conflict (agent_id, club_id) do update set relation = greatest(-1, least(1, agent_club.relation + ?))", b.c.id, p.agent, club, change, change);
     }
 
-    private void deals(Book b, SplittableRandom r) {
+    private void deals(Book b, SplittableRandom r, java.util.function.Predicate<D> turn) {
         Career c = b.c;
         for (D d : find(c, OPEN + " and respond_on <= ?", c.today)) {
+            if (!turn.test(d)) continue;
             P p = b.player(d.player);
             K buyer = b.clubs.get(d.buyer);
             boolean mine = c.human(d.buyer);
@@ -364,7 +374,7 @@ public class MarketService {
             }
         }
         // Agreed players decide between everyone who reached this point.
-        Map<Long, List<D>> ready = find(c, "stage = 'AGREEMENT' and respond_on <= ?", c.today).stream().collect(Collectors.groupingBy(D::player, TreeMap::new, Collectors.toList()));
+        Map<Long, List<D>> ready = find(c, "stage = 'AGREEMENT' and respond_on <= ?", c.today).stream().filter(turn).collect(Collectors.groupingBy(D::player, TreeMap::new, Collectors.toList()));
         Map<Long, Long> spent = new HashMap<>();
         for (var e : ready.entrySet()) {
             var rivals = find(c, "player_id = ? and " + OPEN, e.getKey());

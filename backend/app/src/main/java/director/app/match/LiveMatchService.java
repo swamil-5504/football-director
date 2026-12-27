@@ -43,7 +43,15 @@ public class LiveMatchService {
         Optional<Live> existing = find(c);
         if (existing.isPresent()) return existing.get();
         FixtureRow f = due(c, fixtureId);
+        if (both(c, f)) {
+            var friend = c.at(f.homeId() == c.clubId ? f.awayId() : f.homeId()).orElseThrow();
+            if (friend.today().isBefore(f.matchDate())) throw ApiException.conflict(friend.managerName() + " has not reached this matchday yet");
+        }
+        // Whoever opens a match wants to play it themselves.
+        db.update("update seat set ready = null where id = ?", c.seat);
+        c.clock = c.today;
         var p = c.from(null, () -> matchday.prepare(c, List.of(f), assistant && !both(c, f)).getFirst());
+        c.clock = null;
         Live l = new Live(p, new MatchSimulation(p.home(), p.away(), p.context()));
         db.update("insert into live_match (career_id, fixture_id, seed, context, home_sheet, away_sheet, commands, step) values (?,?,?,?::jsonb,?::jsonb,?::jsonb,'[]',0)", careerId, fixtureId, p.context().seed(), json.write(p.context()), json.write(p.home()), json.write(p.away()));
         running.put(fixtureId, l);
@@ -64,7 +72,7 @@ public class LiveMatchService {
         if (find(c).isPresent()) throw ApiException.conflict("A match is already in progress");
         FixtureRow f = due(c, fixtureId);
         if (both(c, f)) throw ApiException.conflict("You play a friend: open the match together");
-        c.nobody(() -> matchday.complete(c, matchday.play(matchday.prepare(c, List.of(f), true))));
+        c.on(c.today, () -> matchday.complete(c, matchday.play(matchday.prepare(c, List.of(f), true))));
     }
 
     private FixtureRow due(Career c, long fixtureId) {
@@ -147,7 +155,7 @@ public class LiveMatchService {
         Live l = get(c);
         if (!l.sim.finished()) throw ApiException.conflict("The match is still being played");
         long id = l.match.fixture().id();
-        c.nobody(() -> matchday.complete(c, List.of(MatchdayService.played(l.match, l.sim.result()))));
+        c.on(c.today, () -> matchday.complete(c, List.of(MatchdayService.played(l.match, l.sim.result()))));
         db.update("delete from live_match where fixture_id = ?", id);
         running.remove(id);
         return id;

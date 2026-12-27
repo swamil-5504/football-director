@@ -39,7 +39,22 @@ public final class WebConfig {
         private final JdbcTemplate db;
         private final ArrayDeque<Long> attempts = new ArrayDeque<>();
 
-        Doorkeeper(JdbcTemplate db) { this.db = db; }
+        private final Seen seen;
+
+        Doorkeeper(JdbcTemplate db, Seen seen) { this.db = db; this.seen = seen; }
+
+        /** The career a request reads from, if it is one. */
+        private Long career(String path, HttpServletRequest q) {
+            Matcher m = CAREER.matcher(path);
+            if (m.matches()) return Long.parseLong(m.group(1));
+            String asked = q.getParameter("careerId"), season = q.getParameter("seasonId");
+            if (asked != null && asked.matches("\\d{1,18}")) return Long.parseLong(asked);
+            m = SEASON.matcher(path);
+            if (m.matches()) season = m.group(1);
+            if (season != null && season.matches("\\d{1,18}")) return db.queryForList("select career_id from competition_season where id = ?", Long.class, Long.parseLong(season)).stream().findFirst().orElse(null);
+            m = MATCH.matcher(path);
+            return m.matches() ? db.queryForList("select s.career_id from fixture f join competition_season s on s.id = f.season_id where f.id = ?", Long.class, Long.parseLong(m.group(1))).stream().findFirst().orElse(null) : null;
+        }
 
         private static boolean here(HttpServletRequest q) throws IOException {
             return InetAddress.getByName(q.getRemoteAddr()).isLoopbackAddress() && Set.of("localhost", "127.0.0.1").contains(q.getServerName());
@@ -69,7 +84,8 @@ public final class WebConfig {
             // On the host's computer the key only counts for the career it belongs to.
             boolean use = pass != null && (!here || m.matches() && Long.parseLong(m.group(1)) == pass.career);
             Seats.asking(use ? pass.seat : null);
-            try { chain.doFilter(q, s); } finally { Seats.asking(null); }
+            // Friends and the date of the career are the same for everybody; what happened on later days is not shown.
+            try { if (read && path.startsWith("/api/")) seen.through(career(path, q), () -> chain.doFilter(q, s)); else chain.doFilter(q, s); } finally { Seats.asking(null); }
         }
 
         private boolean allowed(String path, boolean read, HttpServletRequest q, long career) {

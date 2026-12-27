@@ -230,8 +230,10 @@ public class MediaService {
                 rs -> { desk.tell(c, "RUMOUR", rs.getLong(4), "rumour:" + rs.getLong(1), rs.getString(2), rs.getString(3), null); }, c.id, c.today.minusDays(1), c.humans(), c.humans(), c.humans(), c.humans());
         db.query("select d.id, p.name, d.buyer, b.name buyer_name, s.name seller_name, (d.offer->>'fee')::bigint fee from deal d join player p on p.id = d.player_id join club b on b.id = d.buyer join club s on s.id = d.seller where d.career_id = ? and d.stage = 'COMPLETED' and d.kind = 'TRANSFER' and d.changed >= ? and d.buyer <> all(?) and d.seller <> all(?) and (d.offer->>'fee')::bigint >= 20000000 order by d.id",
                 rs -> { desk.tell(c, "TRANSFER", rs.getLong("buyer"), "deal:" + rs.getLong("id"), rs.getString("name") + " joins " + rs.getString("buyer_name"), String.format(Locale.ROOT, "%s receive about €%.0fm.", rs.getString("seller_name"), rs.getLong("fee") / 1e6), null); }, c.id, c.today.minusDays(1), c.humans(), c.humans());
-        c.each(() -> next(c).filter(f -> f.matchDate().equals(c.today.plusDays(1))).ifPresent(f -> preview(c, f)));
     }
+
+    /** The papers on the eve of the match of the manager who is looking. */
+    void eve(Career c) { next(c).filter(f -> f.matchDate().equals(c.today.plusDays(1))).ifPresent(f -> preview(c, f)); }
 
     private void finances(Career c) {
         var m = db.queryForMap("select coalesce(sum(amount) filter (where amount > 0), 0) earned, coalesce(-sum(amount) filter (where amount < 0), 0) spent from ledger where career_id = ? and club_id = ? and kind <> 'OPENING' and day > ?", c.id, c.clubId, c.today.minusMonths(6));

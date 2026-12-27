@@ -59,10 +59,10 @@ public class CareerService {
         c.league = league;
         c.joinCode = places > 1 ? code() : null;
         c.seasonYear = db.queryForObject("select extract(year from min(match_date)) from initial_fixture", Integer.class);
-        c.today = db.queryForObject("select min(match_date) from initial_fixture", LocalDate.class).minusDays(10);
+        c.world = c.today = db.queryForObject("select min(match_date) from initial_fixture", LocalDate.class).minusDays(10);
         c.seed = seed == null ? System.nanoTime() & 0xFFFFFFFFL : seed;
         careers.saveAndFlush(c);
-        long seat = db.queryForObject("insert into seat (career_id, club_id, manager_name, manager_nationality, style, host) values (?,?,?,?,?,true) returning id", Long.class, c.id, clubId, manager.trim(), nationality.trim(), ph.name());
+        long seat = db.queryForObject("insert into seat (career_id, club_id, manager_name, manager_nationality, style, host, today) values (?,?,?,?,?,true,?) returning id", Long.class, c.id, clubId, manager.trim(), nationality.trim(), ph.name(), c.world);
         seats.refresh(c);
         c.sit(c.seats.getFirst());
         // Wages and values are estimates from ability, age and potential.
@@ -145,7 +145,7 @@ public class CareerService {
         byte[] secret = new byte[24];
         SECRET.nextBytes(secret);
         String key = HexFormat.of().formatHex(secret);
-        long seat = db.queryForObject("insert into seat (career_id, club_id, manager_name, manager_nationality, style, key_hash) values (?,?,?,?,?,?) returning id", Long.class, id, club, manager.trim(), nationality.trim(), ManagerBrain.Philosophy.valueOf(style).name(), hash(key));
+        long seat = db.queryForObject("insert into seat (career_id, club_id, manager_name, manager_nationality, style, key_hash, today) values (?,?,?,?,?,?,?) returning id", Long.class, id, club, manager.trim(), nationality.trim(), ManagerBrain.Philosophy.valueOf(style).name(), hash(key), c.world);
         seats.refresh(c);
         boolean early = db.queryForObject("select count(*) from match_result r join fixture f on f.id = r.fixture_id join competition_season s on s.id = f.season_id where s.career_id = ?", Integer.class, id) == 0;
         String name = clubs.findById(club).orElseThrow().name;
@@ -161,8 +161,8 @@ public class CareerService {
         return new Joined(id, club, name, key);
     }
 
-    /** @param waiting people who still have to press Continue, or a match of theirs that is not finished */
-    public record Friend(long clubId, String club, String code, String manager, boolean host, boolean you, boolean ready, String wants, boolean away, boolean matchToday) {}
+    /** @param today how far this manager has got, @param simulating the assistant may also play their matches against friends */
+    public record Friend(long clubId, String club, String code, String manager, boolean host, boolean you, LocalDate today, boolean simulating, boolean away, boolean matchToday) {}
 
     @org.springframework.beans.factory.annotation.Value("#{'${server.address:127.0.0.1}' != '127.0.0.1'}") private boolean open;
     @org.springframework.beans.factory.annotation.Value("${server.port:8080}") private int port;
@@ -181,8 +181,8 @@ public class CareerService {
     public Table table(Career c) {
         return new Table(c.places, c.joinCode, c.league, c.today, c.seats.stream().map(s -> {
             Club k = clubs.findById(s.clubId()).orElseThrow();
-            boolean match = db.queryForObject("select count(*) from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date <= ? and f.status in ('SCHEDULED', 'POSTPONED') and (f.home_id = ? or f.away_id = ?)", Integer.class, c.id, c.today, k.id, k.id) > 0;
-            return new Friend(k.id, k.name, k.code, s.managerName(), s.host(), Objects.equals(s.id(), c.seat), s.ready() != null, s.ready(), s.away(), match);
+            boolean match = db.queryForObject("select count(*) from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date <= ? and f.status in ('SCHEDULED', 'POSTPONED') and (f.home_id = ? or f.away_id = ?)", Integer.class, c.id, s.today(), k.id, k.id) > 0;
+            return new Friend(k.id, k.name, k.code, s.managerName(), s.host(), Objects.equals(s.id(), c.seat), s.today(), s.ready() != null, s.away(), match);
         }).toList(), addresses());
     }
 
@@ -196,8 +196,6 @@ public class CareerService {
         if (c.joinCode == null) c.joinCode = code();
         c.places = places;
         careers.saveAndFlush(c);
-        // What was agreed before does not bind the others.
-        db.update("update seat set ready = null where career_id = ?", career);
         return table(seats.get(career));
     }
 

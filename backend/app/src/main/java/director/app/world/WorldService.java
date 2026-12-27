@@ -13,7 +13,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.LocalDate;
 import java.util.List;
 
-/** The game clock. Each day is one transaction, so an interruption can never leave a day half done. */
+/**
+ * The game clock. Each day is one transaction, so an interruption can never leave a day half done.
+ * Every manager has their own date. Whoever is furthest ahead takes the rest of the world along; those behind them live through their own days
+ * and matches when they like. Managers only wait for each other when their teams meet, or when a cup round or the season needs a missing result.
+ */
 @Service
 public class WorldService {
     /** Only NEW_SEASON leaves a finished season behind; every other step stops there. */
@@ -22,8 +26,9 @@ public class WorldService {
     /**
      * @param seasonOver every competition is decided and the new season has not been started
      * @param more       a long simulation was handed back early; asking again continues it
+     * @param waitingFor friends without whom this manager cannot go on, and why
      */
-    public record Advanced(LocalDate today, int days, int matchesPlayed, Long userFixture, boolean newSeason, boolean seasonOver, boolean more, List<String> waitingFor) {}
+    public record Advanced(LocalDate today, int days, int matchesPlayed, Long userFixture, boolean newSeason, boolean seasonOver, boolean more, List<String> waitingFor, String why) {}
 
     private final Careers careers;
     private final Seats seats;
@@ -43,7 +48,8 @@ public class WorldService {
 
     public WorldService(Careers careers, Seats seats, MatchdayService matchday, SeasonService seasons, TrainingService training, PeopleService people, MarketService market, ManagerService managers, MediaService media, StaffService staff, AcademyService academy, RecruitmentService recruitment, JdbcTemplate db, TransactionTemplate tx) { this.careers = careers; this.seats = seats; this.matchday = matchday; this.seasons = seasons; this.training = training; this.people = people; this.market = market; this.managers = managers; this.media = media; this.staff = staff; this.academy = academy; this.recruitment = recruitment; this.db = db; this.tx = tx; }
 
-    private record Day(int matches, Long userFixture, boolean newSeason, LocalDate today, boolean moved) {}
+    /** @param stopped the match this manager has to play before time can pass */
+    private record Day(int matches, Long stopped, boolean newSeason, List<String> waitingFor, String why) {}
 
     /**
      * Moves time on. Stops early on a day when the user's club plays, unless the assistant takes the matches
@@ -53,37 +59,15 @@ public class WorldService {
 
     /** @param millis after which simulating to the end of the season pauses between two days, so that a screen can follow and stop it */
     public Advanced advance(long careerId, Step step, long millis) {
-        Career c = seats.get(careerId);
         placeAbsent(careerId);
-        if (betweenClubs(careerId)) throw ApiException.conflict(db.queryForObject("select dismissed is not null from seat where id = ?", Boolean.class, c.seat) ? "Choose your next club first" : "A friend has to choose a new club first");
+        Career c = seats.get(careerId);
+        if (dismissed(c.seat)) throw ApiException.conflict("Choose your next club first");
         boolean over = over(c);
         if (step == Step.NEW_SEASON && !over) throw ApiException.conflict("The season is not over yet");
-        if (over && (step == Step.NEXT_MATCH || step == Step.SEASON_END || step != Step.NEW_SEASON && lastDay(c))) return new Advanced(c.today, 0, 0, null, false, true, false, List.of());
-        if (!c.shared()) return move(c, step, millis);
-        Step agreed = tx.execute(t -> agree(careerId, step));
-        if (agreed == null) {
-            Career now = seats.get(careerId);
-            return new Advanced(now.today, 0, 0, mine(now), false, over, false, now.seats.stream().filter(s -> s.ready() == null && !s.away()).map(Career.Seat::managerName).toList());
-        }
-        Advanced a = move(c, agreed, millis);
-        // Everyone's agreement holds until the season has been played.
-        if (agreed == Step.SEASON_END && !a.more) db.update("update seat set ready = null where career_id = ?", careerId);
-        return a;
-    }
-
-    /** Time is everyone's. @return the shortest step anybody asked for once all are ready, or null while someone is not */
-    private Step agree(long careerId, Step step) {
-        Career c = seats.lock(careerId);
-        if (c.seats.size() < c.places) throw ApiException.conflict("Still waiting for friends to join with the code " + c.joinCode);
-        // Someone's unplayed match has to be finished first.
-        if (mine(c) != null && step != Step.SEASON_END) return null;
-        db.update("update seat set ready = ? where id = ?", step.name(), c.seat);
-        seats.look(c);
-        if (c.seats.stream().anyMatch(s -> s.ready() == null && !s.away())) return null;
-        if (db.queryForObject("select count(*) from live_match where career_id = ?", Integer.class, careerId) > 0) return null;
-        Step agreed = c.seats.stream().filter(s -> s.ready() != null).map(s -> Step.valueOf(s.ready())).min(java.util.Comparator.naturalOrder()).orElse(step);
-        if (agreed != Step.SEASON_END) db.update("update seat set ready = null where career_id = ?", careerId);
-        return agreed;
+        // Whoever simulates the season lets the assistant play against a friend who does the same.
+        db.update("update seat set ready = ? where id = ?", step == Step.SEASON_END ? step.name() : null, c.seat);
+        if (over && (step == Step.NEXT_MATCH || step == Step.SEASON_END || step != Step.NEW_SEASON && lastDay(c))) return new Advanced(c.today, 0, 0, null, false, true, false, List.of(), null);
+        return move(c, step, millis);
     }
 
     /** Every competition of the season is decided, and the next season has not begun. */
@@ -99,29 +83,20 @@ public class WorldService {
         int limit = switch (step) { case DAY -> 1; case WEEK -> 7; default -> 366; };
         boolean assistant = step == Step.SEASON_END;
         int played = 0;
-        LocalDate today = from;
         for (int i = 0; i < limit; i++) {
-            Day d = tx.execute(s -> day(careerId, assistant));
+            Day d = tx.execute(s -> day(seats.lock(careerId), assistant));
             played += d.matches;
-            today = d.today;
-            int days = (int) (today.toEpochDay() - from.toEpochDay());
-            if (d.userFixture != null) return new Advanced(today, days, played, mine(seats.get(careerId)), false, false, false, List.of());
-            if (betweenClubs(careerId)) return new Advanced(today, days, played, null, d.newSeason, false, false, List.of());
-            if (d.newSeason) return new Advanced(today, days, played, null, true, false, false, List.of());
-            if (step != Step.NEW_SEASON) {
-                Career now = seats.get(careerId);
-                // Stop when the last trophy has been won, and again before the first day of the next season.
-                if (over(now) && (!over || lastDay(now))) return new Advanced(today, days, played, null, false, true, false, List.of());
-            }
-            if (assistant && System.currentTimeMillis() - began > millis) return new Advanced(today, days, played, null, false, false, true, List.of());
+            Career now = seats.get(careerId);
+            boolean ended = step != Step.NEW_SEASON && over(now) && (!over || lastDay(now)); // when the last trophy has been won, and again before the first day of the next season
+            boolean later = assistant && System.currentTimeMillis() - began > millis;
+            if (d.stopped != null || d.newSeason || !d.waitingFor.isEmpty() || dismissed(now.seat) || ended || later)
+                return new Advanced(now.today, days(from, now.today), played, d.stopped, d.newSeason, ended, later && !ended && d.stopped == null && d.waitingFor.isEmpty() && !dismissed(now.seat), d.waitingFor, d.why);
         }
-        return new Advanced(today, (int) (today.toEpochDay() - from.toEpochDay()), played, null, false, over, false, List.of());
+        Career now = seats.get(careerId);
+        return new Advanced(now.today, days(from, now.today), played, null, false, over, false, List.of(), null);
     }
 
-    private Day day(long careerId, boolean assistant) {
-        Career c = seats.lock(careerId);
-        return c.from(null, () -> day(c, assistant));
-    }
+    private static int days(LocalDate from, LocalDate to) { return (int) (to.toEpochDay() - from.toEpochDay()); }
 
     /** Whoever is away cannot choose, so the biggest club that wants them gets them and the others can play on. */
     private void placeAbsent(long career) {
@@ -133,64 +108,129 @@ public class WorldService {
         } finally { Seats.asking(asking); }
     }
 
-    private boolean betweenClubs(long career) { return db.queryForObject("select count(*) from seat where career_id = ? and dismissed is not null and not away", Integer.class, career) > 0; }
+    private boolean dismissed(long seat) { return db.queryForObject("select dismissed is not null from seat where id = ?", Boolean.class, seat); }
 
+    /** One day for the manager who is asking, and for the world if nobody has been there yet. */
     private Day day(Career c, boolean assistant) {
         c.assisted = assistant;
-        // Finish today first: if the user's match is still unplayed, time cannot pass.
-        Long pending = userFixture(c);
-        if (pending != null && !assistant) return new Day(0, pending, false, c.today, false);
-        int played = playToday(c, assistant);
-        c.today = c.today.plusDays(1);
-        overnight(c);
+        long me = c.seat;
+        List<FixtureRow> mine = due(c, c.today, c.clubId);
+        // Finish today first: while the user's match is unplayed, time cannot pass.
+        if (!mine.isEmpty() && !assistant) return new Day(0, mine.getFirst().id(), false, List.of(), null);
+        for (FixtureRow f : mine) {
+            var friend = rival(c, f, c.clubId);
+            if (friend != null && !agrees(friend, f)) return new Day(0, null, false, List.of(friend.managerName()), "MATCH");
+        }
+        boolean first = !c.today.isBefore(c.world);
+        if (first) {
+            catchUp(c);
+            List<String> missing = missing(c);
+            if (!missing.isEmpty()) return new Day(0, null, false, missing, c.world.isBefore(summer(c)) ? "CUP" : "SEASON");
+        }
+        int played = 0;
+        if (first) played = playToday(c, assistant ? me : null);
+        else if (!mine.isEmpty()) { play(c, c.today, mine); played = mine.size(); }
+        LocalDate next = c.today.plusDays(1);
+        List<Long> moving = first ? c.seats.stream().filter(s -> s.id() == me || s.away()).map(Career.Seat::id).toList() : List.of(me);
+        if (first) c.world = next;
+        for (long s : moving) c.reach(s, next);
+        overnight(c, moving, first);
         boolean fresh = false;
-        if (c.today.getMonthValue() == 7 && c.today.getDayOfMonth() == 1 && c.today.getYear() > c.seasonYear) {
+        if (first && next.getMonthValue() == 7 && next.getDayOfMonth() == 1 && next.getYear() > c.seasonYear) {
             if (!seasons.finished(c)) throw ApiException.conflict("The season cannot end: an abandoned match still needs a new date or an official result");
-            seasons.nextSeason(c);
-            market.newSeason(c);
-            academy.newSeason(c);
-            managers.newSeason(c);
-            media.newSeason(c);
+            // Summer has no matches, so everybody meets again on its first day.
+            for (Career.Seat s : c.seats) c.reach(s.id(), next);
+            c.nobody(() -> {
+                seasons.nextSeason(c);
+                market.newSeason(c);
+                academy.newSeason(c);
+                managers.newSeason(c);
+                media.newSeason(c);
+            });
             db.update("update career_player set season_yellows = 0, condition = 1 where career_id = ?", c.id);
             fresh = true;
         }
-        careers.saveAndFlush(c);
-        Long mine = userFixture(c);
-        if (mine != null && !assistant) { played += playToday(c, false); return new Day(played, mine, fresh, c.today, true); }
-        return new Day(played, null, fresh, c.today, true);
+        for (Career.Seat s : c.seats) db.update("update seat set today = ? where id = ?", s.today(), s.id());
+        if (first) careers.saveAndFlush(c);
+        Long stop = assistant ? null : due(c, c.today, c.seat(me).clubId()).stream().map(FixtureRow::id).findFirst().orElse(null);
+        // On the user's matchday the others have played as well.
+        if (stop != null && first) played += playToday(c, null);
+        return new Day(played, stop, fresh, List.of(), null);
     }
 
-    /** A match that waits for a human who is there to manage it. */
-    private Long userFixture(Career c) { return due(c, c.seats.stream().filter(s -> !s.away()).map(Career.Seat::clubId).toArray(Long[]::new)); }
+    private static LocalDate summer(Career c) { return LocalDate.of(c.seasonYear + 1, 6, 1); }
 
-    private Long mine(Career c) { return due(c, c.clubId); }
-
-    private Long due(Career c, Long... clubs) {
-        return db.queryForList("select f.id from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date <= ? and f.status in ('SCHEDULED', 'POSTPONED') and (f.home_id = any(?) or f.away_id = any(?)) order by f.match_date limit 1", Long.class, c.id, c.today, clubs, clubs).stream().findFirst().orElse(null);
+    /** Unplayed matches of these clubs up to a day. */
+    private List<FixtureRow> due(Career c, LocalDate until, Long... clubs) {
+        return db.query("select f.* from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date <= ? and f.status in ('SCHEDULED', 'POSTPONED') and (f.home_id = any(?) or f.away_id = any(?)) order by f.match_date, f.id", ResultService.FIXTURE, c.id, until, clubs, clubs);
     }
 
-    private static boolean waits(Career c, long club) { return c.at(club).filter(s -> !s.away()).isPresent(); }
+    /** The friend on the other side of a match, if one is there to manage it. */
+    private static Career.Seat rival(Career c, FixtureRow f, long club) { return c.at(f.homeId() == club ? f.awayId() : f.homeId()).filter(s -> !s.away()).orElse(null); }
 
-    /** Plays every other match due today; the user's own only when the assistant is in charge. */
-    private int playToday(Career c, boolean includeUser) {
-        List<FixtureRow> due = db.query("select f.* from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date <= ? and f.status in ('SCHEDULED', 'POSTPONED') order by f.id", ResultService.FIXTURE, c.id, c.today);
-        List<FixtureRow> now = due.stream().filter(f -> includeUser || !waits(c, f.homeId()) && !waits(c, f.awayId())).toList();
-        if (now.isEmpty()) return 0;
-        matchday.complete(c, matchday.play(matchday.prepare(c, now, true)));
+    /** Both simulate the season and have got this far, so the assistants may play it. */
+    private static boolean agrees(Career.Seat friend, FixtureRow f) { return friend.ready() != null && !friend.today().isBefore(f.matchDate()); }
+
+    /** Friends whose missing result holds up a cup draw, or in June the end of the season. League matches can be played late. */
+    private List<String> missing(Career c) {
+        Long[] others = c.seats.stream().filter(s -> s.id() != c.seat && !s.away()).map(Career.Seat::clubId).toArray(Long[]::new);
+        if (others.length == 0) return List.of();
+        return due(c, c.world, others).stream()
+                .filter(f -> !c.world.isBefore(summer(c)) || !f.matchDate().isAfter(c.world.minusDays(5)) && (!f.stage().equals(SeasonService.LEAGUE) || lastBeforeDraw(f)))
+                .flatMap(f -> java.util.stream.Stream.of(f.homeId(), f.awayId())).filter(k -> List.of(others).contains(k)).map(k -> c.at(k).orElseThrow().managerName()).distinct().toList();
+    }
+
+    /** The last matchday of a European league phase. */
+    private boolean lastBeforeDraw(FixtureRow f) { return db.queryForObject("select k.type = 'EUROPE' and ? = (select max(round) from fixture where season_id = s.id and stage = 'LEAGUE') from competition_season s join competition k on k.id = s.competition_id where s.id = ?", Boolean.class, f.round(), f.seasonId()); }
+
+    /** Someone who was behind and then handed over to the assistant joins the others. */
+    private void catchUp(Career c) {
+        for (long id : c.seats.stream().filter(Career.Seat::away).map(Career.Seat::id).toList()) while (c.seat(id).today().isBefore(c.world)) {
+            Career.Seat s = c.seat(id);
+            List<FixtureRow> waiting = due(c, s.today(), s.clubId()).stream().filter(f -> rival(c, f, s.clubId()) == null).toList();
+            if (!waiting.isEmpty()) play(c, s.today(), waiting);
+            c.reach(id, s.today().plusDays(1));
+            overnight(c, List.of(id), false);
+            db.update("update seat set today = ? where id = ?", c.seat(id).today(), id);
+        }
+    }
+
+    private void play(Career c, LocalDate day, List<FixtureRow> matches) { c.on(day, () -> matchday.complete(c, matchday.play(matchday.prepare(c, matches, true)))); }
+
+    /** Plays the world's matches, except those a human is there to manage. @param assisted the manager whose assistant takes them today, or null */
+    private int playToday(Career c, Long assisted) {
+        List<FixtureRow> due = db.query("select f.* from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date <= ? and f.status in ('SCHEDULED', 'POSTPONED') order by f.id", ResultService.FIXTURE, c.id, c.world);
+        List<FixtureRow> now = due.stream().filter(f -> {
+            var there = c.seats.stream().filter(s -> !s.away() && (s.clubId() == f.homeId() || s.clubId() == f.awayId())).toList();
+            // What a simulating friend agreed to only counts for matches against the one who is simulating now.
+            return there.isEmpty() || there.stream().anyMatch(s -> Long.valueOf(s.id()).equals(assisted)) && there.stream().allMatch(s -> Long.valueOf(s.id()).equals(assisted) || agrees(s, f));
+        }).toList();
+        if (!now.isEmpty()) play(c, c.world, now);
         return now.size();
     }
 
-    /** The user's club trains and recovers in detail. Others recover by {@link director.world.training.Workload#rivalRecovery}; morale drifts back to normal. */
-    private void overnight(Career c) {
-        db.update("update career_player set condition = case when club_id = any(?) then condition else condition + (0.935 - condition) * (0.42 + (attributes->>'NATURAL_FITNESS')::numeric * 0.0025) end, morale = morale + (0.7 - morale) * 0.02 where career_id = ? and (club_id <> all(?) and abs(condition - 0.935) > 0.001 or abs(morale - 0.7) > 0.005)", c.humans(), c.id, c.humans());
-        c.each(() -> training.dayEnded(c));
-        if (c.today.getDayOfMonth() == 1) training.monthEnded(c);
-        if (c.today.getDayOfWeek() == java.time.DayOfWeek.MONDAY) c.each(() -> { people.week(c); recruitment.week(c); });
-        market.day(c);
-        c.each(() -> staff.day(c));
-        academy.day(c);
-        managers.day(c);
-        media.day(c);
-        db.update("update career_player set injury = null, injured_until = null where career_id = ? and injured_until <= ?", c.id, c.today);
+    /**
+     * The user's club trains and recovers in detail. Others recover by {@link director.world.training.Workload#rivalRecovery}; morale drifts back to normal.
+     *
+     * @param moving seats that reach a new day, @param world whether the rest of the world does too
+     */
+    private void overnight(Career c, List<Long> moving, boolean world) {
+        // Clubs whose managers are still on an earlier day are left alone.
+        Long[] still = c.seats.stream().filter(s -> !moving.contains(s.id())).map(Career.Seat::clubId).toArray(Long[]::new), mine = moving.stream().map(id -> c.seat(id).clubId()).toArray(Long[]::new);
+        if (world) db.update("update career_player set condition = case when club_id = any(?) then condition else condition + (0.935 - condition) * (0.42 + (attributes->>'NATURAL_FITNESS')::numeric * 0.0025) end, morale = morale + (0.7 - morale) * 0.02 where career_id = ? and coalesce(club_id, -1) <> all(?) and (club_id <> all(?) and abs(condition - 0.935) > 0.001 or abs(morale - 0.7) > 0.005)", c.humans(), c.id, still, c.humans());
+        else db.update("update career_player set morale = morale + (0.7 - morale) * 0.02 where career_id = ? and club_id = any(?) and abs(morale - 0.7) > 0.005", c.id, mine);
+        c.each(moving, () -> training.dayEnded(c));
+        if (world && c.world.getDayOfMonth() == 1) c.nobody(() -> training.monthEnded(c));
+        c.each(moving, () -> { if (c.today.getDayOfWeek() == java.time.DayOfWeek.MONDAY) { people.week(c); recruitment.week(c); } });
+        if (world) c.nobody(() -> market.day(c)); else c.each(moving, () -> market.ownDay(c));
+        c.each(moving, () -> staff.day(c));
+        if (world) c.nobody(() -> {
+            academy.day(c);
+            managers.day(c);
+            media.day(c);
+        });
+        c.each(moving, () -> media.eve(c));
+        if (world) db.update("update career_player set injury = null, injured_until = null where career_id = ? and coalesce(club_id, -1) <> all(?) and injured_until <= ?", c.id, still, c.world);
+        else for (long id : moving) db.update("update career_player set injury = null, injured_until = null where career_id = ? and club_id = ? and injured_until <= ?", c.id, c.seat(id).clubId(), c.seat(id).today());
     }
 }
