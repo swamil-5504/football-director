@@ -93,7 +93,9 @@ class MatchdayIntegrationTest {
         TeamSheet mine = fixture.homeId() == c().clubId ? p.home() : p.away(), theirs = mine == p.home() ? p.away() : p.home();
         assertEquals(10, mine.setPieces().corners().getFirst().jobs().size(), "jobs are filled in from the line-up");
         assertEquals(Marking.ZONAL, mine.setPieces().defence().marking());
-        assertEquals(List.of(corner), mine.setPieces().takers());
+        assertEquals(corner, mine.setPieces().takers().getFirst(), "the named taker comes first");
+        assertTrue(mine.setPieces().takers().stream().skip(1).allMatch(id -> mine.starters().stream().anyMatch(m -> m.id() == id)) && mine.setPieces().takers().size() > 1, "then the best in the line-up, in case he does not play");
+        assertEquals(List.of(corner), pieces.plan(c()).takers(), "the choice itself stays as it was made");
         assertEquals(3, theirs.setPieces().corners().size());
 
         // A live match stored half-way must come back with the same officials, weather and routines.
