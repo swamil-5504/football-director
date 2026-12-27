@@ -40,6 +40,7 @@ class OwnCalendarsTest {
                 var q = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://localhost:" + app.getEnvironment().getProperty("local.server.port") + "/api" + path)).header("Host", k == null ? "localhost" : "192.168.1.20:8080");
                 if (k != null) q.header("Cookie", "fd_seat=" + k);
                 var r = http.send(q.build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+                if (r.statusCode() == 204) return null; // no press conference today
                 assertEquals(200, r.statusCode(), path + " " + r.body());
                 return new tools.jackson.databind.ObjectMapper().readTree(r.body());
             } catch (java.io.IOException | InterruptedException e) { throw new RuntimeException(e); }
