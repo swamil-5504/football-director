@@ -49,11 +49,13 @@ export function TacticBoard({ slots, tokens, codes, shape, selected, onSelect, o
   const photos = usePhotos(tokens.map(t => t?.photo))
   const s = (w - PAD * 2) / W, h = Math.min(L * s * 0.86 + PAD + FOOT, winH <= 500 && w > 0 && matchMedia?.('(pointer: coarse)').matches ? Math.max(270, winH - 96) : Math.max(520, winH - (maxFromTop ?? 235))), sy = (h - PAD - FOOT) / L
   const px = (y: number) => PAD + y * s, py = (x: number) => PAD + (L - x) * sy
-  const r = Math.max(h < 330 ? 14 : 17, Math.min(27, w / 23, h / 24)), pic = r * 0.95
+  const small = h < 330, r = Math.max(small ? 14 : 17, Math.min(27, w / 23, h / 24)), pic = r * 0.95
   const nearest = (e: React.DragEvent) => {
     const b = box.current!.getBoundingClientRect(), all = glide.map((p, i) => ({ i, d: Math.hypot(px(p.y) - (e.clientX - b.left), py(p.x) - (e.clientY - b.top)) })).sort((a, c) => a.d - c.d)
     return all[0].d < r * 2.6 ? all[0].i : null
   }
+  // On a small pitch the role and the rating stand beside the face, so a name does not cover the player behind.
+  const left = small ? -r - 27 : -r - 12, right = small ? r - 2 : r - 14, side = small ? -5 : r - 5
   return (
     <div ref={box} className="w-full bg-[#0f2a24]" onDragOver={onDropPlayer && (e => { if (!e.dataTransfer.types.includes('text/player')) return; e.preventDefault(); setOver(nearest(e)) })} onDragLeave={() => setOver(null)}
       onDrop={onDropPlayer && (e => { const id = Number(e.dataTransfer.getData('text/player')), i = nearest(e); setOver(null); if (id && i !== null) { e.preventDefault(); onDropPlayer(i, id) } })}>
@@ -79,10 +81,10 @@ export function TacticBoard({ slots, tokens, codes, shape, selected, onSelect, o
                 <Circle radius={r} fill={t ? color : '#0f2a24'} stroke={t?.warn ? '#f0616d' : t ? '#e6ebf3' : '#93a1b8'} strokeWidth={t?.warn ? 3 : 1.5} shadowColor="#000000" shadowBlur={9} shadowOpacity={0.55} shadowOffsetY={3} dash={t ? undefined : [4, 4]} />
                 {img ? <Group clipFunc={c => { c.arc(0, 0, r - 2, 0, Math.PI * 2) }}><KImage image={img} x={-pic} y={-pic * 0.95} width={pic * 2} height={(pic * 2 * img.height) / img.width} /></Group>
                   : <Text text={t ? String(t.shirt ?? '') : '+'} width={r * 2} x={-r} y={-r * 0.5} align="center" fontSize={r} fontStyle="700" fontFamily="Barlow Condensed" fill={t ? ink(color) : '#93a1b8'} />}
-                <Rect x={-r - 12} y={r - 5} width={29} height={15} fill="#0a111d" stroke="#4a7a6b" strokeWidth={0.8} cornerRadius={2} /><Text text={codes[i] ?? ''} x={-r - 12} y={r - 4} width={29} align="center" fontSize={12} fontStyle="600" fontFamily="Barlow Condensed" fill="#e6ebf3" />
-                {t?.rating !== undefined && <><Rect x={r - 14} y={r - 5} width={25} height={15} fill="#0a111d" stroke="#4a7a6b" strokeWidth={0.8} cornerRadius={2} /><Text text={t.rating.toFixed(0)} x={r - 14} y={r - 4} width={25} align="center" fontSize={12.5} fontStyle="700" fontFamily="Barlow Condensed" fill="#4fd1a5" /></>}
+                <Rect x={left} y={side} width={29} height={15} fill="#0a111d" stroke="#4a7a6b" strokeWidth={0.8} cornerRadius={2} /><Text text={codes[i] ?? ''} x={left} y={side + 1} width={29} align="center" fontSize={12} fontStyle="600" fontFamily="Barlow Condensed" fill="#e6ebf3" />
+                {t?.rating !== undefined && <><Rect x={right} y={side} width={25} height={15} fill="#0a111d" stroke="#4a7a6b" strokeWidth={0.8} cornerRadius={2} /><Text text={t.rating.toFixed(0)} x={right} y={side + 1} width={25} align="center" fontSize={12.5} fontStyle="700" fontFamily="Barlow Condensed" fill="#4fd1a5" /></>}
                 {t?.captain && <><Circle x={r * 0.75} y={-r * 0.75} radius={8} fill="#f2b84b" stroke="#0a111d" strokeWidth={1.2} /><Text text="C" x={r * 0.75 - 8} y={-r * 0.75 - 6} width={16} align="center" fontSize={13} fontStyle="700" fontFamily="Barlow Condensed" fill="#0a111d" /></>}
-                <Text text={t?.name ?? 'Choose a player'} x={-60} y={r + 12} width={120} align="center" fontSize={12.5} fontStyle="600" fontFamily="Inter Variable" fill="#f2f5fa" shadowColor="#0a111d" shadowBlur={3} shadowOpacity={1} wrap="none" ellipsis />
+                <Text text={t?.name ?? 'Choose a player'} x={-60} y={small ? r + 2 : r + 12} width={120} align="center" fontSize={small ? 11.5 : 12.5} fontStyle="600" fontFamily="Inter Variable" fill="#f2f5fa" shadowColor="#0a111d" shadowBlur={3} shadowOpacity={1} wrap="none" ellipsis />
               </Group>
             )
           })}
