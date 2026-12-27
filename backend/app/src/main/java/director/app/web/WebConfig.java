@@ -102,7 +102,12 @@ public final class WebConfig {
                 for (Pass p : passes) if (allowed(path, q.getMethod(), read, q, p)) { pass = p; break; }
                 // The list of a phone's own careers, which can be empty, and a new one.
                 boolean own = device != null && path.equals("/api/careers") && (read || q.getMethod().equals("POST"));
-                if (pass == null && !own) { s.sendError(passes.isEmpty() && !(career && device != null) ? 401 : 403, "Join the career first"); return; }
+                if (pass == null && !own) {
+                    // Someone we know who asks for another career is told so; everybody else has to join first.
+                    boolean known = !passes.isEmpty() || career && (device != null || key != null && db.queryForObject("select count(*) from seat where key_hash = ?", Integer.class, CareerService.hash(key)) > 0);
+                    s.sendError(known ? 403 : 401, "Join the career first");
+                    return;
+                }
             }
             if (!here && !read && !path.startsWith("/api/")) { s.sendError(403, "Not available"); return; }
             // On the host's computer the key only counts for the career it belongs to.
