@@ -62,7 +62,8 @@ public class CareerService {
         c.today = db.queryForObject("select min(match_date) from initial_fixture", LocalDate.class).minusDays(10);
         c.seed = seed == null ? System.nanoTime() & 0xFFFFFFFFL : seed;
         careers.saveAndFlush(c);
-        long seat = db.queryForObject("insert into seat (career_id, club_id, manager_name, manager_nationality, style, host) values (?,?,?,?,?,true) returning id", Long.class, c.id, clubId, manager.trim(), nationality.trim(), ph.name());
+        String device = Seats.device();
+        long seat = db.queryForObject("insert into seat (career_id, club_id, manager_name, manager_nationality, style, host, key_hash) values (?,?,?,?,?,true,?) returning id", Long.class, c.id, clubId, manager.trim(), nationality.trim(), ph.name(), device == null ? null : Seats.seal(device, c.id));
         seats.refresh(c);
         c.sit(c.seats.getFirst());
         // Wages and values are estimates from ability, age and potential.
@@ -142,10 +143,12 @@ public class CareerService {
         List<Long> free = free(c);
         if (wanted != null && !free.contains(wanted)) throw ApiException.conflict("Someone else manages that club, or it is not in this career's leagues. Choose another one");
         long club = wanted != null ? wanted : free.get(SECRET.nextInt(free.size()));
+        String device = Seats.device();
+        if (device != null && db.queryForObject("select count(*) from seat where key_hash = ?", Integer.class, Seats.seal(device, id)) > 0) throw ApiException.conflict("You manage a club in this career already. Open it from the start screen");
         byte[] secret = new byte[24];
         SECRET.nextBytes(secret);
         String key = HexFormat.of().formatHex(secret);
-        long seat = db.queryForObject("insert into seat (career_id, club_id, manager_name, manager_nationality, style, key_hash) values (?,?,?,?,?,?) returning id", Long.class, id, club, manager.trim(), nationality.trim(), ManagerBrain.Philosophy.valueOf(style).name(), hash(key));
+        long seat = db.queryForObject("insert into seat (career_id, club_id, manager_name, manager_nationality, style, key_hash) values (?,?,?,?,?,?) returning id", Long.class, id, club, manager.trim(), nationality.trim(), ManagerBrain.Philosophy.valueOf(style).name(), device == null ? hash(key) : Seats.seal(device, id));
         seats.refresh(c);
         boolean early = db.queryForObject("select count(*) from match_result r join fixture f on f.id = r.fixture_id join competition_season s on s.id = f.season_id where s.career_id = ?", Integer.class, id) == 0;
         String name = clubs.findById(club).orElseThrow().name;

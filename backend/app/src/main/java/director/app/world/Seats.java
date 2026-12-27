@@ -16,6 +16,9 @@ public class Seats {
     /** The seat a request comes from. Without one it is the host at the computer the game runs on. */
     private static final ThreadLocal<Long> ASKING = new ThreadLocal<>();
 
+    /** The private key of the phone a request comes from; one phone can have a place in many careers. */
+    private static final ThreadLocal<String> DEVICE = new ThreadLocal<>();
+
     private final Careers careers;
     private final JdbcTemplate db;
 
@@ -24,6 +27,16 @@ public class Seats {
     public static void asking(Long seat) { if (seat == null) ASKING.remove(); else ASKING.set(seat); }
 
     public static Long asking() { return ASKING.get(); }
+
+    public static void device(String key) { if (key == null) DEVICE.remove(); else DEVICE.set(key); }
+
+    public static String device() { return DEVICE.get(); }
+
+    /** What is stored for a phone's seat. It differs in every career, so one key opens all of them and none tells which others belong to it. */
+    static String seal(String device, long career) { return CareerService.hash(device + ":" + career); }
+
+    /** The same as {@link #seal} within a query on seats named e; takes the key as its parameter. */
+    public static final String SEALED = "e.key_hash = encode(sha256(convert_to(? || ':' || e.career_id, 'UTF8')), 'hex')";
 
     public Career get(long career) { return look(careers.findById(career).orElseThrow(() -> ApiException.notFound("Career"))); }
 

@@ -66,14 +66,23 @@ public class CareerController {
 
     public record NewCareer(@Size(max = 60) String name, @NotBlank @Size(max = 60) String manager, @NotBlank @Size(max = 60) String nationality, @NotBlank String style, @NotNull Long clubId, Long seed, Integer places, Integer league) {}
 
+    private static final String SAVES = "select k.id, k.name, k.places, e.manager_name, k.today, k.season_year, k.played_at, e.host, c.name club, c.code, c.primary_color, c.secondary_color from career k join seat e on e.career_id = k.id and ";
+
+    /** A career takes up a lot of room on the computer that runs the game, so one phone cannot fill it. */
+    static final int PER_PHONE = 5;
+
     @GetMapping("/careers")
     public List<Map<String, Object>> list() {
-        return sql.rows("select k.id, k.name, k.places, e.manager_name, k.today, k.season_year, k.played_at, c.name club, c.code, c.primary_color, c.secondary_color from career k join seat e on e.career_id = k.id and (e.id = ? or ?::bigint is null and e.host) join club c on c.id = e.club_id order by k.played_at desc", Seats.asking(), Seats.asking());
+        if (Seats.device() != null) return sql.rows(SAVES + "(e.id = ? or " + Seats.SEALED + ") join club c on c.id = e.club_id order by k.played_at desc", Seats.asking(), Seats.device());
+        return sql.rows(SAVES + "(e.id = ? or ?::bigint is null and e.host) join club c on c.id = e.club_id order by k.played_at desc", Seats.asking(), Seats.asking());
     }
 
     @PostMapping("/careers")
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Object> create(@Valid @RequestBody NewCareer n) { return get(careers.create(n.name, n.manager, n.nationality, n.style, n.clubId, n.seed, n.places == null ? 1 : n.places, n.league).id); }
+    public Map<String, Object> create(@Valid @RequestBody NewCareer n) {
+        if (Seats.device() != null && sql.rows("select e.id from seat e where e.host and " + Seats.SEALED, Seats.device()).size() >= PER_PHONE) throw ApiException.conflict("This phone has " + PER_PHONE + " careers already. Delete one first");
+        return get(careers.create(n.name, n.manager, n.nationality, n.style, n.clubId, n.seed, n.places == null ? 1 : n.places, n.league).id);
+    }
 
     @GetMapping("/careers/{id}")
     public Map<String, Object> get(@PathVariable long id) {

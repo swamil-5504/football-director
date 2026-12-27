@@ -30,11 +30,12 @@ public class FriendsController {
     @GetMapping("/friends/clubs")
     public CareerService.Invitation clubs(@RequestParam String code) { return careers.invitation(code); }
 
-    /** The key goes into a cookie that scripts cannot read. */
+    /** In a browser the key goes into a cookie that scripts cannot read. */
     @PostMapping("/friends/join")
     public Map<String, Object> join(@Valid @RequestBody Join j, HttpServletResponse out) {
         var x = careers.join(j.code, j.manager, j.nationality, j.style, j.clubId);
-        out.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(COOKIE, x.key()).httpOnly(true).sameSite("Strict").path("/").maxAge(Duration.ofDays(400)).build().toString());
+        // A phone is known by its own key.
+        if (Seats.device() == null) out.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(COOKIE, x.key()).httpOnly(true).sameSite("Strict").path("/").maxAge(Duration.ofDays(400)).build().toString());
         return Map.of("careerId", x.careerId(), "clubId", x.clubId(), "club", x.club());
     }
 
