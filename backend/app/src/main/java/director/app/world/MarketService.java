@@ -98,6 +98,13 @@ public class MarketService {
         }
 
         P player(long id) { P p = players.get(id); if (p == null) throw ApiException.notFound("Player"); return p; }
+        /** The squads stay sorted by ability. */
+        void move(P p, long from, long to) {
+            squads.getOrDefault(from, new ArrayList<>()).remove(p);
+            var there = squads.computeIfAbsent(to, k -> new ArrayList<>());
+            there.add(p);
+            there.sort(Comparator.comparingDouble(P::ability).reversed().thenComparing(P::id));
+        }
         List<P> squad(long club) { return squads.getOrDefault(club, List.of()); }
         Agent agent(P p) { return agents.getOrDefault(p.agent, Agent.NONE); }
         double relation(P p, long club) { return relations.getOrDefault(p.agent + ":" + club, 0.0); }
@@ -167,10 +174,14 @@ public class MarketService {
                 String land = from.league.country();
                 if (s.nationals() > 0 && RegistrationService.national(land, p.nat, p.nat2) && squad(from.id).stream().filter(x -> RegistrationService.national(land, x.nat, x.nat2)).count() <= s.nationals()) return Optional.of(from.name + " needs the player to keep enough players from " + land);
             }
+            if (from != null && !c.human(from.id) && p.parent == null && squad(from.id).size() <= FEWEST) return Optional.of(from.name + " cannot spare anyone before they have signed a replacement");
             if (squad(k.id).size() >= 40) return Optional.of(k.name + " already has 40 players");
             return Optional.empty();
         }
     }
+
+    /** Rival clubs keep at least this many players. */
+    private static final int FEWEST = 20;
 
     /** 0-1: how the attributes match a way of playing. */
     static double fit(Philosophy s, P p) {
@@ -234,7 +245,9 @@ public class MarketService {
         begin(c);
         // Finish everything the old season still owes at the old wages.
         money.settle(c);
-        for (var l : openLoans(c, "l.until <= ?", c.today)) endLoan(c, l, true);
+        Book now = new Book(c);
+        // Everyone is registered again below, once all squads are known.
+        for (var l : openLoans(c, "l.until <= ?", c.today)) if (endLoan(now, l, true)) now = new Book(c);
         db.query("select n.club_id from competition_registration n join competition_season s on s.id = n.season_id join competition k on k.id = s.competition_id join competition_registration o on o.club_id = n.club_id join competition_season t on t.id = o.season_id join competition j on j.id = t.competition_id where s.career_id = ? and t.career_id = ? and s.season_year = ? and t.season_year = ? and k.type = 'LEAGUE' and j.type = 'LEAGUE' and k.tier < j.tier",
                 (rs, i) -> rs.getLong(1), c.id, c.id, c.seasonYear, c.seasonYear - 1).forEach(k -> money.pay(c, k, "PROMOTION_BONUSES", -sum("select coalesce(sum((terms->>'promotion')::bigint), 0) from career_player where career_id = ? and club_id = ?", c.id, k), null, ""));
         for (long k : clubs(c)) money.pay(c, k, "LOYALTY_BONUSES", -sum("select coalesce(sum((terms->>'loyalty')::bigint), 0) from career_player where career_id = ? and club_id = ? and contract_until > ? and (joined is null or joined < ?)", c.id, k, c.today, c.today.minusMonths(6)), null, "");
@@ -496,8 +509,9 @@ public class MarketService {
         return db.query("select l.* from loan l where l.career_id = ? and l.ended is null and " + where + " order by l.id", (rs, i) -> new L(rs.getLong("id"), rs.getLong("player_id"), rs.getLong("parent"), rs.getLong("club"), rs.getObject("since", LocalDate.class), json.read(rs.getString("terms"), Loan.class)), a.toArray());
     }
 
-    private void endLoan(Career c, L l, boolean planned) {
-        Book b = new Book(c);
+    /** Keeps the book up to date when the player returns. @return whether the club bought the player instead, so that the book is out of date */
+    private boolean endLoan(Book b, L l, boolean planned) {
+        Career c = b.c;
         P p = b.player(l.player);
         K club = b.clubs.get(l.club), parent = b.clubs.get(l.parent);
         String outcome = "RETURNED";
@@ -518,9 +532,11 @@ public class MarketService {
         if (!outcome.equals("BOUGHT")) {
             arrive(c, p, l.parent, null, b.role(p, l.parent));
             db.update("update career_player set mind = '{}' where career_id = ? and player_id = ?", c.id, p.id);
+            b.move(p, l.club, l.parent);
         }
-        registration.submit(c, List.of(l.parent, l.club));
+        if (!planned) registration.submit(c, List.of(l.parent, l.club));
         for (long k : new long[]{l.parent, l.club}) news.to(c, k, "TRANSFER", outcome.equals("BOUGHT") ? club.name + " buy " + p.name : p.name + " returns to " + parent.name, "The loan at " + club.name + " has ended.", null, "player:" + p.id);
+        return outcome.equals("BOUGHT");
     }
 
     /** Monthly look at playing time. Owners call players back in a window if the agreement is not kept. */
@@ -532,7 +548,7 @@ public class MarketService {
             P p = b.player(l.player);
             if (b.share(p) >= l.terms.minShare() * .7) continue;
             if (c.human(l.parent)) news.to(c, l.parent, "LOAN", p.name + " is hardly playing on loan", b.clubs.get(l.club).name + " agreed to " + Math.round(l.terms.minShare() * 100) + "% of the minutes. It is " + Math.round(b.share(p) * 100) + "% so far.", null, "player:" + p.id);
-            else if (l.terms.recall() && b.clubs.get(l.parent).league.rules().open(c.today)) endLoan(c, l, false);
+            else if (l.terms.recall() && b.clubs.get(l.parent).league.rules().open(c.today)) endLoan(b, l, false);
         }
     }
 
@@ -541,7 +557,7 @@ public class MarketService {
         L l = openLoans(c, "l.player_id = ? and l.parent = ?", player, c.clubId).stream().findFirst().orElseThrow(() -> ApiException.notFound("Loan"));
         if (!l.terms.recall()) throw ApiException.conflict("The loan has no recall clause");
         if (!registration.leagues(c).get(c.clubId).rules().open(c.today)) throw ApiException.conflict("A recall is only possible while the transfer window is open");
-        endLoan(c, l, false);
+        endLoan(new Book(c), l, false);
     }
 
     // ------------------------------------------------------------------ AI clubs
@@ -572,11 +588,13 @@ public class MarketService {
         long wageRoom = k.wageBudget - b.wages.getOrDefault(k.id, 0L);
         double now = squad.stream().filter(p -> p.part() == want).limit(START[want]).mapToDouble(P::ability).min().orElse(level - 6);
         boolean thin = squad.stream().filter(p -> p.part() == want).count() < WANT[want];
+        // Whoever turned them down lately is left alone, so that they move on to the next name.
+        Set<Long> tried = new HashSet<>(db.queryForList("select player_id from deal where career_id = ? and buyer = ? and created > ?", Long.class, c.id, k.id, c.today.minusDays(120)));
         P best = null;
         double top = 0;
         boolean borrow = false;
         for (P p : b.players.values()) {
-            if (p.part() != want || p.parent != null || Objects.equals(p.club, k.id) || p.ability < now - (thin ? 4 : 0) || p.ability > level + 9 || p.wage > Math.max(wageRoom, 0) * 1.1 || p.joined != null && p.club != null && ChronoUnit.DAYS.between(p.joined, c.today) < 150 && p.joined.isAfter(c.today.minusYears(1))) continue;
+            if (p.part() != want || p.parent != null || tried.contains(p.id) || Objects.equals(p.club, k.id) || p.ability < now - (thin ? 4 : 0) || p.ability > level + 9 || p.wage > Math.max(wageRoom, 0) * 1.1 || p.joined != null && p.club != null && ChronoUnit.DAYS.between(p.joined, c.today) < 150 && p.joined.isAfter(c.today.minusYears(1))) continue;
             boolean loan = p.club != null && p.listed.equals("LOAN");
             long price = p.club == null || loan ? 0 : Sale.asking(b.sale(p));
             if (price > k.budget * .8) continue;
@@ -589,7 +607,6 @@ public class MarketService {
         }
         if (best == null) return;
         P p = best;
-        if (!find(c, "player_id = ? and buyer = ? and created > ?", p.id, k.id, c.today.minusDays(120)).isEmpty()) return;
         long asking = p.club == null || borrow ? 0 : Sale.asking(b.sale(p)), fee = Math.round(asking * (.78 + .22 * r.nextDouble()) / 25_000) * 25_000;
         Loan loan = borrow ? new Loan(0, p.wage > 15000 ? .6 : 1, .4, endOfSeason(c), true, null, false, "Regular senior football") : null;
         D d = open(c, p, k.id, p.club == null ? "FREE" : borrow ? "LOAN" : "TRANSFER", p.club == null || borrow ? null : new Sale.Offer(fee, fee > k.budget / 3 ? 1 : 0, 0, 0, p.age <= 21 ? .1 : 0), loan, c.human(p.club) ? 7 : 2);

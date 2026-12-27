@@ -82,7 +82,8 @@ class TrainingIntegrationTest {
 
     @Test @Order(3) void theMatchEngineReceivesEveryPlayersExecutionAndOtherClubsDevelop() {
         String grown = "select coalesce(avg((select sum(value::numeric) from jsonb_each_text(coalesce(cp.training->'progress', '{}')))), 0) from career_player cp join player p on p.id = cp.player_id where cp.career_id = ? and cp.club_id <> ? and p.dob ";
-        assertEquals(0, db.queryForObject(grown + "> '1900-01-01'", Double.class, career, c().clubId));
+        // The career may already have passed the first of a month, so only the change from here on counts.
+        double youngBefore = db.queryForObject(grown + "> '2005-07-01'", Double.class, career, c().clubId), oldBefore = db.queryForObject(grown + "< '1993-07-01'", Double.class, career, c().clubId);
         double ability = db.queryForObject("select avg(ability) from career_player where career_id = ?", Double.class, career);
         long took = 0;
         int months = 0;
@@ -109,7 +110,7 @@ class TrainingIntegrationTest {
         }
         assertEquals(1, months);
         System.out.printf("the day that also develops every other club took %d ms%n", took);
-        double young = db.queryForObject(grown + "> '2005-07-01'", Double.class, career, c().clubId), old = db.queryForObject(grown + "< '1993-07-01'", Double.class, career, c().clubId);
+        double young = db.queryForObject(grown + "> '2005-07-01'", Double.class, career, c().clubId) - youngBefore, old = db.queryForObject(grown + "< '1993-07-01'", Double.class, career, c().clubId) - oldBefore;
         System.out.printf("attribute points per rival player in a month, all attributes together: under 21 %.2f, over 33 %.2f%n", young, old);
         assertTrue(young > 0 && old < 0);
         assertEquals(ability, db.queryForObject("select avg(ability) from career_player where career_id = ?", Double.class, career), .5, "a month changes little");
