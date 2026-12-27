@@ -10,7 +10,7 @@ export function Panel({ title, action, children, className, flush }: { title?: R
   return (
     <section className={cn('flex min-w-0 flex-col border border-line bg-card', className)}>
       {title && <header className="flex min-h-9 items-center justify-between gap-3 border-b border-line bg-raise px-3 py-1.5"><h2 className="text-[15px] font-semibold leading-tight">{title}</h2>{action}</header>}
-      <div className={cn('min-w-0 flex-1', !flush && 'p-3')}>{children}</div>
+      <div className={cn('min-w-0 flex-1', flush ? 'max-md:overflow-x-auto' : 'p-3')}>{children}</div>
     </section>
   )
 }
