@@ -65,6 +65,17 @@ class ManagerTest {
         assertTrue(Board.dismissal(Board.pressure(.4, 11, 9, 20, 20, .4, .5, false), 20, 60, .5) == 0, "slightly below expectations is no reason");
     }
 
+    @Test void terribleResultsAndSeasonsCostTheJob() {
+        assertTrue(Board.unacceptable(18, 6, 20, 14, .07, false), "far below expectations with one point from five matches");
+        assertTrue(Board.unacceptable(18, 14, 20, 14, .2, true), "sinking into a relegation place");
+        assertFalse(Board.unacceptable(18, 6, 20, 14, .4, false), "two wins earn more time");
+        assertFalse(Board.unacceptable(18, 17, 20, 14, 0, false), "a weak club expects to struggle");
+        assertFalse(Board.unacceptable(18, 6, 20, 6, 0, true), "the table says little after a few matches");
+        assertTrue(Board.disaster(14, 4, 20, false) && Board.disaster(18, 12, 20, true));
+        assertFalse(Board.disaster(11, 4, 20, false) || Board.disaster(19, 18, 20, true));
+        assertEquals(Board.Verdict.IMPATIENT, Board.verdict(.8)); assertEquals(Board.Verdict.CONCERNED, Board.verdict(.6)); assertEquals(Board.Verdict.SATISFIED, Board.verdict(.35)); assertEquals(Board.Verdict.DELIGHTED, Board.verdict(.1));
+    }
+
     @Test void jobsGoToManagersOfTheRightStanding() {
         var id = new Board.Identity(.5, .5, .5, Board.Recruitment.VALUE, Board.Money.SOLID);
         Manager m = who(Philosophy.BALANCED, "4-3-3", 0, .5, .5, .5);

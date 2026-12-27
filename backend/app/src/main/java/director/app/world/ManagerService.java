@@ -19,7 +19,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/** AI managers: their teams, their careers, and the boards above them. The user is judged by the same rules but never dismissed. */
+/** AI managers: their teams, their careers, and the boards above them. Humans are judged by the same rules, but always get a warning first. */
 @Service
 public class ManagerService {
     private final JdbcTemplate db;
@@ -130,7 +130,7 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
 
     // ------------------------------------------------------------------ boards
 
-    record Place(long club, String name, double rep, int position, int clubs, int played, double recent, boolean danger, Board.Identity id, int expected, double standing) {}
+    record Place(long club, String name, double rep, int position, int clubs, int played, double recent, boolean danger, Board.Identity id, int expected, double standing, String form) {}
 
     List<Place> table(Career c) {
         Map<Integer, Map<Long, Double>> strength = new HashMap<>();
@@ -144,7 +144,7 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
             double recent = form.isEmpty() ? .42 : form.chars().mapToDouble(x -> x == 'W' ? 1 : x == 'D' ? 1 / 3.0 : 0).average().orElse(.42);
             var id = rs.getString("identity") == null ? new Board.Identity(.5, .5, .5, Board.Recruitment.VALUE, Board.Money.SOLID) : json.read(rs.getString("identity"), Board.Identity.class);
             int n = rs.getInt("n");
-            return new Place(rs.getLong("club_id"), rs.getString("name"), rs.getDouble("reputation"), rs.getInt("position"), n, rs.getInt("played"), recent, rs.getBoolean("danger"), id, Board.expected(rank.getOrDefault(rs.getLong("club_id"), n / 2), n, id.ambition()), rs.getDouble("manager_standing"));
+            return new Place(rs.getLong("club_id"), rs.getString("name"), rs.getDouble("reputation"), rs.getInt("position"), n, rs.getInt("played"), recent, rs.getBoolean("danger"), id, Board.expected(rank.getOrDefault(rs.getLong("club_id"), n / 2), n, id.ambition()), rs.getDouble("manager_standing"), form);
         }, c.id, c.seasonYear);
     }
 
@@ -163,10 +163,13 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
             if (c.human(p.club)) { if (behind(c, p.club)) continue; c.as(p.club, () -> judge(c, p, danger, r)); continue; }
             Boss b = all.get(p.club);
             if (b == null) continue;
-            double now = Math.clamp(Board.pressure(b.pressure, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger) + .12 * (.55 - p.standing), 0, 1);
+            boolean terrible = Board.unacceptable(p.position, p.expected, p.clubs, p.played, p.recent, danger);
+            double now = Math.clamp(Board.pressure(b.pressure, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger) + .12 * (.55 - p.standing), terrible ? .66 : 0, 1);
             if (now > .62 && b.pressure <= .62) media.tell(c, "SPECULATION", p.club, "manager:" + b.id + ":" + c.today, club(p.club) + " consider the future of " + b.who.name(), "They are " + SeasonService.ordinal(p.position) + ". The board expected around " + SeasonService.ordinal(p.expected) + " place.", null);
             db.update("update manager set pressure = ? where id = ?", now, b.id);
-            if (c.today.getMonthValue() != 6 && r.nextDouble() < Board.dismissal(now, p.played, (int) ChronoUnit.WEEKS.between(b.since, c.today), p.id.patience())) leave(c, b, "DISMISSED", "They were " + SeasonService.ordinal(p.position) + "; the club expected around " + SeasonService.ordinal(p.expected) + " place.", r, 1.2);
+            int weeks = (int) ChronoUnit.WEEKS.between(b.since, c.today);
+            // The second terrible review in a row leaves no room for patience.
+            if (c.today.getMonthValue() != 6 && (terrible && b.pressure > .62 && weeks >= 14 || r.nextDouble() < Board.dismissal(now, p.played, weeks, p.id.patience()))) leave(c, b, "DISMISSED", "They were " + SeasonService.ordinal(p.position) + "; the club expected around " + SeasonService.ordinal(p.expected) + " place.", r, 1.2);
         }
     }
 
@@ -174,20 +177,46 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
     private boolean behind(Career c, long club) { return db.queryForObject("select count(*) from fixture f join competition_season s on s.id = f.season_id where s.career_id = ? and f.match_date < ? and f.status in ('SCHEDULED', 'POSTPONED') and (f.home_id = ? or f.away_id = ?)", Integer.class, c.id, c.world, club, club) > 0; }
 
     private void judge(Career c, Place p, boolean danger, SplittableRandom r) {
-        double before = db.queryForObject("select board_pressure from seat where id = ?", Double.class, c.seat), now = Math.clamp(Board.pressure(before, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger) + .12 * (.55 - p.standing), 0, 1);
+        // Nobody is judged by results they had no hand in: not while the assistant runs the team. In June the review of the whole season is still to come.
+        boolean inCharge = !c.assisted && c.today.getMonthValue() != 6 && c.at(p.club).filter(s -> !s.away()).isPresent(), terrible = Board.unacceptable(p.position, p.expected, p.clubs, p.played, p.recent, danger);
+        double before = db.queryForObject("select board_pressure from seat where id = ?", Double.class, c.seat), now = Math.clamp(Board.pressure(before, p.position, p.expected, p.clubs, p.played, p.recent, p.id.patience(), danger) + .12 * (.55 - p.standing), terrible ? .66 : 0, 1);
         db.update("update seat set board_pressure = ?, season_target = ? where id = ?", now, p.expected, c.seat);
         // The board warns first. It never judges someone whose assistant is running the team.
         int weeks = (int) ChronoUnit.WEEKS.between(db.queryForObject("select coalesce(club_since, date '2000-01-01') from seat where id = ?", LocalDate.class, c.seat), c.today);
-        if (before > .62 && !c.assisted && c.at(p.club).filter(s -> !s.away()).isPresent() && r.nextDouble() < Board.dismissal(now, p.played, weeks, p.id.patience())) { dismiss(c, p.position, p.expected, r); return; }
+        LocalDate warned = db.queryForObject("select final_warning from seat where id = ?", LocalDate.class, c.seat);
+        if (inCharge && (terrible && warned != null || before > .62 && r.nextDouble() < Board.dismissal(now, p.played, weeks, p.id.patience()))) {
+            review(c, Board.Verdict.DISMISSED, p.position, p.expected, p.form);
+            dismiss(c, p.position, p.expected, r);
+            return;
+        }
+        if (inCharge && terrible && weeks >= 14) {
+            db.update("update seat set final_warning = ? where id = ?", c.today, c.seat);
+            review(c, Board.Verdict.FINAL_WARNING, p.position, p.expected, p.form);
+            news.add(c, "BOARD", "Final warning from the board", "You are " + SeasonService.ordinal(p.position) + " and the last five matches brought " + points(p.form) + ". If that has not improved at the next review in four weeks, you will lose your job.", null, "board:" + c.today);
+            return;
+        }
+        if (warned != null && !terrible) {
+            db.update("update seat set final_warning = null where id = ?", c.seat);
+            news.add(c, "BOARD", "The board withdraws its final warning", "Results have improved enough for you to carry on.", null, "board:" + c.today + ":relief");
+        }
+        review(c, Board.verdict(now), p.position, p.expected, p.form);
         if (now > .7 && before <= .7) news.add(c, "BOARD", "The board is losing patience", "They expected " + SeasonService.ordinal(p.expected) + " place. You are " + SeasonService.ordinal(p.position) + ".", null, "board:" + c.today);
         else if (now > .55 && before <= .55) news.add(c, "BOARD", "The board is concerned", "Results are below what they expect: around " + SeasonService.ordinal(p.expected) + " place.", null, "board:" + c.today);
         else if (now < .25 && before >= .25) news.add(c, "BOARD", "The board is delighted", "You are ahead of expectations.", null, "board:" + c.today);
     }
 
+    private static String points(String form) {
+        int n = form.chars().map(x -> x == 'W' ? 3 : x == 'D' ? 1 : 0).sum();
+        return n == 0 ? "no points" : n == 1 ? "one point" : n + " points";
+    }
+
+    private void review(Career c, Board.Verdict v, int position, int expected, String form) { db.update("insert into board_review (seat_id, club_id, day, verdict, position, expected, form) values (?,?,?,?,?,?,?)", c.seat, c.clubId, c.today, v.name(), position, expected, form); }
+
     /** The board ends the user's job. Time stops until they choose one of the clubs that want them. */
     @Transactional
-    public void dismiss(Career c, int position, int expected, SplittableRandom r) {
-        String why = "You were " + SeasonService.ordinal(position) + "; the board expected around " + SeasonService.ordinal(expected) + " place.";
+    public void dismiss(Career c, int position, int expected, SplittableRandom r) { dismiss(c, "You were " + SeasonService.ordinal(position) + "; the board expected around " + SeasonService.ordinal(expected) + " place.", r); }
+
+    private void dismiss(Career c, String why, SplittableRandom r) {
         db.update("update seat set dismissed = ?, dismissal = ?, manager_reputation = greatest(45, coalesce(manager_reputation, 65) - 1.5) where id = ?", c.today, why, c.seat);
         news.add(c, "BOARD", club(c.clubId) + " dismiss " + c.managerName, why, null, "board:" + c.today + ":dismissed");
         double mine = db.queryForObject("select manager_reputation from seat where id = ?", Double.class, c.seat);
@@ -268,6 +297,7 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
 
         List<Trends.Season> seasons = new ArrayList<>();
         Map<Long, Double> verdicts = new HashMap<>();
+        Map<Long, String> failed = new HashMap<>();
         for (Boss b : bosses(c, "club_id is not null")) {
             End e = ends.get(b.club);
             if (e == null) continue;
@@ -279,6 +309,7 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
             Manager older = new Manager(m.name(), m.age() + 1, m.country(), m.philosophy(), m.formation(), m.pressing(), m.line(), m.risk(), m.rotation(), m.youth(), m.transfers(), m.flexibility(), m.adaptability(), m.reputation(), m.tactical());
             db.update("update manager set convictions = ?::jsonb where id = ?", json.write(older), b.id);
             if (part > .6) verdicts.put(b.id, Board.verdict(e.position, expected, e.clubs, identity(c, b.club).patience()));
+            if (part > .6 && Board.disaster(e.position, expected, e.clubs, e.down) && r.nextDouble() > .4 * identity(c, b.club).patience()) failed.put(b.id, (e.down ? "They were relegated" : "They finished " + SeasonService.ordinal(e.position)) + "; the club expected around " + SeasonService.ordinal(expected) + " place.");
             if (part > .6) seasons.add(new Trends.Season(b.id, m.philosophy(), m.flexibility(), m.reputation(), (expected - e.position) / (double) e.clubs));
         }
         for (var t : Trends.table(seasons)) db.update("insert into tactical_trend values (?,?,?,?,?) on conflict do nothing", c.id, c.seasonYear - 1, t.philosophy().name(), t.managers(), t.success());
@@ -292,6 +323,7 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
                 db.update("update club_state set philosophy = ? where career_id = ? and club_id = ?", p.name(), c.id, b.club);
             }
             if (b.who.age() >= 66 && r.nextDouble() < .25 * (b.who.age() - 65)) leave(c, b, "RETIRED", "After a long career, at the age of " + b.who.age() + ".", r, 0);
+            else if (failed.containsKey(b.id)) leave(c, b, "DISMISSED", failed.get(b.id), r, 1.2);
             else if (b.until != null && !b.until.isAfter(c.today)) {
                 if (b.pressure > .52) leave(c, b, "CONTRACT_ENDED", "The contract is not renewed.", r, .5);
                 else db.update("update manager set contract_until = ? where id = ?", c.today.plusYears(2 + r.nextInt(2)).minusDays(1), b.id);
@@ -311,7 +343,11 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
                 double verdict = longEnough ? Board.verdict(mine.position, target, mine.clubs, id.patience()) : .35;
                 news.add(c, "BOARD", verdict > .52 ? "The board is disappointed with the season" : verdict < .25 ? "The board praises the season" : "The board has reviewed the season", "They expected around " + SeasonService.ordinal(target) + " place. The team finished " + SeasonService.ordinal(mine.position) + "." + (verdict > .52 ? " They expect a better start next season." : ""), null, "board:" + c.today);
                 db.update("update seat set manager_reputation = greatest(45, least(92, coalesce(manager_reputation, 65) + ?)), board_pressure = ? where id = ?", Board.season(mine.position, target, mine.clubs, mine.trophy, mine.up, mine.down), verdict, c.seat);
+                boolean out = longEnough && c.at(c.clubId).filter(s -> !s.away()).isPresent() && Board.disaster(mine.position, target, mine.clubs, mine.down);
+                review(c, out ? Board.Verdict.DISMISSED : Board.verdict(verdict), mine.position, target, "");
+                if (out) dismiss(c, (mine.down ? "The club was relegated" : "The team finished " + SeasonService.ordinal(mine.position)) + "; the board expected around " + SeasonService.ordinal(target) + " place.", r);
             }
+            db.update("update seat set final_warning = null where id = ?", c.seat);
         });
     }
 
@@ -330,18 +366,31 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
     public List<Map<String, Object>> history(Career c, long manager) { return sql.rows("select h.club_id, k.name club, h.since, h.until, h.reason, h.note from manager_history h join club k on k.id = h.club_id where h.career_id = ? and h.manager_id = ? order by h.id desc", c.id, manager); }
 
     /** @param rivals managers the user has met at least twice since both took their jobs, closest contests first */
-    public record MyJob(double reputation, String board, int expected, int position, Board.Identity club, LocalDate since, List<Map<String, Object>> rivals) {}
+    public record MyJob(double reputation, String board, int expected, int position, Board.Identity club, LocalDate since, List<Map<String, Object>> rivals, LocalDate finalWarning, List<Map<String, Object>> reviews) {}
 
     public MyJob job(Career c) {
         begin(c);
-        var m = db.queryForMap("select manager_reputation, board_pressure, coalesce(club_since, date '2000-01-01') since from seat where id = ?", c.seat);
+        var m = db.queryForMap("select manager_reputation, board_pressure, final_warning, coalesce(club_since, date '2000-01-01') since from seat where id = ?", c.seat);
         Place p = table(c).stream().filter(x -> x.club == c.clubId).findFirst().orElseThrow();
         return new MyJob(((Number) m.get("manager_reputation")).doubleValue(), mood(((Number) m.get("board_pressure")).doubleValue()), p.expected, p.position, p.id, ((java.sql.Date) m.get("since")).toLocalDate(), sql.rows("""
                 select g.id manager_id, g.name manager, k.name club, count(*) matches, sum((x.mine > x.theirs)::int) wins, sum((x.mine = x.theirs)::int) draws, sum((x.mine < x.theirs)::int) losses
                 from manager g join club k on k.id = g.club_id join lateral (
                     select case when f.home_id = ? then r.home_goals else r.away_goals end mine, case when f.home_id = ? then r.away_goals else r.home_goals end theirs from fixture f join match_result r on r.fixture_id = f.id join competition_season s on s.id = f.season_id
                     where s.career_id = g.career_id and f.match_date >= g.since and f.match_date >= ? and ((f.home_id = ? and f.away_id = g.club_id) or (f.away_id = ? and f.home_id = g.club_id))) x on true
-                where g.career_id = ? group by g.id, k.name having count(*) >= 2 order by count(*) desc, abs(sum((x.mine > x.theirs)::int) - sum((x.mine < x.theirs)::int)) limit 5""", c.clubId, c.clubId, m.get("since"), c.clubId, c.clubId, c.id));
+                where g.career_id = ? group by g.id, k.name having count(*) >= 2 order by count(*) desc, abs(sum((x.mine > x.theirs)::int) - sum((x.mine < x.theirs)::int)) limit 5""", c.clubId, c.clubId, m.get("since"), c.clubId, c.clubId, c.id), m.get("final_warning") == null ? null : ((java.sql.Date) m.get("final_warning")).toLocalDate(),
+                sql.rows("select v.day, v.verdict, v.position, v.expected, v.form, k.name club from board_review v join club k on k.id = v.club_id where v.seat_id = ? order by v.id desc limit 12", c.seat));
+    }
+
+    /** Everything this human has won, at every club: whoever is in charge on the day a competition is decided wins it. */
+    public List<Map<String, Object>> trophies(Career c) {
+        return sql.rows("""
+                select s.id season_id, s.season_year, k.id competition_id, k.code, k.name competition, k.type, k.tier, k.country, w.id club_id, w.name club, d.won_on, h.points
+                from competition_season s join competition k on k.id = s.competition_id join club w on w.id = s.winner_id left join season_history h on h.season_id = s.id and h.club_id = w.id
+                    cross join lateral (select max(f.match_date) won_on from fixture f where f.season_id = s.id and f.status = 'COMPLETED') d
+                where s.career_id = ? and exists (select 1 from (
+                    select club_id, since, until from manager_history where seat_id = ? union all
+                    select club_id, coalesce(club_since, date '2000-01-01'), coalesce(dismissed, date 'infinity') from seat where id = ?) t where t.club_id = w.id and d.won_on between t.since and t.until)
+                order by d.won_on desc, k.type, k.id""", c.id, c.seat, c.seat);
     }
 
     /** The AI manager makes room for a human who joins the career. */
@@ -390,7 +439,7 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
         if (db.queryForObject("select count(*) from vacancy where career_id = ? and club_id = ? and offered and seat_id = ?", Integer.class, c.id, club, c.seat) == 0) throw ApiException.conflict("This club has not offered you the job");
         long old = c.clubId;
         if (db.queryForObject("select count(*) from live_match l join fixture f on f.id = l.fixture_id where l.career_id = ? and (f.home_id in (?, ?) or f.away_id in (?, ?))", Integer.class, c.id, old, club, old, club) > 0) throw ApiException.conflict("Finish the match in progress first");
-        db.update("insert into manager_history (career_id, club_id, since, until, reason) values (?,?,(select coalesce(club_since, ?) from seat where id = ?),?,(select case when dismissed is null then 'MOVED' else 'DISMISSED' end from seat where id = ?))", c.id, old, c.today, c.seat, c.today, c.seat);
+        db.update("insert into manager_history (career_id, seat_id, club_id, since, until, reason) values (?,?,?,(select coalesce(club_since, ?) from seat where id = ?),?,(select case when dismissed is null then 'MOVED' else 'DISMISSED' end from seat where id = ?))", c.id, c.seat, old, c.today, c.seat, c.today, c.seat);
         // Talks led by the user end with the job.
         db.update("update deal set stage = 'COLLAPSED', reason = 'The manager left.', changed = ? where career_id = ? and (buyer = ? or seller = ?) and stage not in ('COMPLETED', 'COLLAPSED')", c.today, c.id, old, old);
         db.update("delete from set_piece_plan where seat_id = ?", c.seat);
@@ -398,7 +447,7 @@ db.update("update seat set manager_reputation = (select reputation - 4 from club
         db.update("delete from match_plan where seat_id = ? and fixture_id in (select id from fixture where status = 'SCHEDULED')", c.seat);
         db.update("update career_player set mind = '{}' where career_id = ? and club_id in (?, ?)", c.id, old, club);
         db.update("delete from vacancy where career_id = ? and club_id = ?", c.id, club);
-        db.update("update seat set club_id = ?, dismissed = null, dismissal = null, club_since = ?, board_pressure = 0.35, season_target = null, own_registration = false, upheaval = 0, bonding = 0, preparation = 0 where id = ?", club, c.today, c.seat);
+        db.update("update seat set club_id = ?, dismissed = null, dismissal = null, final_warning = null, club_since = ?, board_pressure = 0.35, season_target = null, own_registration = false, upheaval = 0, bonding = 0, preparation = 0 where id = ?", club, c.today, c.seat);
         seats.look(c);
         db.update("update club_state set philosophy = ?, manager_standing = 0.55 where career_id = ? and club_id = ?", c.style, c.id, club);
         vacant(c, old, new SplittableRandom(c.seed + c.today.toEpochDay()));

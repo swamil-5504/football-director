@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 
 import { DataTable, type Col } from '@/components/data-table'
 import { useClub } from '@/components/fixture'
-import { ClubLink } from '@/components/football'
+import { ClubLink, FormGuide } from '@/components/football'
 import { Empty, Load, Panel, Segmented } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -15,10 +15,13 @@ import { post, useApi, worldChanged } from '@/lib/api'
 import { date, ordinal, shortDate, signed, words } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { SectionPlace } from '@/lib/sections'
-import type { Job, ManagerProfile, ManagerSpell, Portal, Trend, Vacancy } from '@/types/api'
+import type { BoardReview, Job, ManagerProfile, ManagerSpell, Portal, Trend, Vacancy } from '@/types/api'
 
 const TABS = ['Your job', 'Vacancies', 'Managers', 'Tactical trends'] as const
 export const boardTone = (s: string) => (s === 'In danger' ? 'text-bad' : s === 'Under pressure' ? 'text-warn' : s === 'Without a club' ? 'text-muted-foreground' : 'text-good')
+const VERDICT: Record<BoardReview['verdict'], [string, string]> = {
+  DELIGHTED: ['Delighted', 'text-good'], SATISFIED: ['Satisfied', 'text-good'], CONCERNED: ['Concerned', 'text-warn'], IMPATIENT: ['Losing patience', 'text-warn'], FINAL_WARNING: ['Final warning', 'text-bad'], DISMISSED: ['Dismissed', 'text-bad'],
+}
 const level = (v: number, low: string, mid: string, high: string) => (v < .4 ? low : v > .6 ? high : mid)
 
 export default function CareerPage() {
@@ -30,6 +33,7 @@ export default function CareerPage() {
 function MyJob() {
   const c = useClub(), played = useApi<Portal>(`/careers/${c.id}/portal`).data?.standing?.played ?? 0
   return <Load q={useApi<Job>(`/careers/${c.id}/job`)}>{j => <>
+    {j.finalWarning && <p role="alert" className="border border-bad/60 bg-bad/10 px-4 py-3"><b className="font-semibold text-bad">Final warning.</b> The board warned you on {date(j.finalWarning)}. If results are still this poor at the next review, four weeks later, you lose your job.</p>}
     <dl className="grid grid-cols-2 border border-line bg-card lg:grid-cols-4 land:grid-cols-4 land:rounded-xl land:border-transparent land:[&>div]:px-3! land:[&>div]:py-1.5! land:[&_dd]:text-xl! [&>div]:border-line [&>div]:px-4 [&>div]:py-3 [&>div+div]:border-l [&_dd]:text-3xl [&_dd]:font-bold [&_dt]:text-sm [&_dt]:text-muted-foreground">
       <div><dt>Board</dt><dd className={cn('num', boardTone(j.board))}>{j.board}</dd></div>
       <div><dt>League position</dt><dd className="num">{played ? ordinal(j.position) : <span className="text-xl font-semibold text-muted-foreground">No match yet</span>}</dd></div>
@@ -40,7 +44,9 @@ function MyJob() {
         <dt>Ambition</dt><dd>{level(j.club.ambition, 'Modest', 'Steady', 'High')}</dd><dt>Young players</dt><dd>{level(j.club.youth, 'Results come first', 'Welcome', 'Central to the club')}</dd>
         <dt>Patience</dt><dd>{level(j.club.patience, 'Short', 'Normal', 'Long')}</dd><dt>Recruitment</dt><dd>{words(j.club.recruitment)}</dd><dt>Money</dt><dd>{words(j.club.money)}</dd></dl></Panel>
       <Panel title="Your rivals on the bench" flush>{j.rivals.length ? <table className="w-full text-sm"><thead className="text-xs text-muted-foreground"><tr className="border-b border-line [&>th]:h-8 [&>th]:px-3 [&>th]:text-right [&>th]:font-medium"><th className="!text-left">Manager</th><th>Matches</th><th>Won</th><th>Drawn</th><th>Lost</th></tr></thead>
-        <tbody>{j.rivals.map(r => <tr key={r.managerId} className="border-b border-line/60 last:border-0 [&>td]:h-9 [&>td]:px-3 [&>td]:text-right"><td className="!text-left"><b className="font-medium">{r.manager}</b> <span className="text-xs text-muted-foreground">{r.club}</span></td><td>{r.matches}</td><td>{r.wins}</td><td>{r.draws}</td><td>{r.losses}</td></tr>)}</tbody></table> : <Empty>A manager appears here once you have met twice.</Empty>}</Panel></div></>}</Load>
+        <tbody>{j.rivals.map(r => <tr key={r.managerId} className="border-b border-line/60 last:border-0 [&>td]:h-9 [&>td]:px-3 [&>td]:text-right"><td className="!text-left"><b className="font-medium">{r.manager}</b> <span className="text-xs text-muted-foreground">{r.club}</span></td><td>{r.matches}</td><td>{r.wins}</td><td>{r.draws}</td><td>{r.losses}</td></tr>)}</tbody></table> : <Empty>A manager appears here once you have met twice.</Empty>}</Panel>
+      <Panel title="Board reviews" flush className="xl:col-span-2">{j.reviews.length ? <table className="w-full text-sm"><thead className="text-xs text-muted-foreground"><tr className="border-b border-line [&>th]:h-8 [&>th]:px-3 [&>th]:text-left [&>th]:font-medium"><th>Date</th><th>Club</th><th>Position</th><th>Expected</th><th>Last five matches</th><th>Verdict</th></tr></thead>
+        <tbody>{j.reviews.map((r, i) => <tr key={i} className="border-b border-line/60 last:border-0 [&>td]:h-9 [&>td]:px-3"><td>{date(r.day)}</td><td className="text-muted-foreground">{r.club}</td><td className="num text-[16px]">{ordinal(r.position)}</td><td className="num text-[16px]">{ordinal(r.expected)}</td><td>{r.form ? <FormGuide form={r.form} /> : <span className="text-muted-foreground">Whole season</span>}</td><td className={cn('font-semibold', VERDICT[r.verdict][1])}>{VERDICT[r.verdict][0]}</td></tr>)}</tbody></table> : <Empty>The board reviews your work about once a month, and again after the season.</Empty>}</Panel></div></>}</Load>
 }
 
 function Vacancies() {

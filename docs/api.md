@@ -17,7 +17,7 @@ Base address `http://localhost:8080/api`. Errors are `{status, title, detail}`, 
 | Set pieces | `GET, PUT /careers/{id}/set-pieces` |
 | Transfers | `GET /careers/{id}/market`, `/market/players?name&position&minAge&maxAge&minAbility&minPotential&maxValue&listed&free`, `/market/players/{playerId}`; `POST .../bids`, `.../deals/{dealId}/terms`, `.../deals/{dealId}/reply`, `.../loans/{playerId}/recall`; `DELETE .../deals/{dealId}`; `PUT .../listings/{playerId}` |
 | Contracts and money | `GET, POST /careers/{id}/contracts/{playerId}`; `GET /careers/{id}/finances`; `GET, PUT /careers/{id}/registration` |
-| Your job | `GET /careers/{id}/job`, `/vacancies`; `POST .../vacancies/{clubId}/application`, `.../acceptance` |
+| Your job | `GET /careers/{id}/job` with the board's reviews, `/trophies`, `/vacancies`; `POST .../vacancies/{clubId}/application`, `.../acceptance` |
 | Managers | `GET /careers/{id}/managers`, `/managers/{managerId}/history`, `/managers/plans/{fixtureId}`, `/clubs/{clubId}/identity`, `/trends` |
 | Press and supporters | `GET /careers/{id}/press` (204 when no press conference is due), `/journalists`, `/supporters`; `POST .../press/{pressId}` with the answers; `PUT .../supporters/ticket` |
 | Staff | `GET /careers/{id}/staff`; `POST .../staff/{staffId}/offer` with `{wage, years}`, answered by `ACCEPT`, `WANTS_MORE` or `REFUSES`; `DELETE .../staff/{staffId}` ends a contract against a settlement |

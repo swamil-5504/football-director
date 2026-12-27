@@ -12,7 +12,9 @@
 - Scouts who search leagues, positions, ages and prices, or follow one player. Other clubs' players are shown as a range that narrows the longer a scout watches
 - Reports on opponents with confidence, match plans and a review afterwards
 - Transfer market: offers, counter-offers, loans, contract talks with agents, renewals, listings, rumours, squad registration and a finance ledger
-- Rival managers with their own ideas and careers, vacancies and job offers, dismissal by the board with a choice of new clubs, press conferences, supporters and ticket prices
+- Rival managers with their own ideas and careers, vacancies and job offers, press conferences, supporters and ticket prices
+- Boards review every manager about once a month and after the season. Terrible results bring a final warning and then dismissal, for rivals and for you; a disastrous season can cost the job at once. You then choose among the clubs that want you
+- A trophy cabinet with a drawn model of every trophy you win, at any club
 - Staff who train, scout, treat and advise, with contracts
 - Youth academy: yearly intakes, first contracts, promotion to the first team, extensions, and players who retire
 - Set pieces: routines, jobs, takers and defending

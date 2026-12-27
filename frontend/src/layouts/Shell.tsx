@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowLeftRight, Binoculars, BarChart3, Wallet, Briefcase, Building2, CalendarDays, CalendarPlus, ChevronDown, ClipboardList, GraduationCap, Dumbbell, FastForward, Handshake, Home, Loader2, LogOut, MessagesSquare, Mic, Play, ScrollText, Shield, Trophy, Users } from 'lucide-react'
+import { ArrowLeftRight, Award, Binoculars, BarChart3, Wallet, Briefcase, Building2, CalendarDays, CalendarPlus, ChevronDown, ClipboardList, GraduationCap, Dumbbell, FastForward, Handshake, Home, Loader2, LogOut, MessagesSquare, Mic, Play, ScrollText, Shield, Trophy, Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -61,7 +61,7 @@ function Frame({ c }: { c: Career }) {
   useEffect(() => { if (c.seasonOver && !wasOver.current) void nav(`${base}/season`); wasOver.current = c.seasonOver }, [c.seasonOver, base, nav])
   const items = [
     ['', 'Home', Home], ['squad', 'Squad', Users], ['tactics', 'Tactics', Shield], ['training', 'Training', Dumbbell], ['dressing-room', 'Dressing room', MessagesSquare], ['scouting', 'Scouting', Binoculars], ['transfers', 'Transfers', ArrowLeftRight], ['matches', 'Matches', CalendarDays],
-    ['competitions', 'Competitions', Trophy], ['data', 'Data Hub', BarChart3], ['academy', 'Academy', GraduationCap], ['staff', 'Staff', ClipboardList], ['finances', 'Finances', Wallet], [`club/${c.clubId}`, 'Club', Building2], ['press', 'Press and fans', Mic], ['manager', 'Career', Briefcase], ['friends', 'Friends', Handshake],
+    ['competitions', 'Competitions', Trophy], ['data', 'Data Hub', BarChart3], ['academy', 'Academy', GraduationCap], ['staff', 'Staff', ClipboardList], ['finances', 'Finances', Wallet], [`club/${c.clubId}`, 'Club', Building2], ['press', 'Press and fans', Mic], ['manager', 'Career', Briefcase], ['trophies', 'Trophy cabinet', Award], ['friends', 'Friends', Handshake],
   ] as const
   const together = c.places > 1, late = lateFor(c, useTable(c).data), live = c.liveFixture !== null, onLive = loc.pathname.endsWith('/live')
   const simulate = <Button variant="secondary" className="mr-2" disabled={go.isPending} onClick={() => setAsking(true)}><FastForward />Simulate season</Button>

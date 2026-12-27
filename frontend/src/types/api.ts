@@ -135,7 +135,9 @@ export interface Registration {
 }
 
 // Managers
-export interface Job { reputation: number; board: string; expected: number; position: number; club: { ambition: number; youth: number; patience: number; recruitment: string; money: string }; since: string; rivals: { managerId: Id; manager: string; club: string; matches: number; wins: number; draws: number; losses: number }[] }
+export interface Job { reputation: number; board: string; expected: number; position: number; club: { ambition: number; youth: number; patience: number; recruitment: string; money: string }; since: string; rivals: { managerId: Id; manager: string; club: string; matches: number; wins: number; draws: number; losses: number }[]; finalWarning: string | null; reviews: BoardReview[] }
+export interface BoardReview { day: string; verdict: 'DELIGHTED' | 'SATISFIED' | 'CONCERNED' | 'IMPATIENT' | 'FINAL_WARNING' | 'DISMISSED'; position: number; expected: number; form: string; club: string }
+export interface TrophyWon { seasonId: Id; seasonYear: number; competitionId: Id; code: string; competition: string; type: 'LEAGUE' | 'CUP' | 'EUROPE'; tier: number | null; country: string; clubId: Id; club: string; wonOn: string; points: number | null }
 export interface ManagerProfile { id: Id; name: string; age: number; country: string; clubId: Id | null; club: string | null; since: string | null; position: string; reputation: number; style: string[] }
 export interface ManagerSpell { clubId: Id; club: string; since: string; until: string | null; reason: string | null; note: string | null }
 export interface Vacancy { clubId: Id; club: string; reputation: number; since: string; fillOn: string; offered: boolean; asked: boolean }

@@ -37,6 +37,10 @@ public class ManagerController {
     @GetMapping("/job")
     public ManagerService.MyJob job(@PathVariable long careerId) { return managers.job(careers.get(careerId)); }
 
+    /** What this manager has won, latest first. */
+    @GetMapping("/trophies")
+    public List<Map<String, Object>> trophies(@PathVariable long careerId) { return managers.trophies(careers.get(careerId)); }
+
     @GetMapping("/offers")
     public List<Map<String, Object>> offers(@PathVariable long careerId) { return managers.offers(careers.get(careerId)); }
 

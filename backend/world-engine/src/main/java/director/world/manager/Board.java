@@ -47,6 +47,22 @@ public final class Board {
     /** Monthly chance of a dismissal. Nobody goes in the first weeks of a job. */
     public static double dismissal(double pressure, int played, int weeksInJob, double patience) { return played < 7 || weeksInJob < 14 || pressure < .64 ? 0 : Math.min(.7, (pressure - .60) * (3.2 - 1.6 * patience)); }
 
+    /**
+     * Results no board accepts: hardly a point from the last five matches, and far below expectations or unexpectedly in a relegation place.
+     * Whoever is still there at the next review after a warning has to go.
+     */
+    public static boolean unacceptable(int position, int expected, int clubs, int played, double recent, boolean inDanger) {
+        return played >= 10 && recent <= .2 && (inDanger || position - expected >= .3 * clubs);
+    }
+
+    /** A season that costs the manager the job: half the table below expectations, or an unexpected relegation. */
+    public static boolean disaster(int position, int expected, int clubs, boolean relegated) { return position - expected >= .5 * clubs || relegated && expected <= clubs - 5; }
+
+    /** What the board says after a review. */
+    public enum Verdict { DELIGHTED, SATISFIED, CONCERNED, IMPATIENT, FINAL_WARNING, DISMISSED }
+
+    public static Verdict verdict(double pressure) { return pressure > .7 ? Verdict.IMPATIENT : pressure > .55 ? Verdict.CONCERNED : pressure < .25 ? Verdict.DELIGHTED : Verdict.SATISFIED; }
+
     /** How well a candidate suits a vacancy. Below zero the club does not want them; the manager must want it too. */
     public static double suits(Manager m, double clubReputation, Identity id, boolean employed, double employerReputation) {
         double gap = m.reputation() - clubReputation;
