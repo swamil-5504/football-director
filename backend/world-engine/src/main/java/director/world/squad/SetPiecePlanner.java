@@ -21,14 +21,16 @@ public final class SetPiecePlanner {
                 List.of(new Routine("Shot at goal", Play.DIRECT, Swing.MIXED, Map.of(), familiarity), new Routine("Cross to the far post", Play.FAR_POST, Swing.IN, Map.of(), familiarity)), Defence.STANDARD);
     }
 
-    /** Fills every gap with what suits the players on the pitch: jobs, takers, penalty takers and the armband. */
+    /** Fills every gap with what suits the players on the pitch: jobs, takers, penalty takers and the armband. Named players come first; when none of them plays, the best in the line-up do it. */
     public static TeamSheet ready(TeamSheet sheet, SetPiecePlan p) {
         List<Attributes> slots = sheet.starters().stream().map(MatchPlayer::attributes).toList();
-        List<Long> takers = p.takers().isEmpty() ? best(sheet, SetPiecePlanner::corner) : p.takers(), free = p.freeKickTakers().isEmpty() ? best(sheet, SetPiecePlanner::corner) : p.freeKickTakers();
-        List<Long> penalties = p.penaltyTakers().isEmpty() ? best(sheet, SetPiecePlanner::penalty) : p.penaltyTakers();
-        List<Long> captains = p.captains().isEmpty() ? sheet.starters().stream().sorted(Comparator.comparingInt((MatchPlayer m) -> -m.attributes().get(Attr.LEADERSHIP)).thenComparing(MatchPlayer::id)).limit(3).map(MatchPlayer::id).toList() : p.captains();
+        List<Long> takers = then(p.takers(), best(sheet, SetPiecePlanner::corner)), free = then(p.freeKickTakers(), best(sheet, SetPiecePlanner::corner));
+        List<Long> penalties = then(p.penaltyTakers(), best(sheet, SetPiecePlanner::penalty));
+        List<Long> captains = then(p.captains(), sheet.starters().stream().sorted(Comparator.comparingInt((MatchPlayer m) -> -m.attributes().get(Attr.LEADERSHIP)).thenComparing(MatchPlayer::id)).map(MatchPlayer::id).toList());
         return sheet.withSetPieces(new SetPiecePlan(fill(p.corners(), slots), fill(p.freeKicks(), slots), p.defence(), takers, penalties, p.keeperHabit(), free, captains));
     }
+
+    private static List<Long> then(List<Long> named, List<Long> others) { return java.util.stream.Stream.concat(named.stream(), others.stream()).distinct().toList(); }
 
     /** How well a player strikes corners and free kicks, 1-100. */
     public static double corner(Attributes a) { return (1.5 * a.get(Attr.SET_PIECES) + a.get(Attr.CROSSING) + a.get(Attr.TECHNIQUE)) / 3.5; }
