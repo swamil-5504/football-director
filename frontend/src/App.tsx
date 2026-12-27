@@ -30,6 +30,7 @@ const CareerPage = lazy(() => import('@/pages/Career'))
 const Staff = lazy(() => import('@/pages/Staff'))
 const Academy = lazy(() => import('@/pages/Academy'))
 const Media = lazy(() => import('@/pages/Media'))
+const Trophies = lazy(() => import('@/pages/Trophies'))
 const wait = <p role="status" className="p-6 text-muted-foreground">Loading</p>
 
 export function App() {
@@ -49,6 +50,7 @@ export function App() {
           <Route path="transfers" element={<Transfers />} />
           <Route path="finances" element={<Finances />} />
           <Route path="manager" element={<CareerPage />} />
+          <Route path="trophies" element={<Trophies />} />
           <Route path="staff" element={<Staff />} />
           <Route path="academy" element={<Academy />} />
           <Route path="press" element={<Media />} />

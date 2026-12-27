@@ -138,4 +138,55 @@ class ManagerIntegrationTest {
         db.update("update seat set away = false where career_id = ?", career);
         assertEquals(0, db.queryForObject("select count(*) from (select club_id from manager where career_id = ? and club_id is not null group by club_id having count(*) > 1) x", Integer.class, career));
     }
+
+    /** One review by the board of the club the user is in charge of. */
+    static void review() throws ReflectiveOperationException {
+        Object service = org.springframework.test.util.AopTestUtils.getTargetObject(managers);
+        Career c = c();
+        var table = ManagerService.class.getDeclaredMethod("table", Career.class); table.setAccessible(true);
+        for (Object place : (List<?>) table.invoke(service, c)) {
+            var club = place.getClass().getDeclaredMethod("club"); club.setAccessible(true);
+            if ((Long) club.invoke(place) != c.clubId.longValue()) continue;
+            var judge = ManagerService.class.getDeclaredMethod("judge", Career.class, place.getClass(), boolean.class, SplittableRandom.class); judge.setAccessible(true);
+            judge.invoke(service, c, place, true, new SplittableRandom(1));
+        }
+    }
+
+    static void form(String form) { db.update("update league_standing set form = ? where club_id = ? and season_id in (select s.id from competition_season s join competition k on k.id = s.competition_id and k.type = 'LEAGUE' where s.career_id = ?)", form, c().clubId, career); }
+
+    @Test @Order(10) void theBoardWarnsOnceAndThenActs() throws Exception {
+        db.update("update seat set club_since = date '2025-07-01', board_pressure = 0.35 where career_id = ?", career);
+        assertNotEquals(6, c().today.getMonthValue());
+        form("LLLLLL"); review();
+        assertEquals(c().today, managers.job(c()).finalWarning());
+        assertEquals("FINAL_WARNING", managers.job(c()).reviews().getFirst().get("verdict"));
+        assertEquals(1, db.queryForObject("select count(*) from news where career_id = ? and title = 'Final warning from the board'", Integer.class, career));
+        // Better results lift it. The clock then starts again with a new warning.
+        db.update("update seat set board_pressure = 0.35 where career_id = ?", career);
+        form("LLWWDW"); review();
+        assertNull(managers.job(c()).finalWarning());
+        db.update("update seat set board_pressure = 0.35 where career_id = ?", career);
+        form("LLLLLL"); review();
+        assertNull(app.getBean(director.app.web.CareerController.class).get(career).get("dismissed"));
+        review();
+        assertNotNull(app.getBean(director.app.web.CareerController.class).get(career).get("dismissed"));
+        assertTrue(managers.offers(c()).size() >= 3);
+        assertEquals(List.of("DISMISSED", "FINAL_WARNING"), managers.job(c()).reviews().stream().limit(2).map(r -> r.get("verdict")).toList());
+    }
+
+    @Test @Order(11) void trophiesStayWithTheManagerWhoWonThem() {
+        long old = c().clubId, cup = db.queryForObject("select s.id from competition_season s join competition k on k.id = s.competition_id where s.career_id = ? and k.code = 'ENGCUP'", Long.class, career), other = db.queryForObject("select s.id from competition_season s join competition k on k.id = s.competition_id where s.career_id = ? and k.code = 'ESPCUP'", Long.class, career);
+        int before = managers.trophies(c()).size();
+        db.update("update competition_season set winner_id = ? where id = ?", old, cup);
+        db.update("update competition_season set winner_id = (select club_id from manager where career_id = ? and club_id <> ? limit 1) where id = ?", career, old, other);
+        assertEquals(before + 1, managers.trophies(c()).size(), "won before the dismissal");
+        managers.accept(c(), ((Number) managers.offers(c()).getFirst().get("clubId")).longValue());
+        var won = managers.trophies(c());
+        assertEquals(before + 1, won.size(), "trophies move with the manager");
+        assertTrue(won.stream().anyMatch(t -> t.get("code").equals("ENGCUP") && ((Number) t.get("clubId")).longValue() == old));
+        // The new club's cup win before the manager arrived does not count.
+        db.update("update competition_season set winner_id = ? where id = ?", c().clubId, other);
+        db.update("update seat set club_since = ? where career_id = ?", c().today.plusDays(1), career);
+        assertEquals(before + 1, managers.trophies(c()).size());
+    }
 }
