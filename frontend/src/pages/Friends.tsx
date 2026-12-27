@@ -1,4 +1,4 @@
-import { Copy, Pencil, Share2, UserPlus } from 'lucide-react'
+import { Copy, Pencil, Plus, Share2, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
@@ -10,7 +10,7 @@ import { Load, Panel } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ClubPicker } from '@/features/ClubPicker'
-import { doing, useAway, useFriends } from '@/features/friends'
+import { doing, useAway, useFriends, usePlaces } from '@/features/friends'
 import { selectClass } from '@/features/tactics/SlotEditor'
 import { get, useApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -21,22 +21,23 @@ const likely = (a: string) => (a.includes('//192.168.') ? 0 : a.includes('//10.'
 const copy = (s: string) => { void (navigator.clipboard?.writeText(s) ?? Promise.reject(new Error())).then(() => toast.success('Link copied. Send it to your friend.'), () => toast.error('Copying is not possible here. Select the text instead.')) }
 
 export function Friends() {
-  const c = useClub(), q = useFriends(c), away = useAway(c), clubs = useApi<ClubChoice[]>('/clubs').data
-  if (c.places < 2) return <p className="p-4 text-muted-foreground">This is a career for one manager. Start a new one from the first screen to play with friends.</p>
+  const c = useClub(), q = useFriends(c), away = useAway(c), room = usePlaces(c), clubs = useApi<ClubChoice[]>('/clubs').data
   return <Load q={q}>{t => {
     const host = t.friends.some(f => f.you && f.host), open = t.places - t.friends.length
     return (
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-baseline gap-x-4"><h1 className="text-3xl font-bold">Friends</h1><p className="text-muted-foreground">{open ? `${t.friends.length} of ${t.places} managers are here. The world starts when everybody has joined.` : 'Everybody is here. Time moves on when all of you have pressed Continue.'}</p></div>
+        <div className="flex flex-wrap items-baseline gap-x-4"><h1 className="text-3xl font-bold">Friends</h1><p className="text-muted-foreground">{t.places < 2 ? 'You play alone at the moment. Invite a friend whenever you like; your career goes on from today.' : open ? `${t.friends.length} of ${t.places} managers are here. Time stands still until everybody has joined.` : 'Everybody is here. Time moves on when all of you have pressed Continue.'}</p></div>
         <ul aria-label="Managers" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{t.friends.map(f => { const k = clubs?.find(x => x.id === f.clubId); return (
           <li key={f.clubId} className="flex flex-col border border-line bg-card" style={{ borderTop: `4px solid ${k?.primaryColor ?? 'var(--line)'}` }}>
             <div className="flex flex-1 flex-col items-center gap-2 px-4 py-5 text-center"><Crest id={f.clubId} code={f.code} primary={k?.primaryColor ?? '#22314c'} secondary={k?.secondaryColor ?? '#93a1b8'} size={72} /><Link to={`/career/${c.id}/club/${f.clubId}`} className="num text-2xl font-bold leading-tight hover:underline">{f.club}</Link><p>{f.manager}<span className="text-muted-foreground">{f.you && ' (you)'}{f.host && ', host'}</span></p></div>
             <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-t border-line bg-raise px-3 py-1.5 text-sm"><span className={f.ready ? 'text-good' : 'text-muted-foreground'}>{doing(f)}</span>
-              {(f.you || host) && <Button size="sm" variant="ghost" disabled={away.isPending} onClick={() => away.mutate({ clubId: f.clubId, away: !f.away })}>{f.away ? f.you ? 'I am back' : 'Friend is back' : 'Let the assistant manage'}</Button>}</div></li>) })}
+              {t.places > 1 && (f.you || host) && <Button size="sm" variant="ghost" disabled={away.isPending} onClick={() => away.mutate({ clubId: f.clubId, away: !f.away })}>{f.away ? f.you ? 'I am back' : 'Friend is back' : 'Let the assistant manage'}</Button>}</div></li>) })}
           {!host && Array.from({ length: open }, (_, i) => <li key={i} className="flex min-h-48 items-center justify-center border border-dashed border-input p-4 text-center text-muted-foreground">Waiting for a friend</li>)}
-          {host && open > 0 && <Places key={t.friends.length} c={c} t={t} open={open} />}</ul>
+          {host && open > 0 && <Places key={t.friends.length} c={c} t={t} open={open} />}
+          {host && t.places < 4 && <li className="flex min-h-48 border border-dashed border-input"><button type="button" disabled={room.isPending} onClick={() => room.mutate(t.places + 1)} className="flex flex-1 flex-col items-center justify-center gap-2 p-4 text-muted-foreground outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"><Plus className="size-9" /><span className="num text-xl font-semibold text-foreground">{t.places < 2 ? 'Invite a friend' : 'Invite another friend'}</span><span className="text-sm">{t.places < 2 ? 'Choose their club and send them a link' : 'Up to four managers'}</span></button></li>}</ul>
+        {host && open > 0 && <div><Button size="sm" variant="secondary" disabled={room.isPending} onClick={() => room.mutate(t.places - 1)}>{t.places === 2 ? 'Play on alone for now' : 'Remove one free place'}</Button></div>}
         {open > 0 ? host ? <p className="text-xs text-muted-foreground">Friends have to be on the same Wi-Fi as this computer. They can also open the address and type the code <b className="num text-sm tracking-wider text-foreground">{t.code}</b>; then they choose a club themselves.</p> : <Panel title="Invite"><p className="text-sm">Your host can send a link for each place that is still free.</p></Panel>
-          : <p className="text-sm text-muted-foreground">When two of you meet, open the match together: the home side starts it and both can pause.</p>}
+          : t.places > 1 && <p className="text-sm text-muted-foreground">When two of you meet, open the match together: the home side starts it and both can pause.</p>}
       </div>)
   }}</Load>
 }

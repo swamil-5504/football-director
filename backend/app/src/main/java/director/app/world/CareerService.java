@@ -186,6 +186,21 @@ public class CareerService {
         }).toList(), addresses());
     }
 
+    /** The host makes room for more friends at any time, also in a career begun alone, or gives up places nobody has taken. */
+    @Transactional
+    public Table places(long career, int places) {
+        Career c = seats.lock(career);
+        if (c.seats.stream().noneMatch(s -> s.host() && Objects.equals(s.id(), c.seat))) throw ApiException.conflict("Only the host can invite friends");
+        if (places < 1 || places > 4) throw ApiException.invalid("A career has room for one to four managers");
+        if (places < c.seats.size()) throw ApiException.conflict("Somebody has already taken that place");
+        if (c.joinCode == null) c.joinCode = code();
+        c.places = places;
+        careers.saveAndFlush(c);
+        // What was agreed before does not bind the others.
+        db.update("update seat set ready = null where career_id = ?", career);
+        return table(seats.get(career));
+    }
+
     /** Everyone may hand their own team to the assistant for a while; the host may do it for someone who is not there. */
     @Transactional
     public Table away(Career c, long club, boolean away) {

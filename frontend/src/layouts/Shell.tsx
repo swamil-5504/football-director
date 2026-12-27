@@ -59,7 +59,7 @@ function Frame({ c }: { c: Career }) {
   useEffect(() => { if (c.seasonOver && !wasOver.current) void nav(`${base}/season`); wasOver.current = c.seasonOver }, [c.seasonOver, base, nav])
   const items = [
     ['', 'Home', Home], ['squad', 'Squad', Users], ['tactics', 'Tactics', Shield], ['training', 'Training', Dumbbell], ['dressing-room', 'Dressing room', MessagesSquare], ['scouting', 'Scouting', Binoculars], ['transfers', 'Transfers', ArrowLeftRight], ['matches', 'Matches', CalendarDays],
-    ['competitions', 'Competitions', Trophy], ['data', 'Data Hub', BarChart3], ['academy', 'Academy', GraduationCap], ['staff', 'Staff', ClipboardList], ['finances', 'Finances', Wallet], [`club/${c.clubId}`, 'Club', Building2], ['press', 'Press and fans', Mic], ['manager', 'Career', Briefcase], ...(c.places > 1 ? [['friends', 'Friends', Handshake] as const] : []),
+    ['competitions', 'Competitions', Trophy], ['data', 'Data Hub', BarChart3], ['academy', 'Academy', GraduationCap], ['staff', 'Staff', ClipboardList], ['finances', 'Finances', Wallet], [`club/${c.clubId}`, 'Club', Building2], ['press', 'Press and fans', Mic], ['manager', 'Career', Briefcase], ['friends', 'Friends', Handshake],
   ] as const
   const together = c.places > 1, live = c.liveFixture !== null, onLive = loc.pathname.endsWith('/live')
   const simulate = <Button variant="secondary" className="mr-2" disabled={go.isPending} onClick={() => setAsking(true)}><FastForward />Simulate season</Button>

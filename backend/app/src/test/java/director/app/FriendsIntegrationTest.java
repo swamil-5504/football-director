@@ -257,4 +257,29 @@ class FriendsIntegrationTest {
         for (int i = 0; i < 14; i++) last = web.send(HttpRequest.newBuilder(URI.create(net + "/api/friends/join")).header("Host", LAN).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString("{\"code\":\"AAAA" + i + "\",\"manager\":\"M\",\"nationality\":\"England\",\"style\":\"BALANCED\"}")).build(), HttpResponse.BodyHandlers.discarding()).statusCode();
         assertEquals(429, last);
     }
+
+    @Test @Order(8) void aCareerBegunAloneCanTakeFriendsLater() {
+        Seats.asking(null);
+        Career c = careers.create("Alone", "Host", "England", "BALANCED", db.queryForObject("select min(e.club_id) from initial_entry e join competition k on k.id = e.competition_id and k.country = 'England' and k.tier = 1 and k.type = 'LEAGUE'", Long.class), 11L);
+        var began = c.today;
+        world.advance(c.id, Step.DAY);
+        assertEquals(began.plusDays(1), careers.get(c.id).today);
+        assertThrows(ApiException.class, () -> careers.places(c.id, 5));
+        var t = careers.places(c.id, 2);
+        assertEquals(2, t.places());
+        assertThrows(ApiException.class, () -> world.advance(c.id, Step.DAY), "the world waits for the friend");
+        assertEquals(1, careers.places(c.id, 1).places());
+        world.advance(c.id, Step.DAY);
+        assertEquals(t.code(), careers.places(c.id, 2).code(), "a link sent earlier still works");
+        long liked = careers.invitation(t.code()).clubs().stream().filter(x -> x.takenBy() == null).skip(30).findFirst().orElseThrow().id();
+        assertEquals(liked, careers.join(t.code(), "Late", "Spain", "BALANCED", liked).clubId());
+        assertThrows(ApiException.class, () -> careers.places(c.id, 1), "the friend is not thrown out");
+        Seats.asking(db.queryForObject("select id from seat where career_id = ? and not host", Long.class, c.id));
+        assertThrows(ApiException.class, () -> careers.places(c.id, 3), "only the host invites");
+        assertFalse(world.advance(c.id, Step.DAY).waitingFor().isEmpty());
+        Seats.asking(null);
+        assertEquals(began.plusDays(3), world.advance(c.id, Step.DAY).today());
+        careers.places(c.id, 4);
+        assertEquals(2, careers.places(c.id, 2).friends().size());
+    }
 }

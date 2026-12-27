@@ -41,6 +41,11 @@ public class FriendsController {
     @GetMapping("/careers/{id}/friends")
     public CareerService.Table table(@PathVariable long id) { return careers.table(careers.get(id)); }
 
+    public record Places(int places) {}
+
+    @PutMapping("/careers/{id}/friends/places")
+    public CareerService.Table places(@PathVariable long id, @RequestBody Places p) { return careers.places(id, p.places); }
+
     public record Away(long clubId, boolean away) {}
 
     @PutMapping("/careers/{id}/friends/away")
