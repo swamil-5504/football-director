@@ -9,7 +9,8 @@ const config: CapacitorConfig = {
   server: { androidScheme: 'https', cleartext: true },
   android: { allowMixedContent: true },
   ios: { contentInset: 'never' },
-  plugins: { SystemBars: { style: 'DARK' } },
+  // A game fills the screen; a swipe from the edge brings the bars back.
+  plugins: { SystemBars: { style: 'DARK', hidden: true } },
 }
 
 export default config

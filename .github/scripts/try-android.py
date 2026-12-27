@@ -31,12 +31,15 @@ def wait(what, seconds=60, kind=None):
                 return x, y
         time.sleep(2)
     shot('failed')
-    print(adb('logcat', '-d', '-t', '400'))
+    print('\n'.join(l for l in adb('logcat', '-d').splitlines() if re.search('chromium|Capacitor|AndroidRuntime|' + APP, l))[-6000:])
     sys.exit(f'Not on the screen: {what}. There: {[n[0] for n in nodes() if n[0]]}')
 
 
 def tap(what, seconds=60, kind=None):
     x, y = wait(what, seconds, kind)
+    # While the keyboard slides away everything still moves.
+    while (now := wait(what, seconds, kind)) != (x, y):
+        x, y = now
     adb('shell', 'input', 'tap', str(x), str(y))
     time.sleep(1.5)
 
@@ -50,6 +53,7 @@ def write(kind_index, text):
     time.sleep(1.5)
 
 
+adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')  # Android's own hint about full screen
 adb('shell', 'am', 'start', '-n', f'{APP}/.MainActivity')
 wait('Connect this phone', 120)
 shot('1-connect')
