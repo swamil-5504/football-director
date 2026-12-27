@@ -10,6 +10,7 @@ import { Empty, Load, Panel } from '@/components/ui-kit'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { selectClass } from '@/features/tactics/SlotEditor'
 import { call, post, queryClient, useApi, worldChanged } from '@/lib/api'
+import { PageTitle } from '@/lib/sections'
 import { longDate, pct, stageName, surname, time } from '@/lib/format'
 import { Clips } from '@/features/tactics/Clips'
 import { MOVE_SCENES, teamScene } from '@/features/tactics/scenes'
@@ -34,8 +35,8 @@ function View({ f, due }: { f: Fixture; due: boolean }) {
   const start = useMutation({ mutationFn: (assistant: boolean) => post<Live>(`/careers/${c.id}/live/start`, { fixtureId: f.id, assistant }), onSuccess: async () => { await worldChanged(); await nav(`${base}/live`) }, onError: fail })
   const instant = useMutation({ mutationFn: () => post(`/careers/${c.id}/fixtures/${f.id}/instant`), onSuccess: async () => { await worldChanged(); await nav(`${base}/report/${f.id}`) }, onError: fail })
   const name = (id: number) => squad.data?.players.find(p => p.id === id)?.name ?? ''
-  return <div className="flex flex-col gap-3">
-    <header className="relative overflow-hidden border border-line bg-card"><Ground f={f} /><div className="relative flex flex-wrap items-center gap-5 px-5 py-5"><HomeCrest f={f} size={54} /><AwayCrest f={f} size={54} /><div className="min-w-60 flex-1"><h1 className="text-3xl font-bold leading-tight">{f.home} v {f.away}</h1><p className="text-sm text-muted-foreground">{f.competition}, {stageName(f)}. {longDate(f.matchDate)}, {time(f.matchTime)}{f.stadium && !f.neutral ? `, ${f.stadium}` : ''}</p></div>
+  return <div className="flex flex-col gap-3 land:gap-2">
+    <PageTitle>{`${f.home} v ${f.away}`}</PageTitle><header className="relative overflow-hidden border border-line bg-card phone:rounded-xl phone:border-transparent"><Ground f={f} /><div className="relative flex flex-wrap items-center gap-5 px-5 py-5 land:gap-3 land:px-3 land:py-2"><HomeCrest f={f} size={54} /><AwayCrest f={f} size={54} /><div className="min-w-60 flex-1"><h1 className="text-3xl font-bold leading-tight land:hidden">{f.home} v {f.away}</h1><p className="text-sm text-muted-foreground">{f.competition}, {stageName(f)}. {longDate(f.matchDate)}, {time(f.matchTime)}{f.stadium && !f.neutral ? `, ${f.stadium}` : ''}</p></div>
       {due ? <div className="flex flex-wrap gap-2"><Button size="lg" disabled={start.isPending} onClick={() => start.mutate(false)}>{start.isPending ? <Loader2 className="animate-spin" /> : <Play />}Play match live</Button><Button size="lg" variant="secondary" disabled={instant.isPending} onClick={() => instant.mutate()}>{instant.isPending ? <Loader2 className="animate-spin" /> : <Zap />}Instant result</Button></div> : <p className="text-sm text-muted-foreground">Continue to this date to play the match.</p>}</div></header>
     <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
       <Load q={useApi<Scouting>(`/careers/${c.id}/scouting/${f.id}`)}>{s => <Opponent key={JSON.stringify(s.plan)} s={s} />}</Load>

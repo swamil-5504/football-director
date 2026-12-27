@@ -23,7 +23,7 @@ export function Competitions() {
   const c = useClub(), { competitionId } = useParams(), q = useApi<CompetitionRow[]>(`/competitions?careerId=${c.id}`)
   return <Load q={q}>{list => {
     const k = list.find(x => String(x.id) === competitionId) ?? list.find(x => x.mine && x.type === 'LEAGUE') ?? list[0]
-    return <div className="flex flex-col gap-3"><div className="flex flex-wrap items-center gap-4"><h1 className="text-3xl font-bold">{k.name}</h1><Chooser list={list} k={k} /></div><Competition key={k.id} k={k} /></div>
+    return <div className="flex flex-col gap-3 land:gap-2"><div className="flex flex-wrap items-center gap-4 land:flex-nowrap land:gap-2"><h1 className="text-3xl font-bold">{k.name}</h1><Chooser list={list} k={k} /></div><Competition key={k.id} k={k} /></div>
   }}</Load>
 }
 
@@ -34,7 +34,7 @@ function Chooser({ list, k }: { list: CompetitionRow[]; k: CompetitionRow }) {
   const c = useClub(), nav = useNavigate(), go = (id: number) => void nav(`/career/${c.id}/competitions/${id}`)
   const mine = list.filter(x => x.mine && x.type !== 'EUROPE'), europe = EUROPEAN.flatMap(code => list.filter(x => x.code === code)), near = [...mine, ...europe], rest = list.filter(x => !near.includes(x)), countries = [...new Set(rest.map(x => x.country))]
   return <><Segmented label="Competition" value={k.id} onChange={go} options={near.map(x => ({ value: x.id, label: x.mine && x.type === 'EUROPE' ? <span className="flex items-center gap-1.5">{x.name}<span className="size-1.5 rounded-full bg-current" title="You play in it" /></span> : x.name }))} />
-    <select aria-label="Other competitions" className={cn(selectClass, 'w-56', rest.includes(k) ? 'border-primary text-foreground' : 'text-muted-foreground')} value={rest.includes(k) ? k.id : ''} onChange={e => go(Number(e.target.value))}>
+    <select aria-label="Other competitions" className={cn(selectClass, 'w-56 land:w-44 land:shrink-0', rest.includes(k) ? 'border-primary text-foreground' : 'text-muted-foreground')} value={rest.includes(k) ? k.id : ''} onChange={e => go(Number(e.target.value))}>
       <option value="" disabled>Other leagues and cups</option>{countries.map(v => <optgroup key={v} label={v}>{rest.filter(x => x.country === v).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)}</select></>
 }
 

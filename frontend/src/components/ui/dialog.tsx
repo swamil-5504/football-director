@@ -1,6 +1,7 @@
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
+import { NoSections } from "@/lib/sections"
 
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
@@ -56,7 +57,7 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
+        <NoSections>{children}</NoSections>
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"

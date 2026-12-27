@@ -5,6 +5,7 @@ import { useClub } from '@/components/fixture'
 import { Crest } from '@/components/football'
 import { Empty, Load, Panel, Segmented } from '@/components/ui-kit'
 import { useApi, useMedia } from '@/lib/api'
+import { PageTitle, SectionPlace } from '@/lib/sections'
 import { ordinal, words } from '@/lib/format'
 import { MonthList } from '@/pages/Fixtures'
 import { SquadTable } from '@/pages/Squad'
@@ -15,10 +16,11 @@ export function ClubPage() { const { clubId } = useParams(); return <View key={c
 function View({ id }: { id: number }) {
   const c = useClub(), [tab, setTab] = useState('Squad'), media = useMedia().data, credits = useApi<Credit[]>('/media/credits').data
   return <Load q={useApi<Squad>(`/careers/${c.id}/squad?club=${id}`)}>{s => { const credit = (k: string) => credits?.find(x => x.kind === k && x.subject === s.name), ground = media?.stadiums[id]; return <div className="flex flex-col gap-3">
-    <header className="relative overflow-hidden border border-line bg-card" style={{ borderTop: `4px solid ${s.primaryColor}` }}>{ground && <><img src={ground} alt="" className="absolute inset-0 size-full object-cover" /><div className="absolute inset-0 bg-[#0a111d]/70" /></>}
+    <PageTitle>{s.name}</PageTitle><header className="relative overflow-hidden border border-line bg-card phone:rounded-xl land:hidden" style={{ borderTop: `4px solid ${s.primaryColor}` }}>{ground && <><img src={ground} alt="" className="absolute inset-0 size-full object-cover" /><div className="absolute inset-0 bg-[#0a111d]/70" /></>}
       <div className="relative flex flex-wrap items-center gap-6 px-6 py-7"><Crest id={id} code={s.code} primary={s.primaryColor} secondary={s.secondaryColor} size={104} /><div><h1 className="text-5xl font-bold leading-none">{s.name}</h1><p className="mt-2 text-[#d5deeb]">{s.stadium ?? 'Ground unknown'}{s.capacity ? `, ${s.capacity.toLocaleString('en-GB')} seats` : ''}{s.founded ? `. Founded ${s.founded}` : ''}</p></div></div>
       {ground && credit('STADIUM') && <p className="absolute bottom-1.5 right-2 bg-background/80 px-1.5 text-[11px] text-muted-foreground">Photo: {credit('STADIUM')!.author}, <a className="underline" target="_blank" rel="noreferrer" href={credit('STADIUM')!.page}>{credit('STADIUM')!.licence}</a></p>}</header>
     <Segmented label="Club section" value={tab} onChange={setTab} options={['Squad', 'Matches', 'Numbers', 'History'].map(v => ({ value: v, label: v }))} />
+    <SectionPlace />
     {tab === 'Squad' && <Panel flush><SquadTable squad={s} /></Panel>}
     {tab === 'Matches' && <ClubMatches id={id} />}
     {tab === 'Numbers' && <Numbers id={id} />}

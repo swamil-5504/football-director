@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { post, useApi, worldChanged } from '@/lib/api'
 import { date, ordinal, shortDate, signed, words } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { SectionPlace } from '@/lib/sections'
 import type { Job, ManagerProfile, ManagerSpell, Portal, Trend, Vacancy } from '@/types/api'
 
 const TABS = ['Your job', 'Vacancies', 'Managers', 'Tactical trends'] as const
@@ -22,14 +23,14 @@ const level = (v: number, low: string, mid: string, high: string) => (v < .4 ? l
 
 export default function CareerPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Your job')
-  return <div className="flex flex-col gap-3"><div className="flex flex-wrap items-center gap-x-8 gap-y-2"><h1 className="text-3xl font-bold">Manager career</h1><Segmented label="View" value={tab} onChange={setTab} options={TABS.map(v => ({ value: v, label: v }))} /></div>
+  return <div className="flex flex-col gap-3"><div className="flex flex-wrap items-center gap-x-8 gap-y-2"><h1 className="text-3xl font-bold">Manager career</h1><Segmented label="View" value={tab} onChange={setTab} options={TABS.map(v => ({ value: v, label: v }))} /></div><SectionPlace />
     {tab === 'Your job' && <MyJob />}{tab === 'Vacancies' && <Vacancies />}{tab === 'Managers' && <Managers />}{tab === 'Tactical trends' && <Trends />}</div>
 }
 
 function MyJob() {
   const c = useClub(), played = useApi<Portal>(`/careers/${c.id}/portal`).data?.standing?.played ?? 0
   return <Load q={useApi<Job>(`/careers/${c.id}/job`)}>{j => <>
-    <dl className="grid grid-cols-2 border border-line bg-card lg:grid-cols-4 [&>div]:border-line [&>div]:px-4 [&>div]:py-3 [&>div+div]:border-l [&_dd]:text-3xl [&_dd]:font-bold [&_dt]:text-sm [&_dt]:text-muted-foreground">
+    <dl className="grid grid-cols-2 border border-line bg-card lg:grid-cols-4 land:grid-cols-4 land:rounded-xl land:border-transparent land:[&>div]:px-3! land:[&>div]:py-1.5! land:[&_dd]:text-xl! [&>div]:border-line [&>div]:px-4 [&>div]:py-3 [&>div+div]:border-l [&_dd]:text-3xl [&_dd]:font-bold [&_dt]:text-sm [&_dt]:text-muted-foreground">
       <div><dt>Board</dt><dd className={cn('num', boardTone(j.board))}>{j.board}</dd></div>
       <div><dt>League position</dt><dd className="num">{played ? ordinal(j.position) : <span className="text-xl font-semibold text-muted-foreground">No match yet</span>}</dd></div>
       <div><dt>The board expects</dt><dd className="num">{ordinal(j.expected)} <span className="font-sans text-xs font-normal text-muted-foreground">or better</span></dd></div>

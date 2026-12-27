@@ -22,7 +22,7 @@ const RISK: Record<string, [string, string]> = { NORMAL: ['Normal', 'text-muted-
 export function Training() {
   const c = useClub(), path = `/careers/${c.id}/training`, [day, setDay] = useState<TrainingDay | null>(null), [who, setWho] = useState<TrainingPlayer | null>(null)
   return <Load q={useApi<T>(path)}>{t => <div className="flex flex-col gap-3">
-    <div className="flex flex-wrap items-end justify-between gap-4"><h1 className="text-3xl font-bold">Training</h1><dl className="flex gap-8 text-sm [&_dt]:text-xs [&_dt]:text-muted-foreground"><div><dt>Match readiness</dt><dd className="num text-2xl font-bold">{pct(t.readiness)}</dd></div><div><dt>Attendance, last seven days</dt><dd className="num text-2xl font-bold">{pct(t.attendance)}</dd></div></dl></div>
+    <div className="flex flex-wrap items-end justify-between gap-4"><h1 className="text-3xl font-bold">Training</h1><dl className="flex gap-8 land:[&>div]:flex land:[&>div]:items-baseline land:[&>div]:gap-2 land:[&_dd]:text-base text-sm [&_dt]:text-xs [&_dt]:text-muted-foreground"><div><dt>Match readiness</dt><dd className="num text-2xl font-bold">{pct(t.readiness)}</dd></div><div><dt>Attendance, last seven days</dt><dd className="num text-2xl font-bold">{pct(t.attendance)}</dd></div></dl></div>
     <Week t={t} open={setDay} />
     <Report t={t} />
     <div className="grid items-start gap-3 xl:grid-cols-[1fr_330px]"><Panel title="Players" flush><Players t={t} open={setWho} /></Panel>

@@ -70,7 +70,7 @@ function Frame({ c }: { c: Career }) {
   const inside = <>
         <FriendsBar c={c} />
         {go.isPending && <Progress id={c.id} from={c.today} season={go.variables === 'SEASON_END'} stopping={stopping} stop={() => { stop.current = true; setStopping(true) }} />}
-        <main className="min-w-0 flex-1 p-3 max-md:pb-[calc(env(safe-area-inset-bottom)+5.5rem)] lg:p-4 land:p-2.5! land:pb-[calc(env(safe-area-inset-bottom)+0.75rem)]!">{c.dismissed ? <Dismissed c={c} /> : <Outlet context={c} />}</main>
+        <main className="min-w-0 flex-1 p-3 max-md:pb-[calc(env(safe-area-inset-bottom)+5.5rem)] lg:p-4 land:px-2.5! land:pt-1! land:pb-[calc(env(safe-area-inset-bottom)+0.75rem)]!">{c.dismissed ? <Dismissed c={c} /> : <Outlet context={c} />}</main>
         <Dialog open={asking} onOpenChange={setAsking}><DialogContent>
           <DialogHeader><DialogTitle className="text-2xl">Simulate the season?</DialogTitle><DialogDescription>Your assistant picks the team and plays all your remaining matches. You see the final table at the end, and the next season waits until you start it.{together && ' It stops when you meet a friend, unless they simulate the season too.'} This takes several minutes. You can stop on the way.</DialogDescription></DialogHeader>
           <DialogFooter><Button variant="secondary" onClick={() => setAsking(false)}>Cancel</Button><Button onClick={() => { setAsking(false); go.mutate('SEASON_END') }}><FastForward />Simulate season</Button></DialogFooter>

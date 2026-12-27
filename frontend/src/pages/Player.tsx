@@ -11,6 +11,7 @@ import { Empty, Load, Panel, Segmented } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { Talks, Target } from '@/features/market/forms'
 import { call, useApi, useMedia, useMeta, worldChanged } from '@/lib/api'
+import { PageTitle, Section } from '@/lib/sections'
 import { between, date, money, shortDate, words } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { selectClass } from '@/features/tactics/SlotEditor'
@@ -39,10 +40,11 @@ function Profile({ p, today, base }: { p: PlayerProfile; today: string; base: st
   const injured = p.injuredUntil && p.injuredUntil > today
   return (
     <div className="flex flex-col gap-3">
-      <header className="flex flex-wrap gap-5 border border-line bg-card" style={{ borderTop: `4px solid ${p.primaryColor ?? '#5b6d8c'}` }}>
-        <Face id={p.id} name={p.name} size={148} className="rounded-none" />
-        <div className="min-w-60 flex-1 py-3">
-          <h1 className="text-[42px] font-bold leading-none">{p.shirt && <span className="mr-3 text-muted-foreground">{p.shirt}</span>}{p.name}</h1>
+      <PageTitle>{p.name}</PageTitle><Section title="Profile">
+      <header className="flex flex-wrap gap-5 phone:gap-0 phone:overflow-clip phone:rounded-xl phone:border-x-0 phone:border-b-0 border border-line bg-card" style={{ borderTop: `4px solid ${p.primaryColor ?? '#5b6d8c'}` }}>
+        <Face id={p.id} name={p.name} size={148} className="rounded-none phone:m-3 phone:size-24! phone:rounded-lg" />
+        <div className="min-w-60 flex-1 py-3 land:py-2.5 land:[&>*]:mt-1.5">
+          <h1 className="text-[42px] font-bold leading-none land:hidden">{p.shirt && <span className="mr-3 text-muted-foreground">{p.shirt}</span>}{p.name}</h1>
           <p className="mt-2 flex items-center gap-2">{p.clubId ? <><Crest id={p.clubId} code={p.code!} primary={p.primaryColor!} secondary={p.secondaryColor!} /><ClubLink id={p.clubId} className="font-medium">{p.club}</ClubLink></> : <span className="font-medium text-good">Free agent</span>}<span className="ml-2 flex gap-1">{p.positions.split(',').map(x => <Pos key={x} value={x} />)}</span><Tag s={p.positionsSource} /></p>
           {(injured || p.suspendedMatches > 0) && <p className="mt-2 text-bad">{injured ? `${p.injury}, expected back ${date(p.injuredUntil!)}` : `Suspended for ${p.suspendedMatches} ${p.suspendedMatches === 1 ? 'match' : 'matches'}`}</p>}
           {p.source === 'GENERATED' && <p className="mt-2 text-sm text-warn">This player is invented to complete the squad.</p>}
@@ -51,14 +53,14 @@ function Profile({ p, today, base }: { p: PlayerProfile; today: string; base: st
           {p.knowledge < 1 && <Watch p={p} />}
           {credit && <p className="mt-3 text-xs text-muted-foreground">Photo: {credit.author}, <a className="underline" href={credit.page} target="_blank" rel="noreferrer">{credit.licence}</a></p>}
         </div>
-        <dl className="grid grid-cols-2 content-center gap-x-6 gap-y-1.5 border-l border-line px-5 py-3 text-sm sm:grid-cols-[repeat(4,auto)] [&_dt]:text-muted-foreground">
+        <dl className="grid grid-cols-2 content-center gap-x-6 gap-y-1.5 border-l border-line px-5 py-3 text-sm sm:grid-cols-[repeat(4,auto)] land:order-last land:w-full land:border-l-0 land:border-t land:gap-y-1 land:py-2 [&_dt]:text-muted-foreground">
           <dt>Age</dt><dd>{p.age} ({date(p.dob)})</dd><dt>Contract</dt><dd>{date(p.contractUntil)}<Tag s="ESTIMATED" /></dd>
           <dt>Nationality</dt><dd>{p.nationality}{p.nationality2 ? `, ${p.nationality2}` : ''}</dd><dt>Weekly wage</dt><dd>{money(p.wage)}<Tag s="ESTIMATED" /></dd>
           <dt>Height</dt><dd>{p.height ? `${p.height} cm` : 'Unknown'}</dd><dt>Value</dt><dd>{money(p.value)}<Tag s="ESTIMATED" /></dd>
           <dt>Foot</dt><dd>{words(p.foot)}<Tag s={p.footSource} /></dd><dt>International caps</dt><dd>{p.caps}</dd>
         </dl>
-        <div className="flex items-center gap-6 border-l border-line px-6 py-3 text-center">{([['Ability', p.ability, p.abilityRange], ['Potential', p.potential, p.potentialRange]] as const).map(([l, v, r]) => <div key={l}><p className={cn('num font-bold leading-none', r.low === r.high ? 'text-5xl' : 'text-[34px]')} style={{ color: levelColor(v) }}>{between(r)}</p><p className="mt-1 text-xs text-muted-foreground">{l}</p></div>)}</div>
-      </header>
+        <div className="flex items-center gap-6 border-l border-line px-6 py-3 text-center land:border-l-0 land:px-4">{([['Ability', p.ability, p.abilityRange], ['Potential', p.potential, p.potentialRange]] as const).map(([l, v, r]) => <div key={l}><p className={cn('num font-bold leading-none', r.low === r.high ? 'text-5xl' : 'text-[34px]')} style={{ color: levelColor(v) }}>{between(r)}</p><p className="mt-1 text-xs text-muted-foreground">{l}</p></div>)}</div>
+      </header></Section>
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Panel title="Attributes" action={<span className="text-xs text-muted-foreground">{p.knowledge < 1 ? `As your scouts see them. Confidence: ${words(p.confidence).toLowerCase()}.` : 'Estimated by the game.'} Marked ones matter most in this position.</span>}>
           <div className="grid gap-x-7 gap-y-4 sm:grid-cols-3">{groups.filter(([g]) => keeper || !/keep|^GK/i.test(g)).map(([g, as]) => (

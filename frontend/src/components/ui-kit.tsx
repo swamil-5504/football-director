@@ -3,14 +3,16 @@ import type { ReactNode } from 'react'
 import { NavLink } from 'react-router'
 
 import { Button } from '@/components/ui/button'
+import { NoSections, useSection } from '@/lib/sections'
 import { cn } from '@/lib/utils'
 
-/** The game's basic surface: a flat, bordered panel with a compact title bar. */
-export function Panel({ title, action, children, className, flush }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {
+/** The game's basic surface: a flat, bordered panel with a compact title bar. On phones a panel with a title becomes a tab of its page; {@code first} opens the page on it. */
+export function Panel({ title, action, children, className, flush, first }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; flush?: boolean; first?: boolean }) {
+  const { ref, hidden, tabbed } = useSection(typeof title === 'string' ? title : null, first)
   return (
-    <section className={cn('flex min-w-0 flex-col border border-line bg-card', className)}>
-      {title && <header className="flex min-h-9 items-center justify-between gap-3 border-b border-line bg-raise px-3 py-1.5"><h2 className="text-[15px] font-semibold leading-tight land:min-w-0">{title}</h2>{action}</header>}
-      <div className={cn('min-w-0 flex-1', flush ? 'max-md:overflow-x-auto land:overflow-x-auto' : 'p-3')}>{children}</div>
+    <section ref={ref} hidden={hidden} className={cn('flex min-w-0 flex-col border border-line bg-card phone:overflow-clip phone:rounded-xl phone:border-transparent [&[hidden]]:hidden', className)}>
+      {title && <header className={cn('flex min-h-9 items-center justify-between gap-3 border-b border-line bg-raise px-3 py-1.5 phone:border-transparent phone:bg-transparent', tabbed && (action ? 'justify-end' : 'sr-only'))}><h2 className={cn('text-[15px] font-semibold leading-tight land:min-w-0', tabbed && 'sr-only')}>{title}</h2>{action}</header>}
+      <div className={cn('min-w-0 flex-1', flush ? 'max-md:overflow-x-auto land:overflow-x-auto' : 'p-3')}><NoSections>{children}</NoSections></div>
     </section>
   )
 }
@@ -26,9 +28,9 @@ export function Empty({ children }: { children: ReactNode }) { return <p classNa
 
 export function Segmented<T extends string | number>({ value, options, onChange, label, disabled, onLook }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string; disabled?: boolean; /** The pointer or the keyboard is on this option. */ onLook?: (v: T) => void }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap border border-input bg-background p-px land:max-w-full land:flex-nowrap land:overflow-x-auto land:[scrollbar-width:none] land:[&>button]:shrink-0">
+    <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap border border-input bg-background p-px phone:rounded-xl phone:border-transparent phone:bg-secondary phone:p-[3px] land:max-w-full land:flex-nowrap land:overflow-x-auto land:[scrollbar-width:none] land:[&>button]:shrink-0">
       {options.map(o => <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} disabled={disabled} onClick={() => onChange(o.value)} onPointerEnter={onLook && (() => onLook(o.value))} onFocus={onLook && (() => onLook(o.value))}
-        className={cn('min-h-7 px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50', o.value === value && 'bg-primary font-semibold text-primary-foreground hover:text-primary-foreground')}>{o.label}</button>)}
+        className={cn('min-h-7 px-2.5 text-[13px] phone:rounded-[9px] phone:px-3 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50', o.value === value && 'bg-primary font-semibold text-primary-foreground hover:text-primary-foreground')}>{o.label}</button>)}
     </div>
   )
 }

@@ -6,16 +6,18 @@ import { Condition, morale, PlayerLink, Pos, Rating, Face } from '@/components/f
 import { Empty, Load, Panel } from '@/components/ui-kit'
 import { Button } from '@/components/ui/button'
 import { HomeTable } from '@/features/HomeTable'
+import { PhoneHome } from '@/features/PhoneHome'
 import { useApi } from '@/lib/api'
 import { date, longDate, shortDate, stageName, time } from '@/lib/format'
 import { nightOf } from '@/lib/night'
+import { usePhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
 import { usePress } from '@/lib/press'
 import type { Fixture, Portal } from '@/types/api'
 
 export function Home() {
-  const c = useClub(), base = `/career/${c.id}`, press = usePress(c.id)
-  return <Load q={useApi<Portal>(`/careers/${c.id}/portal`)}>{p => (
+  const c = useClub(), base = `/career/${c.id}`, press = usePress(c.id), phone = usePhone()
+  return <Load q={useApi<Portal>(`/careers/${c.id}/portal`)}>{p => phone ? <PhoneHome p={p} press={press.data && !press.data.answers?.length ? press.data.questions.length : 0} /> : (
     <div className="grid gap-3 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-3">
         {p.upcoming[0] ? <Next f={p.upcoming[0]} base={base} due={c.dueFixture?.id === p.upcoming[0].id} /> : <Panel title="Next match"><Empty>No matches left this season. Advance to start the next one.</Empty></Panel>}

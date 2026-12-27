@@ -12,6 +12,7 @@ import { useApi } from '@/lib/api'
 import { longDate, stageName, surname, words } from '@/lib/format'
 import { MOVES } from '@/features/match/moves'
 import { nightOf, useNight } from '@/lib/night'
+import { SectionPlace } from '@/lib/sections'
 import type { Report as R, RivalPlan, ScoutReview } from '@/types/api'
 
 export default function Report() {
@@ -52,6 +53,7 @@ function View({ r }: { r: R }) {
       {r.corrections.map((x, i) => <p key={i} className="mt-2 text-sm text-warn">Official correction: {x.oldHome}–{x.oldAway} became {x.newHome}–{x.newAway}. {x.reason}</p>)}</div></header>
     {!h || !a ? <Panel><Empty>This result was awarded officially, so there is no match record.</Empty></Panel> : <>
       <div className="flex flex-wrap items-center justify-between gap-2"><Segmented label="Report section" value={tab} onChange={setTab} options={tabs.map(v => ({ value: v, label: v }))} />{tab !== 'Overview' && tab !== 'Commentary' && who2}</div>
+      <SectionPlace />
       {tab === 'Overview' && <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(340px,1fr)]"><div className="flex flex-col gap-3">
         {r.insights && <Panel title={r.homeGoals === r.awayGoals ? 'Why the match ended level' : (r.homeGoals! > r.awayGoals!) === (r.mySide === 0) ? `Why ${c.club} won` : `Why ${c.club} lost`} flush>{r.insights.length ? <ul>{r.insights.map(i => { const Icon = i.tone === 'GOOD' ? TrendingUp : i.tone === 'BAD' ? TrendingDown : Minus; return <li key={i.title} className="flex gap-3 border-b border-line/60 px-3 py-2.5"><Icon aria-label={i.tone === 'GOOD' ? 'Helped' : i.tone === 'BAD' ? 'Hurt' : 'Neutral'} className={'mt-0.5 size-5 shrink-0 ' + (i.tone === 'GOOD' ? 'text-good' : i.tone === 'BAD' ? 'text-bad' : 'text-muted-foreground')} /><div><h3 className="text-[17px] font-semibold leading-snug">{i.title}</h3><p className="max-w-[80ch] text-sm text-[#c4cede]">{i.text}</p></div></li> })}</ul> : <Empty>No single factor stood out in this match.</Empty>}</Panel>}
         {r.insights && (r.mySide ?? -1) >= 0 && <><PlanReview id={r.id} /><RivalNotes id={r.id} /></>}

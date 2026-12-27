@@ -6,8 +6,10 @@ import { useClub } from '@/components/fixture'
 import { Armband, Condition, Face, levelColor, morale, PlayerLink, Pos, Rating } from '@/components/football'
 import { Load, Panel, Segmented } from '@/components/ui-kit'
 import { Input } from '@/components/ui/input'
+import { SquadCards } from '@/features/SquadCards'
 import { useApi, useMeta } from '@/lib/api'
 import { date, money } from '@/lib/format'
+import { usePhone } from '@/lib/phone'
 import { useCaptains } from '@/features/tactics/useCaptains'
 import type { Squad as SquadT, SquadPlayer, TacticView } from '@/types/api'
 
@@ -34,11 +36,13 @@ const ORDER = ['GK', 'RB', 'RWB', 'CB', 'LB', 'LWB', 'DM', 'CM', 'RM', 'LM', 'AM
 const UNIT: Record<string, string> = { GK: 'Goalkeepers', CENTRE_DEF: 'Defenders', WIDE_DEF: 'Defenders', MIDFIELD: 'Midfielders', ATTACK_MID: 'Attackers', WIDE_ATT: 'Attackers', STRIKER: 'Attackers' }
 
 export function SquadTable({ squad, captains }: { squad: SquadT; captains?: (number | undefined)[] }) {
-  const meta = useMeta(), [q, setQ] = useState(''), [unit, setUnit] = useState('All')
+  const phone = usePhone(), meta = useMeta(), [q, setQ] = useState(''), [unit, setUnit] = useState('All')
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
     return squad.players.filter(p => (unit === 'All' || UNIT[meta.data?.positionLines[p.positions.split(',')[0]] ?? ''] === unit || (unit === 'Unavailable' && (p.injury || p.suspendedMatches > 0))) && `${p.name} ${p.nationality} ${p.positions}`.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').includes(s))
   }, [squad, q, unit, meta.data])
+  if (phone) return <div className="bg-background"><Segmented label="Show" value={unit} onChange={setUnit} options={[['All', 'All'], ['Goalkeepers', 'Keepers'], ['Defenders', 'Defence'], ['Midfielders', 'Midfield'], ['Attackers', 'Attack'], ['Unavailable', 'Out']].map(([value, label]) => ({ value, label }))} />
+    <div className="land:-mt-11">{rows.length ? <SquadCards players={rows} bands={captains} /> : <p className="p-6 pt-14 text-muted-foreground">{unit === 'Unavailable' ? 'Everyone is fit and available.' : 'No players here.'}</p>}</div></div>
   return <>
     <div className="flex flex-wrap items-center gap-3 border-b border-line px-3 py-2">
       <label className="relative"><span className="sr-only">Search the squad</span><Search className="absolute left-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={q} onChange={e => setQ(e.target.value)} placeholder="Name, nationality or position" className="w-64 pl-8" /></label>

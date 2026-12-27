@@ -7,6 +7,8 @@
 @import "@fontsource/barlow-condensed/700.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Any phone, upright or sideways: the same rule as usePhone(). */
+@custom-variant phone { @media (max-width: 767px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) { @slot; } }
 /* A phone held sideways: wide, but with little height. */
 @custom-variant land { @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) { @slot; } }
 
@@ -153,6 +155,11 @@
 @media (max-width: 767px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
   body { overflow-x: clip; }
+  /* Small print is read at arm's length here. */
+  :root { --radius: 0.7rem; --text-xs: 0.84rem; --text-sm: 0.98rem; }
+  /* The bar at the top names the page already. */
+  [data-titled] main h1.text-3xl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  main td { height: 38px; }
   .grid > * { min-width: 0; }
   input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea { min-height: 44px; font-size: 16px !important; }
   [data-slot='button'] { min-height: 40px; }
@@ -164,4 +171,8 @@
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   /* Clear of the camera and the rounded corners on both sides. */
   body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  /* There is little height, so controls are lower here. They stay wide enough to hit. */
+  [data-slot='button'], [role='radio'], [role='tab'] { min-height: 34px; }
+  [data-slot='button'][data-size='icon'] { min-width: 34px; }
+  main input:not([type='checkbox'], [type='radio'], [type='range']), main select { min-height: 36px; padding-block: 0; }
 }

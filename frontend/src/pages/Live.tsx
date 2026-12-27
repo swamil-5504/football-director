@@ -20,6 +20,7 @@ import { ink, kits, minute, stageName, surname } from '@/lib/format'
 import { nightOf, useNight } from '@/lib/night'
 import { useAwake } from '@/lib/awake'
 import { cn } from '@/lib/utils'
+import { NoSections } from '@/lib/sections'
 import type { Fixture, Live as LiveT, LiveSide, Tactic } from '@/types/api'
 
 // Match seconds simulated per step, and how much commentary is shown.
@@ -83,7 +84,7 @@ function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
   const last = m.commentary.findLast(l => l.level !== 'DETAIL') ?? m.commentary.at(-1), started = m.clock > 0, breakTime = started && !playing && m.clock === 2700 && m.period === 2
   const nameOf = useMemo(() => { const all = new Map(m.sides.flatMap(s => [...s.players, ...s.bench]).map(p => [p.id, p.name])); return (pid: number) => all.get(pid) ?? 'Substituted player' }, [m.sides])
   return (
-    <div className="flex flex-col gap-3">
+    <NoSections><div className="flex flex-col gap-3">
       <section className="border border-line bg-card">
         <div className="relative overflow-hidden"><Ground f={f} /><div className="relative">
         <p className="pt-3 text-center text-sm text-muted-foreground land:hidden">{f.competition}, {stageName(f)}{f.stadium && !f.neutral ? `. ${f.stadium}` : ''}</p>
@@ -125,7 +126,7 @@ function Match({ first, f, id }: { first: LiveT; f: Fixture; id: number }) {
           {dialog === 'subs' && <SubDialog id={id} side={me} update={update} />}
         </DialogContent>
       </Dialog>
-    </div>
+    </div></NoSections>
   )
 }
 
